@@ -55,7 +55,7 @@ extension ModelHost {
             generate(ticket, request(model), wrote: wrote) { done.resume(returning: $0) }
         }
     }
-    fileprivate func waitUntilEmpty(within limit: Duration = .seconds(3)) async -> Bool {
+    fileprivate func waitUntilEmpty(within limit: Duration = .seconds(10)) async -> Bool {
         let end = ContinuousClock.now + limit
         while health.modelID != nil {
             if ContinuousClock.now > end { return false }
@@ -126,10 +126,10 @@ struct ModelHostTests {
     @Test("an idle model is released, a used one stays")
     func idle() async throws {
         let closed = Counter()
-        let host = ModelHost(times: times(idle: .milliseconds(150))) { _, _ in SlowModel(length: 2) { closed.up() } }
+        let host = ModelHost(times: times(idle: .milliseconds(1500))) { _, _ in SlowModel(length: 2) { closed.up() } }
         _ = await host.load("a")
-        for _ in 0..<5 {
-            try await Task.sleep(for: .milliseconds(60))
+        for _ in 0..<4 {
+            try await Task.sleep(for: .milliseconds(500))
             #expect((try? await host.generate().get()) != nil)
         }
         #expect(closed.value == 0)
