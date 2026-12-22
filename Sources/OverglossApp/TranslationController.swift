@@ -1,4 +1,5 @@
 import AppKit
+import EngineLlama
 import OverglossCore
 import OverglossMac
 
@@ -17,6 +18,12 @@ final class TranslationController {
         actions: OverlayController.Actions(
             retry: { [weak self] in self?.again() },
             download: { [weak self] in self?.download($0) },
+            downloadModel: { [weak self] in self?.downloadModel() },
+            useSmallerModel: { [weak self] in
+                self?.model.settings.aiModel = ModelCatalog.small.id
+                self?.translateAgain(correction: nil)
+            },
+            useNow: { [weak self] in self?.translateAgain(correction: nil, insteadOfDownload: $0) },
             correctSource: { [weak self] in self?.translateAgain(correction: $0) },
             changeTarget: { [weak self] in
                 self?.model.settings.target = $0
@@ -86,6 +93,8 @@ final class TranslationController {
         overlay.toolbar.targetChoices = model.translatable
         overlay.open(images, isWholeDisplay: isWholeDisplay)
         startedJobs += 1
+        // Loading the model takes a moment, so it starts while the text is still being read.
+        if model.needsAI { Task { await model.ai.engine.prepare() } }
         await follow(await model.coordinator.start(preferences: model.settings.preferences) { images })
     }
 
@@ -98,24 +107,31 @@ final class TranslationController {
     }
 
     /// The same text with another target or source, without a new capture.
-    private func translateAgain(correction: SourceCorrection?) {
+    private func translateAgain(correction: SourceCorrection?, insteadOfDownload: EngineID? = nil) {
         flow?.cancel()
         generation = nil
         flow = Task {
             await follow(
-                await model.coordinator.translateAgain(preferences: model.settings.preferences, correction: correction))
+                await model.coordinator.translateAgain(
+                    preferences: model.settings.preferences, correction: correction, insteadOfDownload: insteadOfDownload))
         }
     }
 
     private func download(_ pair: LanguagePair) {
         overlay.hide()
-        windows.showDownload(pair) { [weak self] isDone in
-            guard let self else { return }
-            guard overlay.isVisible else { return }
-            overlay.reveal()
-            if isDone { translateAgain(correction: nil) }
-            Task { await self.model.refresh() }
-        }
+        windows.showDownload(pair) { [weak self] in self?.downloadEnded($0) }
+    }
+
+    private func downloadModel() {
+        overlay.hide()
+        windows.showModelDownload { [weak self] in self?.downloadEnded($0) }
+    }
+
+    private func downloadEnded(_ isDone: Bool) {
+        guard overlay.isVisible else { return }
+        overlay.reveal()
+        if isDone { translateAgain(correction: nil) }
+        Task { await model.refresh() }
     }
 
     private func askForPermission() {

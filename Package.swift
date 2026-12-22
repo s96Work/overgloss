@@ -46,11 +46,12 @@ targets += [
     .target(name: "OverglossMac", dependencies: ["OverglossCore"]),
     .executableTarget(
         name: "OverglossApp",
-        dependencies: ["OverglossCore", "OverglossMac", "EngineApple"]),
+        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress"]),
     .testTarget(
         name: "MacTests",
         dependencies: [
-            "OverglossCore", "OverglossMac", "EngineApple", "OverglossApp", "OverglossTestSupport",
+            "OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "OverglossApp",
+            "OverglossTestSupport",
         ]),
 ]
 #endif

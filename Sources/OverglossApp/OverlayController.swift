@@ -9,6 +9,9 @@ final class OverlayController {
     struct Actions {
         let retry: () -> Void
         let download: (LanguagePair) -> Void
+        var downloadModel: () -> Void = {}
+        var useSmallerModel: () -> Void = {}
+        var useNow: (EngineID) -> Void = { _ in }
         let correctSource: (SourceCorrection) -> Void
         let changeTarget: (LanguageTag) -> Void
         let openPermission: () -> Void
@@ -145,6 +148,9 @@ final class OverlayController {
         case .retry: actions.retry()
         case .openPermission: actions.openPermission()
         case .download(let pair): actions.download(pair)
+        case .downloadModel: actions.downloadModel()
+        case .useSmallerModel: actions.useSmallerModel()
+        case .useNow(let engine): actions.useNow(engine)
         }
     }
 

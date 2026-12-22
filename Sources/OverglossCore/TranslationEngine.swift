@@ -11,7 +11,7 @@ public struct EngineID: Hashable, Sendable, Codable, RawRepresentable {
     public var displayName: String {
         switch self {
         case .apple: "Apple Translation"
-        case .hyMT3: "Hy-MT3 (local AI)"
+        case .hyMT3: "Hy-MT3"
         default: rawValue
         }
     }

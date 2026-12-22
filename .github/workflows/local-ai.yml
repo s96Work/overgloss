@@ -24,6 +24,10 @@ jobs:
     runs-on: ubuntu-24.04
     container: swift:6.2
     timeout-minutes: 60
+    env:
+      # The image's "cc" is GCC and its "c++" is Clang, which don't mix.
+      CC: clang
+      CXX: clang++
     steps:
       - uses: actions/checkout@v5
       - run: apt-get update -qq && apt-get install -yqq cmake ninja-build curl zstd > /dev/null

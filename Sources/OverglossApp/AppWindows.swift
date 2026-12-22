@@ -1,4 +1,5 @@
 import AppKit
+import EngineLlama
 import OverglossCore
 import SwiftUI
 
@@ -39,9 +40,23 @@ final class AppWindows {
     /// Asks the system to download a pair. `finished` gets false when the user closed the window
     /// or said no.
     func showDownload(_ pair: LanguagePair, finished: @escaping (Bool) -> Void) {
+        showDownload("Download Languages", finished) { DownloadWindowView(pair: pair, finished: $0) }
+    }
+
+    /// The same for the local AI. Its download goes on when the window is closed.
+    func showModelDownload(finished: @escaping (Bool) -> Void) {
+        let ai = model.ai
+        showDownload("Download the AI Model", finished) {
+            ModelDownloadView(ai: ai, model: ai.suggestion ?? ModelCatalog.small, finished: $0)
+        }
+    }
+
+    private func showDownload(
+        _ title: String, _ finished: @escaping (Bool) -> Void, _ content: (@escaping (Bool) -> Void) -> some View
+    ) {
         download?.close()
         downloadFinished = finished
-        let window = make("Download Languages", DownloadWindowView(pair: pair) { [weak self] isDone in
+        let window = make(title, content { [weak self] isDone in
             self?.finishDownload(isDone)
             self?.download?.close()
         })
