@@ -51,6 +51,10 @@ merge() {
   if [ "$(uname)" = Darwin ]; then
     libtool -static -no_warning_for_no_symbols -o "$out" "$@"
   else
-    { echo "CREATE $out"; printf 'ADDLIB %s\n' "$@"; echo SAVE; echo END; } | ar -M
+    # ar's scripts can't hold a path with a space, so give it plain names.
+    local names a i=0; names=$(mktemp -d)
+    for a in "$@"; do i=$((i + 1)); ln -s "$a" "$names/$i.a"; done
+    (cd "$names" && { echo "CREATE all.a"; printf 'ADDLIB %s.a\n' $(seq $i); echo SAVE; echo END; } | ar -M)
+    mv "$names/all.a" "$out"; rm -rf "$names"
   fi
 }
