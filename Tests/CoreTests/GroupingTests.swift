@@ -147,42 +147,63 @@ struct GroupingTests {
     @Test("8: Korean joins with a space when it wraps at words")
     func koreanWordWrap() async {
         // The first line ends well before the edge, so the wrap was at a space.
-        let result = await texts(
-            [
-                line("변경한 내용을 저장하지 않으면", y: 0, width: 250),
-                line("사라지게 되므로 지금 바로 저장하세요", y: 26, width: 310),
-                line("그리고 다시 시도하세요", y: 52, width: 190),
-            ], words: FakeWords(["않으면사라지게"]))
+        let result = await texts([
+            line("변경한 내용을 저장하지 않으면", y: 0, width: 250),
+            line("사라지게 되므로 지금 바로 저장하세요", y: 26, width: 310),
+            line("그리고 다시 시도하세요", y: 52, width: 190),
+        ])
         #expect(result == ["변경한 내용을 저장하지 않으면 사라지게 되므로 지금 바로 저장하세요 그리고 다시 시도하세요"])
     }
 
-    @Test("8: Korean joins with no space when a word is split")
+    @Test("8: Korean joins with no space when the next line starts with an ending")
     func koreanSplitWord() async {
-        let result = await texts(
-            [
-                line("변경한 내용이 있으면 저장하", y: 0, width: 260),
-                line("세요. 저장하지 않으면 사라집", y: 26, width: 262),
-                line("니다.", y: 52, width: 45),
-            ], words: FakeWords(["저장하세요", "사라집니다"]))
+        let result = await texts([
+            line("변경한 내용이 있으면 저장하", y: 0, width: 260),
+            line("세요. 저장하지 않으면 사라집", y: 26, width: 262),
+            line("니다.", y: 52, width: 45),
+        ])
         #expect(result == ["변경한 내용이 있으면 저장하세요. 저장하지 않으면 사라집니다."])
     }
 
-    @Test("8: full Korean lines still get a space where two whole words meet")
+    @Test("8: full Korean lines get a space when the next line starts with a word")
     func koreanFullLinesAtWords() async {
-        let result = await texts(
-            [
-                line("변경한 내용을 모두 저장", y: 0, width: 230),
-                line("파일 이름을 입력하세요", y: 26, width: 228),
-            ], words: FakeWords(["저장", "파일", "저장파일"]))
-        #expect(result == ["변경한 내용을 모두 저장 파일 이름을 입력하세요"])
+        for next in ["파일 이름을 입력하세요", "이 이름을 입력하세요", "합니다 그리고 다시 하세요"] {
+            let result = await texts([
+                line("변경한 내용을 모두 저장", y: 0, width: 230), line(next, y: 26, width: 228),
+            ])
+            #expect(result == ["변경한 내용을 모두 저장 \(next)"])
+        }
     }
 
-    @Test("8: without a dictionary Korean joins with a space")
-    func koreanWithoutDictionary() async {
-        let result = await texts([
-            line("변경한 내용을 모두 저장", y: 0, width: 230), line("하고 창을 닫습니다", y: 26, width: 190),
-        ])
-        #expect(result == ["변경한 내용을 모두 저장 하고 창을 닫습니다"])
+    @Test("6: a title close to its text stays separate, because its line distance is different")
+    func titleWithSmallGap() async {
+        // Laid out like our sample dialog, a 15 pt title over 13 pt text at 2x, in boxes as tall as Vision's.
+        for (title, first, second, titleWidth) in [
+            ("Do you want to save the changes?", "If you don’t save, everything you changed", "since the last save will be lost.", 494),
+            ("¿Quieres guardar los cambios?", "Si no los guardas, perderás todo lo que", "cambiaste desde la última vez.", 500),
+        ] {
+            let result = await texts([
+                line(title, y: 38, width: CGFloat(titleWidth), height: 48),
+                line(first, y: 105, width: 520, height: 40),
+                line(second, y: 143, width: 392, height: 40),
+            ])
+            #expect(result == [title, first + " " + second])
+        }
+    }
+
+    @Test("4: uneven boxes from the reader don't break a paragraph")
+    func unevenBoxes() async {
+        // Measured with Vision on evenly spaced lines.
+        let boxes: [(CGFloat, CGFloat, CGFloat)] = [(30, 695, 31), (55, 672, 40), (89, 712, 45), (132, 639, 37)]
+        let lines = [
+            "When this is on, you can translate the text on your screen",
+            "right away. All of the work happens on this device, and",
+            "nothing is ever sent anywhere else. The first time you use",
+            "a language, some files have to be downloaded once.",
+        ]
+        let result = await texts(
+            zip(lines, boxes).map { line($0, y: $1.0, width: $1.1, height: $1.2) })
+        #expect(result == [lines.joined(separator: " ")])
     }
 
     // MARK: - 9: hyphens

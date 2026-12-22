@@ -59,15 +59,34 @@ public struct VisionTextRecognizer: TextRecognizing {
         let size = CGSize(width: image.width, height: image.height)
         return try await request.perform(on: image, orientation: nil).compactMap { observation in
             guard let best = observation.topCandidates(1).first else { return nil }
-            let box = observation.boundingBox.toImageCoordinates(size, origin: .upperLeft)
+            let isVertical = observation.textDirection == .topToBottom
+            let box =
+                (isVertical ? nil : levelBox(of: observation, in: size))
+                ?? observation.boundingBox.toImageCoordinates(size, origin: .upperLeft)
             return TextLine(
                 text: best.string,
                 box: CGRect(
                     x: box.minX / scale, y: box.minY / scale, width: box.width / scale, height: box.height / scale),
                 confidence: best.confidence,
                 languageHint: observation.recognitionLanguages.first.map { LanguageTag(bcp47: $0.minimalIdentifier) },
-                isVertical: observation.textDirection == .topToBottom,
+                isVertical: isVertical,
                 continuesOnNextLine: observation.shouldWrapToNextLine)
         }
+    }
+
+    /// Vision tilts its boxes a little even around level text, and the upright box around a tilted one
+    /// is much too tall. This is the same box turned level; nil when the text really is at an angle.
+    private static func levelBox(of observation: RecognizedTextObservation, in size: CGSize) -> CGRect? {
+        let corners = [observation.topLeft, observation.topRight, observation.bottomRight, observation.bottomLeft]
+            .map { $0.toImageCoordinates(size, origin: .upperLeft) }
+        func length(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
+        let width = (length(corners[0], corners[1]) + length(corners[3], corners[2])) / 2
+        let height = (length(corners[0], corners[3]) + length(corners[1], corners[2])) / 2
+        guard width > 0, height > 0, abs(corners[1].y - corners[0].y) < 0.1 * width,
+            corners[1].x > corners[0].x
+        else { return nil }
+        let middle = CGPoint(
+            x: corners.reduce(0) { $0 + $1.x } / 4, y: corners.reduce(0) { $0 + $1.y } / 4)
+        return CGRect(x: middle.x - width / 2, y: middle.y - height / 2, width: width, height: height)
     }
 }

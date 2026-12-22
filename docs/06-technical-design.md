@@ -149,9 +149,13 @@ Translating line by line breaks sentences apart and ruins quality, so lines are 
 - B does not start with a bullet or number, and if A belongs to a list item, B is set in under it
 - A had no room for B's first word. If the word would have fitted, the line ended on purpose. This keeps menu items apart. In a stack narrower than about 25 Latin letters, one such line separates all of them
 
-Vision's `shouldWrapToNextLine` overrides the geometry when present. Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
+Vision's `shouldWrapToNextLine` overrides the geometry when present. On GitHub's macOS 26 machine it never was, for any language, so the geometry has to be good enough alone.
 
-**Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it probably wraps anywhere: join without a space when Apple's word splitter then finds a known word across the break, otherwise with one. If both halves are known words by themselves, a space is used. This is a *start* rule; the Korean fixtures decide whether it stays. The word check is a protocol (`WordChecking`); on the Mac it asks the system's spelling dictionary.
+Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first.
+
+ Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
+
+**Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it may wrap anywhere: join without a space when the next line starts with a particle or verb ending that never stands alone, such as `세요`, `니다` or `에서`, otherwise with one. A break in the middle of a longer word still gets a wrong space. The first idea was to look words up in the Mac's spelling dictionary. That doesn't work: it accepts any Korean syllables as a word. For repairing hyphens in languages with a real dictionary it does work (`WordChecking`).
 
 For lines from Tesseract, which has no `shouldWrapToNextLine`, geometry alone decides.
 

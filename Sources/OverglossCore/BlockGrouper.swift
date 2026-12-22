@@ -19,6 +19,9 @@ public struct BlockGrouper: Sendable {
         /// Stacks narrower than this many full-width characters (about 25 Latin letters) are
         /// probably menu items or labels, so one line that ended on purpose separates them all.
         public var labelWidth: CGFloat = 14
+        /// Lines of a paragraph are evenly spaced. A distance this much larger than usual is a break,
+        /// for example between a title and its text.
+        public var maxPitchRatio: CGFloat = 1.4
 
         public init() {}
     }
@@ -149,7 +152,7 @@ public struct BlockGrouper: Sendable {
     ///
     /// Text wraps when the next word no longer fits. If it would have fitted, the line ended on purpose.
     private func split(_ chains: [[Line]]) -> [[Line]] {
-        chains.flatMap { chain -> [[Line]] in
+        chains.flatMap(splitAtWideGaps).flatMap { chain -> [[Line]] in
             guard chain.count > 1 else { return [chain] }
             let left = chain.map(\.rect.minX).min() ?? 0, right = chain.map(\.rect.maxX).max() ?? 0
             let widest = chain.map(\.rect.width).max() ?? 0
@@ -167,6 +170,22 @@ public struct BlockGrouper: Sendable {
             }
             return parts
         }
+    }
+
+    private func splitAtWideGaps(_ chain: [Line]) -> [[Line]] {
+        // Between middles, because the reader's boxes vary in height.
+        let pitches = zip(chain, chain.dropFirst()).map { $1.rect.midY - $0.rect.midY }
+        guard pitches.count > 1 else { return [chain] }
+        let usual = pitches.sorted()[(pitches.count - 1) / 2]
+        var parts: [[Line]] = [[chain[0]]]
+        for (line, pitch) in zip(chain.dropFirst(), pitches) {
+            if pitch > usual * rules.maxPitchRatio {
+                parts.append([line])
+            } else {
+                parts[parts.count - 1].append(line)
+            }
+        }
+        return parts
     }
 
     /// Whether every line but the last reaches the far edge, to within one character.

@@ -32,6 +32,16 @@ struct PictureTests {
         return picture
     }
 
+    /// What a person would read in the picture. It is printed, because it holds only our own words.
+    private func text(in picture: NSBitmapImageRep, _ name: String) async throws -> String {
+        let image = try #require(picture.cgImage)
+        let scale = CGFloat(picture.pixelsWide) / picture.size.width
+        let lines = try await readBack(image, scale: scale, hint: [.english, .korean])
+        let seen = lines.map(\.text).joined(separator: " | ").replacingOccurrences(of: "’", with: "'")
+        print("SEEN \(name) \(Int(picture.size.width))x\(Int(picture.size.height)): \(seen)")
+        return seen
+    }
+
     /// Prepared answers, so the picture shows real sentences without Apple's languages.
     private static let answers = [
         "변경한 내용을 저장할까요?": "Do you want to save the changes?",
@@ -66,7 +76,13 @@ struct PictureTests {
         canvas.show(snapshot)
         #expect(canvas.accessibilityChildren()?.count == snapshot.blocks.count)
         #expect(canvas.usedArea.width <= SampleImage.size.width + 1)
-        _ = try save(canvas, "sample-translated-\(isDark ? "dark" : "light")")
+        let picture = try save(canvas, "sample-translated-\(isDark ? "dark" : "light")")
+        let seen = try await text(in: picture, "sample-translated-\(isDark)")
+        for expected in ["Do you want to save the changes?", "since the last save", "Cancel"] {
+            #expect(seen.contains(expected))
+        }
+        // Nothing of the original shines through.
+        #expect(!seen.unicodeScalars.contains { TextScript(letter: $0) == .hangul })
     }
 
     @Test("every sample we ship is read in its own language", arguments: SampleText.all.map(\.language))
@@ -90,21 +106,29 @@ struct PictureTests {
         #expect(model.title == "Korean to English")
         #expect(model.canCopy)
         #expect(model.spokenResult == "Korean to English. 5 blocks translated.")
-        try show(ToolbarView(model: model, perform: { _ in }), "toolbar-done-\(isDark)", dark: isDark)
+        let done = try await show(ToolbarView(model: model, perform: { _ in }), "toolbar-done-\(isDark)", dark: isDark)
+        #expect(done.contains("Korean to English"))
+        #expect(done.contains("On-device"))
         for problem in [
             OverglossError.permissionMissing, .noText, .pairNotDownloaded(from: .korean, to: .english), .unknownSource,
             .alreadyInTarget(.english),
         ] {
             model.show(problem)
-            try show(ToolbarView(model: model, perform: { _ in }), "toolbar-\(problem.logCode)-\(isDark)", dark: isDark)
+            let seen = try await show(
+                ToolbarView(model: model, perform: { _ in }), "toolbar-\(problem.logCode)-\(isDark)", dark: isDark)
+            let message = problem.userMessage.replacingOccurrences(of: "’", with: "'")
+            #expect(seen.contains(message.split(separator: " ").prefix(3).joined(separator: " ")))
         }
     }
 
-    private func show(_ view: some View, _ name: String, dark: Bool = false) throws {
+    @discardableResult
+    private func show(_ view: some View, _ name: String, dark: Bool = false) async throws -> String {
         let host = NSHostingView(rootView: view)
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         #expect(host.frame.width > 20 && host.frame.height > 20)
-        _ = try save(host, name, dark: dark)
+        let seen = try await text(in: try save(host, name, dark: dark), name)
+        #expect(!seen.isEmpty)
+        return seen
     }
 
     @Test("setup and settings", arguments: [false, true])
@@ -118,21 +142,32 @@ struct PictureTests {
         #expect(model.sourceChoices.count > 5)
         for step in SetupStep.allCases {
             model.settings.setupStep = step
-            try show(SetupView(model: model, close: {}), "setup-\(step.rawValue)-\(isDark)", dark: isDark)
+            try await show(SetupView(model: model, close: {}), "setup-\(step.rawValue)-\(isDark)", dark: isDark)
         }
-        try show(SettingsView(model: model, openSetup: {}), "settings-\(isDark)", dark: isDark)
+        try await show(SettingsView(model: model, openSetup: {}), "settings-\(isDark)", dark: isDark)
         HotKeyCenter.shared.removeAll()
     }
 
     @Test("the area selector dims everything but the area")
-    func selector() throws {
+    func selector() async throws {
         let page = Page.list(Array(FixtureText.koreanUI.prefix(8)))
         let image = try #require(page.image().source as? CGImagePixels).image
         let display = DisplayGeometry(id: 0, frame: CGRect(origin: CGPoint(x: -100, y: 50), size: page.size), scale: 2)
         let selector = AreaSelector()
         let view = AreaSelectionView(image: image, display: display, selector: selector)
         view.show(CGRect(x: -90, y: 100, width: 300, height: 120))
-        _ = try save(view, "selector")
+        let picture = try save(view, "selector")
+        let pixels = CGImagePixels(try #require(picture.cgImage))
+        let scale = CGFloat(picture.pixelsWide) / picture.size.width
+        // The area is at x 10, y 50 from the bottom left of the view.
+        func color(x: CGFloat, fromTop y: CGFloat) -> PixelColor? {
+            pixels.patch(in: CGRect(x: x * scale, y: y * scale, width: 4, height: 4), maxSide: 4)?[1, 1]
+        }
+        let inside = try #require(color(x: 300, fromTop: page.size.height - 60))
+        let outside = try #require(color(x: 500, fromTop: page.size.height - 60))
+        print("SELECTOR inside \(inside.luminance), outside \(outside.luminance)")
+        #expect(inside.luminance > 0.95)
+        #expect(outside.luminance < 0.6)
         #expect(view.acceptsFirstResponder)
     }
 

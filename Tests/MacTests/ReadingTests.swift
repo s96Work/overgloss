@@ -72,7 +72,7 @@ struct ReadingTests {
         let page = Page.list(texts, spacing: 18)
         let lines = try await read(page, hint: [language])
         for line in lines {
-            print("PARAGRAPH \(language) continues=\(String(describing: line.continuesOnNextLine)) hint=\(line.languageHint?.bcp47 ?? "-") box=\(line.box.integral)")
+            print("PARAGRAPH \(language) continues=\(String(describing: line.continuesOnNextLine)) hint=\(line.languageHint?.bcp47 ?? "-") box=\(line.box.rounded)")
         }
         let blocks = await grouper.group(lines)
         #expect(blocks.count == 1)
@@ -86,7 +86,7 @@ struct ReadingTests {
             ? ["새로운 창 열기", "열기", "다른 이름으로 저장", "인쇄", "창 닫기"]
             : ["Open a New Window", "Open", "Save as Another Name", "Print", "Close"]
         let lines = try await read(Page.list(texts, spacing: 22), hint: [language])
-        for line in lines { print("MENU \(language) continues=\(String(describing: line.continuesOnNextLine)) box=\(line.box.integral)") }
+        for line in lines { print("MENU \(language) continues=\(String(describing: line.continuesOnNextLine)) box=\(line.box.rounded)") }
         #expect(await grouper.group(lines).count == texts.count)
     }
 
@@ -156,8 +156,5 @@ struct DetectionTests {
         #expect(await checker.isWord("example", language: nil))
         #expect(await !checker.isWord("exam ple".replacingOccurrences(of: " ", with: "x"), language: nil))
         #expect(await !checker.isWord("wellknown", language: nil))
-        for word in ["저장하세요", "저장하", "세요", "사라집니다", "사라집", "니다", "저장파일", "파일", "않으면사라지게"] {
-            print("WORDS ko \(word): \(await checker.isWord(word, language: .korean))")
-        }
     }
 }

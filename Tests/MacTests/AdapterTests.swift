@@ -45,18 +45,57 @@ struct AdapterTests {
         #expect(colors.text.luminance < 0.05)
     }
 
-    @Test("scripts with tall lines get taller measurements, and long words are reported as too wide")
-    func measuring() {
+    /// The rows and columns that hold ink when a text is drawn like the overlay draws it, relative to
+    /// the measured box.
+    private func ink(of text: String, fontSize: CGFloat, size: CGSize) throws -> CGRect {
+        let margin: CGFloat = 40
+        let width = Int(size.width + margin * 2), height = Int(size.height + margin * 2)
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        NSColor.white.setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
+        let attributes = OverlayText.attributes(fontSize: fontSize, direction: WritingDirection(of: text), color: .black)
+        NSAttributedString(string: text, attributes: attributes).draw(
+            with: CGRect(origin: CGPoint(x: margin, y: margin), size: size), options: OverlayText.drawingOptions, context: nil)
+        NSGraphicsContext.restoreGraphicsState()
+        let pixels = CGImagePixels(try #require(context.makeImage()))
+        let all = CGRect(x: 0, y: 0, width: width, height: height)
+        let patch = try #require(pixels.patch(in: all, maxSide: max(width, height)))
+        var found = CGRect.null
+        for y in 0..<height {
+            for x in 0..<width where patch[x, y].luminance < 0.6 {
+                found = found.union(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        return found.offsetBy(dx: -margin, dy: -margin)
+    }
+
+    @Test("what is drawn stays inside what was measured, in every script")
+    func measuring() throws {
         let measurer = SystemTextMeasurer()
-        let latin = measurer.size(of: "Settings", fontSize: 20, width: 500)
-        for text in ["설정", "การตั้งค่า", "الإعدادات", "सेटिंग", "ဆက်တင်"] {
-            let size = measurer.size(of: text, fontSize: 20, width: 500)
-            print("MEASURE \(text): \(size.height) (Latin \(latin.height))")
-            #expect(size.height >= latin.height)
+        for text in [
+            "Settings", "ÅÇÊỆ Ấgjy", "설정", "การตั้งค่า ที่นี่ ผู้ใช้", "الإعدادات", "सेटिंग्स र्कीं", "ဆက်တင်", "ការកំណត់", "اردو ترتیبات", "সেটিংস",
+            "設定、変更",
+        ] {
+            for width: CGFloat in [500, 70] {
+                let size = measurer.size(of: text, fontSize: 20, width: width)
+                let ink = try ink(of: text, fontSize: 20, size: CGSize(width: max(width, size.width), height: size.height))
+                print("MEASURE \(text) in \(Int(width)): \(Int(size.width)) x \(Int(size.height)), ink \(ink.rounded)")
+                #expect(!ink.isNull)
+                // One point of antialiasing.
+                #expect(ink.minY >= -1 && ink.maxY <= size.height + 1)
+            }
         }
         #expect(measurer.size(of: "Configuration", fontSize: 20, width: 30).width > 100)
+        let one = measurer.size(of: "Settings", fontSize: 20, width: 500)
         let two = measurer.size(of: "Save the file to the disk", fontSize: 20, width: 130)
-        #expect(two.height >= latin.height * 2 - 1)
+        #expect(two.height >= one.height * 2 - 1)
     }
 
     @Test("copying puts the text on the pasteboard")

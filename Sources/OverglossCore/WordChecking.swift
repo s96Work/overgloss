@@ -41,14 +41,8 @@ struct LineJoiner: Sendable {
             let needsSpace = isLatinOrDigit(last) && isLatinOrDigit(first)
             return needsSpace ? text + " " + next : text + next
         }
-        if script == .hangul, fillsWidth, last.isLetter || last.isNumber, isHangul(first) {
-            let left = lastWord(of: text), right = firstWord(of: next)
-            if await words.isWord(left + right, language: .korean) {
-                // When both halves are words too, the space is the safer guess.
-                let leftAlone = await words.isWord(left, language: .korean)
-                let rightAlone = await words.isWord(right, language: .korean)
-                if !(leftAlone && rightAlone) { return text + next }
-            }
+        if script == .hangul, fillsWidth, isHangul(last), Self.koreanEndings.contains(firstWord(of: next)) {
+            return text + next
         }
         return text + " " + next
     }
@@ -64,6 +58,15 @@ struct LineJoiner: Sendable {
         }
         return text.dropLast() + next
     }
+
+    /// Particles and verb endings that never stand alone, so a line that starts with one continues a word.
+    /// Left out: those that are also words, such as "이", "도" or "합니다". macOS has no useful Korean
+    /// dictionary: it accepts any syllables.
+    private static let koreanEndings: Set<String> = [
+        "을", "를", "은", "는", "의", "에", "로", "와", "에서", "으로", "에게", "께서", "까지", "부터", "마다", "처럼", "에는", "에도",
+        "로서", "로써", "이나", "이며", "이고", "입니다", "니다", "습니다", "십시오", "시오", "세요", "어요", "아요", "에요", "예요", "네요", "지요",
+        "으면", "으며", "으니", "면서", "지만", "거나", "도록", "는데", "다면", "다는", "지며",
+    ]
 
     private static let prefixesKeepingHyphen: Set<String> = [
         "well", "self", "all", "ex", "half", "high", "low", "long", "short", "full", "part", "non",

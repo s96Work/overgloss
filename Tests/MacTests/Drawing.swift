@@ -91,3 +91,18 @@ private func distance(_ a: [Character], _ b: [Character]) -> Int {
     }
     return row[b.count]
 }
+
+extension CGRect {
+    /// Short, for printing.
+    var rounded: String { "x \(Int(minX)) y \(Int(minY)) w \(Int(width)) h \(Int(height))" }
+}
+
+/// What Vision reads in a picture we drew, so that a test can check what a person would see.
+func readBack(_ picture: CGImage, scale: CGFloat = 2, hint: [LanguageTag] = [.english]) async throws -> [TextLine] {
+    let size = CGSize(width: CGFloat(picture.width) / scale, height: CGFloat(picture.height) / scale)
+    let display = DisplayGeometry(id: 0, frame: CGRect(origin: .zero, size: size), scale: scale)
+    let image = CapturedImage(source: CGImagePixels(picture), placement: ImagePlacement(display: display))
+    var lines: [TextLine] = []
+    for try await batch in VisionTextRecognizer().recognize(image, hint: hint) { lines += batch.added }
+    return lines
+}
