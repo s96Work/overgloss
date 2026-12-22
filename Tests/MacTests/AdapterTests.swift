@@ -5,6 +5,8 @@ import OverglossMac
 import OverglossTestSupport
 import Testing
 
+@testable import OverglossApp
+
 @Suite("Adapters")
 struct AdapterTests {
     private func image() -> CGImagePixels {
@@ -116,10 +118,39 @@ struct AdapterTests {
         try HotKeyCenter.shared.set(odd, slot: 90) {}
         try HotKeyCenter.shared.set(odd, slot: 90) {}
         try HotKeyCenter.shared.set(nil, slot: 90) {}
-        HotKeyCenter.shared.removeAll()
         #expect(Shortcut.translateArea.displayText == "⌃⌥T")
         #expect(Shortcut.translateDisplay.menuKey == "f")
         #expect(odd.displayText == "⌃⌥⇧⌘F17")
+    }
+
+    @Test("leaving the window ends the recording of a shortcut, so the global ones work again")
+    @MainActor func recording() {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let button = ShortcutField.RecorderButton()
+        window.contentView?.addSubview(button)
+        var began = 0, ended: [Bool] = []
+        button.began = { began += 1 }
+        button.ended = { ended.append($1) }
+        button.start()
+        #expect(button.isRecording && began == 1)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        #expect(!button.isRecording)
+        #expect(ended == [false])
+        // Later news about the window means nothing any more.
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        #expect(ended.count == 1)
+    }
+
+    @Test("asking for a download and having it are different things")
+    func downloadOutcome() {
+        #expect(DownloadOutcome(support: .ready, wasRefused: false) == .ready)
+        // Returns at once while macOS is still downloading.
+        #expect(DownloadOutcome(support: .needsDownload, wasRefused: false) == .running)
+        #expect(DownloadOutcome(support: .needsDownload, wasRefused: true) == .failed)
+        // The progress window was closed, but the download had finished.
+        #expect(DownloadOutcome(support: .ready, wasRefused: true) == .ready)
     }
 
     @Test("without the permission, capturing says so")

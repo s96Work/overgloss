@@ -15,6 +15,7 @@ public actor TranslationCoordinator {
     private var router: EngineRouter
     private let cache: TranslationCache
     private let log: any DiagnosticLogging
+    private let patience: Duration
 
     private var generation = 0
     private var job: Job?
@@ -23,7 +24,8 @@ public actor TranslationCoordinator {
     private struct Job {
         var snapshot: JobSnapshot
         let preferences: LanguagePreferences
-        let correction: SourceCorrection?
+        /// What the user corrected since the capture, oldest first.
+        let corrections: [SourceCorrection]
         /// Used instead of waiting for another engine's download.
         let insteadOfDownload: EngineID?
         let output: AsyncStream<JobSnapshot>.Continuation
@@ -36,10 +38,11 @@ public actor TranslationCoordinator {
         let started = ContinuousClock.now
     }
 
+    /// An engine that gives no sign of life for `patience` counts as failed. Start value.
     public init(
         recognizer: any TextRecognizing, grouper: BlockGrouper, resolver: LanguageResolver,
         router: EngineRouter, cache: TranslationCache = TranslationCache(),
-        log: any DiagnosticLogging = NoLog()
+        log: any DiagnosticLogging = NoLog(), patience: Duration = .seconds(60)
     ) {
         self.recognizer = recognizer
         self.grouper = grouper
@@ -47,6 +50,7 @@ public actor TranslationCoordinator {
         self.router = router
         self.cache = cache
         self.log = log
+        self.patience = patience
     }
 
     /// For jobs that start from now on: the user changed the order of the engines.
@@ -60,26 +64,29 @@ public actor TranslationCoordinator {
         preferences: LanguagePreferences,
         capture: @escaping @Sendable () async throws -> [CapturedImage]
     ) -> AsyncStream<JobSnapshot> {
-        begin(preferences: preferences, correction: nil) { coordinator, generation in
+        begin(preferences: preferences, corrections: []) { coordinator, generation in
             await coordinator.captureAndRead(generation, capture)
         }
     }
 
     /// Translates the last job's text again, without reading the picture again: after a change of
-    /// target, a corrected source language, or a finished download. `insteadOfDownload` is the engine
-    /// to use where the first choice still needs a download.
+    /// target, a corrected source language, or a finished download. Earlier corrections stay.
+    /// `insteadOfDownload` is the engine to use where the first choice still needs a download.
     public func translateAgain(
         preferences: LanguagePreferences, correction: SourceCorrection? = nil, insteadOfDownload: EngineID? = nil
     ) -> AsyncStream<JobSnapshot> {
         let images = job?.snapshot.images ?? []
         let lines = job?.lines ?? []
+        // "Everything is Bengali" and "detect again" take back what was said before.
+        let earlier = correction?.isForAll == true ? [] : job?.corrections ?? []
+        let corrections = earlier + (correction.map { [$0] } ?? [])
         if job?.readingDone != true, !images.isEmpty {
             // Interrupted while reading, so there is no complete text to reuse.
-            return begin(preferences: preferences, correction: correction, insteadOfDownload) { coordinator, generation in
+            return begin(preferences: preferences, corrections: corrections, insteadOfDownload) { coordinator, generation in
                 await coordinator.captureAndRead(generation) { images }
             }
         }
-        return begin(preferences: preferences, correction: correction, insteadOfDownload) { coordinator, generation in
+        return begin(preferences: preferences, corrections: corrections, insteadOfDownload) { coordinator, generation in
             await coordinator.reuse(generation, images: images, lines: lines)
         }
     }
@@ -99,7 +106,7 @@ public actor TranslationCoordinator {
     public func clearCache() async { await cache.removeAll() }
 
     private func begin(
-        preferences: LanguagePreferences, correction: SourceCorrection?, _ insteadOfDownload: EngineID? = nil,
+        preferences: LanguagePreferences, corrections: [SourceCorrection], _ insteadOfDownload: EngineID? = nil,
         _ work: @escaping @Sendable (TranslationCoordinator, Int) async -> Void
     ) -> AsyncStream<JobSnapshot> {
         cancel()
@@ -108,7 +115,7 @@ public actor TranslationCoordinator {
         let (stream, output) = AsyncStream.makeStream(of: JobSnapshot.self)
         job = Job(
             snapshot: JobSnapshot(generation: number, target: preferences.target),
-            preferences: preferences, correction: correction, insteadOfDownload: insteadOfDownload, output: output)
+            preferences: preferences, corrections: corrections, insteadOfDownload: insteadOfDownload, output: output)
         let task = Task { await work(self, number) }
         job?.task = task
         output.onTermination = { reason in
@@ -259,16 +266,14 @@ public actor TranslationCoordinator {
         let resolved = resolver.resolve(states.map(\.block), preferences: job.preferences)
         return zip(states, resolved).map { state, block in
             var block = block
-            if let correction = job.correction, correction.covers(block.source.language) {
-                block.source = LanguageGuess(language: correction.to, confidence: 1, origin: .user)
+            for correction in job.corrections where correction.covers(block.source.language) {
+                guard let language = correction.to else { continue }
+                block.source = LanguageGuess(language: language, confidence: 1, origin: .user)
             }
-            if !Translatable.isWorthTranslating(block.text) {
-                return BlockState(block: block, status: .original)
-            }
-            if block.source.language?.isSameLanguage(as: job.preferences.target) == true {
-                return BlockState(block: block, status: .original)
-            }
-            if state.status != .original, state.block.source.language == block.source.language {
+            let staysOriginal =
+                !Translatable.isWorthTranslating(block.text)
+                || block.source.language?.isSameLanguage(as: job.preferences.target) == true
+            if !staysOriginal, state.status != .original, state.block.source.language == block.source.language {
                 return BlockState(block: block, status: state.status)
             }
             // A new ID, so that a late result for the old guess can't land here.
@@ -276,11 +281,50 @@ public actor TranslationCoordinator {
                 block.id = job.nextID
                 job.nextID += 1
             }
-            return BlockState(block: block, status: .waiting)
+            return BlockState(block: block, status: staysOriginal ? .original : .waiting)
         }
     }
 
     // MARK: - Translating
+
+    /// The engine's results, ending in a failure when none came for a long time. Closing the overlay
+    /// always works, but nobody should have to guess that a silent engine is stuck.
+    private nonisolated static func results(
+        of engine: any TranslationEngine, for job: TranslationJob, patience: Duration
+    ) -> AsyncThrowingStream<TranslatedBlock, any Error> {
+        AsyncThrowingStream { output in
+            let signs = SignsOfLife()
+            let work = Task {
+                do {
+                    for try await result in engine.translate(job) {
+                        await signs.add()
+                        output.yield(result)
+                    }
+                    output.finish()
+                } catch {
+                    output.finish(throwing: error)
+                }
+            }
+            let watch = Task {
+                var seen = -1
+                while !Task.isCancelled {
+                    let count = await signs.count
+                    if count == seen { return output.finish(throwing: OverglossError.engineFailed) }
+                    seen = count
+                    try? await Task.sleep(for: patience)
+                }
+            }
+            output.onTermination = { _ in
+                work.cancel()
+                watch.cancel()
+            }
+        }
+    }
+
+    private actor SignsOfLife {
+        private(set) var count = 0
+        func add() { count += 1 }
+    }
 
     /// Hands every block nobody is working on to an engine, grouped by source language.
     private func translateWaiting(_ number: Int, in group: inout TaskGroup<Void>) async {
@@ -340,7 +384,7 @@ public actor TranslationCoordinator {
         var failure = OverglossError.engineFailed
         do {
             let job = TranslationJob(source: request.source, target: request.target, segments: remaining)
-            for try await result in engine.translate(job) {
+            for try await result in Self.results(of: engine, for: job, patience: patience) {
                 guard isCurrent(number) else { return }
                 // Unknown IDs and anything after a final result are ignored.
                 guard let original = open[result.id] else { continue }
@@ -361,6 +405,8 @@ public actor TranslationCoordinator {
             }
         } catch {
             failure = .wrapping(error, as: .engineFailed)
+            // This job still runs, so nobody asked the engine to stop.
+            if failure == .cancelled { failure = .engineFailed }
         }
         guard isCurrent(number) else { return }
         fail(number, remaining.map(\.id).filter { open[$0] != nil }, with: failure)
@@ -422,7 +468,9 @@ public actor TranslationCoordinator {
     // MARK: - Finishing
 
     private func finish(_ number: Int, with error: OverglossError) {
-        guard isCurrent(number), error != .cancelled else { return }
+        guard isCurrent(number) else { return }
+        // Called off by whoever takes the picture. The stream still has to end.
+        guard error != .cancelled else { return cancel(generation: number) }
         log.record(.problem(code: error.logCode))
         publish(number) { $0.snapshot.phase = .failed(error) }
         job?.output.finish()
@@ -446,7 +494,8 @@ public actor TranslationCoordinator {
         let blocks = snapshot.blocks
         if blocks.isEmpty {
             if readingFailed { return .failed(.readingFailed) }
-            return snapshot.images.allSatisfy(\.isSolidBlack) ? .failed(.protectedContent) : .empty(.noText)
+            return !snapshot.images.isEmpty && snapshot.images.allSatisfy(\.isSolidBlack)
+                ? .failed(.protectedContent) : .empty(.noText)
         }
         let hasProblem = readingFailed || blocks.contains { $0.error != nil }
         if blocks.contains(where: { $0.translation != nil }) { return hasProblem ? .partial : .complete }

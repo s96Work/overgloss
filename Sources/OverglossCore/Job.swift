@@ -127,7 +127,8 @@ extension OverglossError {
 public struct SourceCorrection: Sendable, Equatable {
     /// The language the blocks were given. Nil means the ones nobody could tell.
     public let from: LanguageTag?
-    public let to: LanguageTag
+    /// Nil goes back to what the app detects.
+    public let to: LanguageTag?
     /// For every block, whatever it was given.
     public let isForAll: Bool
 
@@ -137,8 +138,8 @@ public struct SourceCorrection: Sendable, Equatable {
         isForAll = false
     }
 
-    /// "All of this is Bengali."
-    public init(allTo language: LanguageTag) {
+    /// "All of this is Bengali." Nil detects everything again.
+    public init(allTo language: LanguageTag?) {
         from = nil
         to = language
         isForAll = true

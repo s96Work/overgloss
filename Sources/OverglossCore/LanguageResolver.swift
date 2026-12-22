@@ -83,7 +83,8 @@ public struct LanguageResolver: Sendable {
             case .open:
                 guess =
                     neighbours(of: index, blocks, profiles, first)
-                    ?? shortText(blocks[index], profiles[index], preferences) ?? .unknown
+                    ?? shortText(blocks[index], profiles[index], preferences)
+                    ?? leftover(profiles[index], first, preferences) ?? .unknown
             }
             return blocks[index].with(guess)
         }
@@ -140,14 +141,20 @@ public struct LanguageResolver: Sendable {
     /// Apple's detector never recognises Persian: it says Urdu or Arabic, and is sure of it. Letters tell
     /// them apart. A small share is needed, so that one foreign name doesn't decide.
     private func languageOfArabicLetters(_ text: String) -> LanguageTag {
+        let (urdu, persian, all) = arabicLetters(in: text)
+        if urdu >= all * rules.arabicLetterShare { return LanguageTag(bcp47: "ur") }
+        return LanguageTag(bcp47: persian >= all * rules.arabicLetterShare ? "fa" : "ar")
+    }
+
+    /// How many letters only Urdu has, how many Persian and Urdu share, and all of them.
+    private func arabicLetters(in text: String) -> (urdu: Double, persian: Double, all: Double) {
         var urdu = 0.0, persian = 0.0, all = 0.0
         for scalar in text.unicodeScalars where TextScript(letter: scalar) == .arabic {
             all += 1
             if "ٹڈڑںےہھ".unicodeScalars.contains(scalar) { urdu += 1 }
             if "پچژگیک".unicodeScalars.contains(scalar) { persian += 1 }
         }
-        if urdu >= all * rules.arabicLetterShare { return LanguageTag(bcp47: "ur") }
-        return LanguageTag(bcp47: persian >= all * rules.arabicLetterShare ? "fa" : "ar")
+        return (urdu, persian, all)
     }
 
     private func isKnownToDetector(_ language: LanguageTag) -> Bool {
@@ -185,6 +192,7 @@ public struct LanguageResolver: Sendable {
         _ block: TextBlock, _ profile: ScriptProfile, _ preferences: LanguagePreferences
     ) -> LanguageGuess? {
         guard let script = profile.dominant else { return nil }
+        if script == .arabic { return shortArabicText(block, profile, preferences) }
         let best = profile.letters >= rules.minLettersForShortText ? detect(block.text, script) : nil
         if let best, best.confidence >= rules.acceptShortText {
             return LanguageGuess(language: best.language, confidence: best.confidence, origin: .detector)
@@ -192,6 +200,35 @@ public struct LanguageResolver: Sendable {
         let ticked = preferences.reads.filter { $0.scripts.contains(script) }
         guard ticked.count == 1 else { return nil }
         return LanguageGuess(language: ticked[0], confidence: 0.5, origin: .context)
+    }
+
+    /// The detector is as wrong about a short Persian label as about long text. One telling letter
+    /// decides here; without one, the user's list does.
+    private func shortArabicText(
+        _ block: TextBlock, _ profile: ScriptProfile, _ preferences: LanguagePreferences
+    ) -> LanguageGuess? {
+        let (urdu, persian, _) = arabicLetters(in: block.text)
+        if urdu > 0 { return LanguageGuess(language: LanguageTag(bcp47: "ur"), confidence: 0.6, origin: .script) }
+        let ticked = preferences.reads.filter { $0.scripts.contains(.arabic) }
+        if ticked.count == 1, persian == 0 || ["fa", "ur"].contains(ticked[0].languageCode) {
+            return LanguageGuess(language: ticked[0], confidence: 0.5, origin: .context)
+        }
+        if persian > 0 { return LanguageGuess(language: LanguageTag(bcp47: "fa"), confidence: 0.5, origin: .script) }
+        guard ticked.isEmpty, profile.letters >= rules.minLettersForShortText else { return nil }
+        return LanguageGuess(language: LanguageTag(bcp47: "ar"), confidence: 0.5, origin: .script)
+    }
+
+    /// "OK" or "Wi-Fi" in a Korean window: nothing says that it needs translating, so when the target
+    /// is written in the same script it is taken as already readable. Alone, it stays unknown.
+    private func leftover(
+        _ profile: ScriptProfile, _ first: [OwnLanguage], _ preferences: LanguagePreferences
+    ) -> LanguageGuess? {
+        guard let script = profile.dominant, profile.letters < rules.minLetters,
+            preferences.target.scripts.contains(script),
+            !preferences.reads.contains(where: { $0.scripts.contains(script) }),
+            first.contains(where: { if case .settled = $0 { true } else { false } })
+        else { return nil }
+        return LanguageGuess(language: preferences.target, confidence: 0.3, origin: .context)
     }
 }
 

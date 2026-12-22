@@ -3,21 +3,39 @@ import OverglossCore
 import SwiftUI
 import Translation
 
+/// Where a pair stands after macOS was asked to download it.
+enum DownloadOutcome: Equatable {
+    case ready
+    /// macOS goes on in the background. Asking returns at once while a download runs.
+    case running
+    case failed
+
+    /// `wasRefused`: the user said no, closed macOS's progress window, or something went wrong.
+    init(support: PairSupport, wasRefused: Bool) {
+        switch support {
+        case .ready: self = .ready
+        case .needsDownload: self = wasRefused ? .failed : .running
+        case .unsupported: self = .failed
+        }
+    }
+}
+
 extension View {
     /// Asks the system to download `pair` when it is set. macOS shows its own question and progress.
-    /// `finished` gets whether the pair is ready now.
-    func languageDownload(_ pair: LanguagePair?, finished: @escaping @MainActor (Bool) -> Void) -> some View {
+    func languageDownload(
+        _ pair: LanguagePair?, finished: @escaping @MainActor (DownloadOutcome) -> Void
+    ) -> some View {
         modifier(LanguageDownloadModifier(pair: pair, finished: finished))
     }
 }
 
 private struct LanguageDownloadModifier: ViewModifier {
     let pair: LanguagePair?
-    let finished: @MainActor (Bool) -> Void
+    let finished: @MainActor (DownloadOutcome) -> Void
     @State private var configuration: TranslationSession.Configuration?
 
     func body(content: Content) -> some View {
-        let finished = finished
+        let finished = finished, pair = pair
         content
             .task(id: pair) {
                 guard let pair else {
@@ -25,21 +43,24 @@ private struct LanguageDownloadModifier: ViewModifier {
                     return
                 }
                 guard let form = await AppleEngine.downloadPair(from: pair.source, to: pair.target) else {
-                    finished(false)
+                    finished(.failed)
                     return
                 }
                 configuration = TranslationSession.Configuration(source: form.source, target: form.target)
             }
-            // The session isn't Sendable, so this closure stays off the main actor and returns only a Bool.
+            // The session isn't Sendable, so this closure stays off the main actor.
             .translationTask(configuration) { @Sendable session in
-                let isReady: Bool
+                guard let pair else { return }
+                let wasRefused: Bool
                 do {
                     try await session.prepareTranslation()
-                    isReady = true
+                    wasRefused = false
                 } catch {
-                    isReady = false
+                    wasRefused = true
                 }
-                await finished(isReady)
+                // That it returned doesn't mean that the languages are there.
+                let support = await AppleEngine().support(from: pair.source, to: pair.target)
+                await finished(DownloadOutcome(support: support, wasRefused: wasRefused))
             }
     }
 }
@@ -49,27 +70,47 @@ struct LanguagePairRow: View {
     let model: AppModel
     let pair: LanguagePair
     @State private var request: LanguagePair?
+    @State private var outcome: DownloadOutcome?
 
     var body: some View {
-        LabeledContent(pair.title) {
-            switch model.support[pair] {
-            case .ready?:
-                Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            case .needsDownload?:
-                if request == nil {
-                    Button("Download…") { request = pair }.accessibilityLabel("Download \(pair.title)")
-                } else {
-                    ProgressView().controlSize(.small)
-                }
-            case .unsupported?:
-                Text("Not available").foregroundStyle(.secondary)
-            case nil:
-                ProgressView().controlSize(.small)
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(pair.title) { status }
+            if outcome == .failed, model.support[pair] == .needsDownload, request == nil {
+                Text("Not downloaded yet. Check your connection and try again.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
-        .languageDownload(request) { _ in
+        .languageDownload(request) { result in
             request = nil
+            outcome = result
             Task { await model.refresh() }
+        }
+        .task(id: outcome) {
+            // The system doesn't tell us when a download ends.
+            while outcome == .running, model.support[pair] != .ready, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                await model.refresh()
+            }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch model.support[pair] {
+        case .ready?:
+            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .needsDownload?:
+            if request != nil || outcome == .running {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Downloading…").foregroundStyle(.secondary)
+                }
+            } else {
+                Button("Download…") { request = pair }.accessibilityLabel("Download \(pair.title)")
+            }
+        case .unsupported?:
+            Text("Not available").foregroundStyle(.secondary)
+        case nil:
+            ProgressView().controlSize(.small)
         }
     }
 }
@@ -79,25 +120,26 @@ struct DownloadWindowView: View {
     let pair: LanguagePair
     let finished: (Bool) -> Void
     @State private var request: LanguagePair?
-    @State private var hasFailed = false
+    @State private var outcome: DownloadOutcome?
+
+    init(pair: LanguagePair, outcome: DownloadOutcome? = nil, finished: @escaping (Bool) -> Void) {
+        self.pair = pair
+        self.finished = finished
+        _outcome = State(initialValue: outcome)
+    }
 
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "arrow.down.circle").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
             Text(pair.title).font(.headline)
-            if hasFailed {
-                Text("The languages weren’t downloaded. Check your connection and try again.")
-                    .multilineTextAlignment(.center)
-            } else {
-                Text("macOS asks before it downloads these languages. After that, translating works without a connection.")
-                    .multilineTextAlignment(.center)
-                ProgressView().controlSize(.small)
-            }
+            Text(message).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if outcome != .failed { ProgressView().controlSize(.small) }
             HStack {
-                Button("Cancel", role: .cancel) { finished(false) }.keyboardShortcut(.cancelAction)
-                if hasFailed {
+                Button(outcome == .running ? "Close" : "Cancel", role: .cancel) { finished(false) }
+                    .keyboardShortcut(.cancelAction)
+                if outcome == .failed {
                     Button("Try Again") {
-                        hasFailed = false
+                        outcome = nil
                         request = pair
                     }.keyboardShortcut(.defaultAction)
                 }
@@ -105,10 +147,27 @@ struct DownloadWindowView: View {
         }
         .padding(24)
         .frame(width: 380)
-        .onAppear { request = pair }
-        .languageDownload(request) { isReady in
+        .onAppear { if outcome == nil { request = pair } }
+        .languageDownload(request) { result in
             request = nil
-            if isReady { finished(true) } else { hasFailed = true }
+            outcome = result
+            if result == .ready { finished(true) }
+        }
+        .task(id: outcome) {
+            guard outcome == .running else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if await AppleEngine().support(from: pair.source, to: pair.target) == .ready { return finished(true) }
+            }
+        }
+    }
+
+    private var message: String {
+        switch outcome {
+        case .failed: "The languages aren’t downloaded yet. Check your connection and try again."
+        case .running: "macOS is downloading these languages. The translation appears when they are ready."
+        case .ready, nil:
+            "macOS asks before it downloads these languages. After that, translating works without a connection."
         }
     }
 }

@@ -1,0 +1,403 @@
+import AppKit
+import OverglossCore
+import OverglossTestSupport
+import SwiftUI
+import Testing
+
+@testable import OverglossApp
+@testable import OverglossMac
+
+/// The app as a user meets it: real shortcuts, a real mouse and real windows. Runs where `ScreenTests` runs.
+extension ScreenTests {
+    // MARK: - Keys, mouse and events
+
+    /// Handles what waits in the event queue, as `NSApplication.run` would.
+    private func drain() {
+        while let event = NSApp.nextEvent(
+            matching: .any, until: Date(timeIntervalSinceNow: 0.01), inMode: .default, dequeue: true)
+        { NSApp.sendEvent(event) }
+    }
+
+    private func pump(_ seconds: Double) async {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while Date() < end {
+            drain()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @discardableResult
+    private func wait(_ seconds: Double = 8, until isDone: () -> Bool) async -> Bool {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while Date() < end {
+            if isDone() { return true }
+            await pump(0.05)
+        }
+        return isDone()
+    }
+
+    private func press(_ key: CGKeyCode, _ flags: CGEventFlags = []) {
+        for isDown in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: isDown)
+            event?.flags = flags
+            event?.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// `point` counts from the top left of the main display.
+    private func mouse(_ kind: CGEventType, _ point: CGPoint) {
+        CGEvent(
+            mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point,
+            mouseButton: kind == .rightMouseDown || kind == .rightMouseUp ? .right : .left)?.post(tap: .cghidEventTap)
+    }
+
+    private var overlayPanels: [OverlayPanel] { NSApp.windows.compactMap { $0 as? OverlayPanel }.filter(\.isVisible) }
+
+    /// Our windows from front to back, with their levels.
+    private func ownWindows() -> [(level: Int, frame: CGRect)] {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return all.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == ProcessInfo.processInfo.processIdentifier }
+            .map { info in
+                let bounds = info[kCGWindowBounds as String] as? NSDictionary
+                return (
+                    info[kCGWindowLayer as String] as? Int ?? 0,
+                    bounds.flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } ?? .zero
+                )
+            }
+    }
+
+    /// Keeps the part of the main display around `area`, in points from its top left.
+    private func photograph(_ area: CGRect, _ name: String) throws {
+        let image = try screenshot()
+        let scale = NSScreen.screens.first?.backingScaleFactor ?? 1
+        let part = CGRect(
+            x: area.minX * scale, y: area.minY * scale, width: area.width * scale, height: area.height * scale
+        ).intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
+        try keep(try #require(image.cropping(to: part)), name)
+    }
+
+    /// One of our own windows with its real title bar and materials.
+    private func photograph(_ window: NSWindow, _ name: String) throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-window.png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        tool.arguments = ["-x", "-o", "-l\(window.windowNumber)", file.path]
+        try tool.run()
+        tool.waitUntilExit()
+        let source = try #require(CGImageSourceCreateWithData(try Data(contentsOf: file) as CFData, nil))
+        try keep(try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)), name)
+    }
+
+    private func makeModel(_ engine: (any TranslationEngine)?, isPermitted: Bool = true) async throws -> AppModel {
+        let name = "app.overgloss.tests.live"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let store = SettingsStore(defaults: defaults)
+        let model =
+            engine.map { AppModel(store: store, engine: $0, checkPermission: { isPermitted }) }
+            ?? AppModel(store: store, checkPermission: { isPermitted })
+        model.settings.target = .english
+        model.settings.reads = [.korean]
+        await model.refresh()
+        return model
+    }
+
+    /// Prepared answers. Anything else gets its own text back, twice as long, with a mark.
+    private static func engine(_ answers: [String: String], support: PairSupport = .ready) -> FakeEngine {
+        FakeEngine(support: support) { job, output in
+            for segment in job.segments {
+                let answer = answers.first { segment.text.contains($0.key) }?.value
+                output.yield(TranslatedBlock(id: segment.id, text: answer ?? "?? \(segment.text) \(segment.text)"))
+            }
+        }
+    }
+
+    /// What a timer saw while a menu was open.
+    @MainActor
+    private final class Seen { var windows: [(level: Int, frame: CGRect)] = [] }
+
+    // MARK: - The whole app
+
+    @Test("shortcut, drag, translation, menus, Escape: with real keys and a real mouse")
+    func everydayUse() async throws {
+        print("LIVE may post events: \(CGPreflightPostEventAccess())")
+        guard CGPreflightPostEventAccess() else { return }
+        NSApp.setActivationPolicy(.accessory)
+        let display = try #require(NSScreen.screens.first?.displayNumber)
+        let (textEdit, file) = try await openTextEdit()
+        defer {
+            textEdit.forceTerminate()
+            try? FileManager.default.removeItem(at: file)
+        }
+        let (shot, originals) = try await captureText(display)
+        let text = originals.dropFirst().reduce(originals[0].box) { $0.union($1.box) }
+        let area = shot.placement.local(text).insetBy(dx: -14, dy: -10)
+
+        let model = try await makeModel(Self.engine(Self.answers))
+        let controller = TranslationController(model: model, windows: AppWindows(model: model))
+        model.shortcutActions = ({ controller.translateArea() }, { controller.translateDisplay() })
+        model.registerShortcuts()
+        defer {
+            model.pauseShortcuts()
+            controller.overlay.close()
+        }
+        #expect(model.shortcutProblems.isEmpty)
+        let shortcut: CGEventFlags = [.maskControl, .maskAlternate]
+
+        press(0x11, shortcut)
+        let isSelecting = await wait { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
+        try #require(isSelecting, "the shortcut did nothing")
+        mouse(.mouseMoved, area.origin)
+        mouse(.leftMouseDown, area.origin)
+        await pump(0.2)
+        mouse(.leftMouseDragged, CGPoint(x: area.midX, y: area.midY))
+        await pump(0.2)
+        mouse(.leftMouseDragged, CGPoint(x: area.maxX, y: area.maxY))
+        await pump(0.4)
+        try photograph(CGRect(x: 0, y: 0, width: max(area.maxX + 260, 800), height: area.maxY + 120), "live-selecting")
+        mouse(.leftMouseUp, CGPoint(x: area.maxX, y: area.maxY))
+
+        let toolbar = controller.overlay.toolbar
+        #expect(await wait { !self.overlayPanels.isEmpty && !toolbar.isWorking && toolbar.canCopy })
+        await pump(0.5)
+        #expect(toolbar.problem == nil)
+        let bar = try #require(controller.overlay.toolbarView)
+        #expect(abs(bar.frame.width - bar.fittingSize.width) < 1 && abs(bar.frame.height - bar.fittingSize.height) < 1)
+        let around = area.union(bar.frame).insetBy(dx: -40, dy: -40)
+        try photograph(around, "live-translated")
+
+        // Menus and tooltips have to be in front of the overlay.
+        for (name, down, up, point) in [
+            ("live-context-menu", CGEventType.rightMouseDown, CGEventType.rightMouseUp, CGPoint(x: area.minX + 60, y: area.minY + 20)),
+            ("live-language-menu", .leftMouseDown, .leftMouseUp, CGPoint(x: bar.frame.maxX - 49, y: bar.frame.midY)),
+        ] {
+            let seen = Seen()
+            // The menu runs its own event loop until it closes.
+            let timer = Timer(timeInterval: 1.2, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    seen.windows = self.ownWindows()
+                    try? self.photograph(around.insetBy(dx: -160, dy: -160), name)
+                    self.press(53)
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            mouse(.mouseMoved, point)
+            mouse(down, point)
+            mouse(up, point)
+            await pump(2)
+            let windows = seen.windows
+            print("LIVE \(name) windows, front first: \(windows.map { "\($0.level) \($0.frame.rounded)" })")
+            let menu = windows.firstIndex { $0.frame.width < 600 }
+            let overlay = windows.firstIndex { $0.frame.width >= 600 }
+            #expect(menu != nil && overlay != nil)
+            if let menu, let overlay { #expect(menu < overlay, "\(name) is behind the overlay") }
+            #expect(controller.overlay.isVisible)
+        }
+        for offset in 0..<5 {
+            mouse(.mouseMoved, CGPoint(x: bar.frame.maxX - 22 + CGFloat(offset), y: bar.frame.midY))
+            await pump(0.05)
+        }
+        await pump(3)
+        print("LIVE tooltip windows, front first: \(ownWindows().map { "\($0.level) \($0.frame.rounded)" })")
+        try photograph(around, "live-tooltip")
+
+        press(8, .maskCommand)
+        await pump(0.4)
+        #expect(NSPasteboard.general.string(forType: .string)?.contains("Enter your password again") == true)
+        press(53)
+        #expect(await wait(3) { self.overlayPanels.isEmpty })
+
+        // The whole display; a click anywhere closes it.
+        press(0x03, shortcut)
+        #expect(await wait { !self.overlayPanels.isEmpty && toolbar.canCopy && !toolbar.isWorking })
+        mouse(.leftMouseDown, CGPoint(x: 5, y: 400))
+        mouse(.leftMouseUp, CGPoint(x: 5, y: 400))
+        #expect(await wait(3) { self.overlayPanels.isEmpty })
+
+        // An impatient user, who then gives up.
+        for _ in 0..<4 { press(0x11, shortcut) }
+        #expect(await wait { self.overlayPanels.contains { $0.contentView is AreaSelectionView } })
+        await pump(1)
+        #expect(overlayPanels.count == NSScreen.screens.count)
+        press(53)
+        #expect(await wait(3) { self.overlayPanels.isEmpty })
+        await pump(1)
+        #expect(overlayPanels.isEmpty)
+    }
+
+    // MARK: - Pictures of the real windows
+
+    @Test("every step of setup and every page of settings", arguments: [false, true])
+    func realWindows(isDark: Bool) async throws {
+        NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        defer { NSApp.appearance = nil }
+        let look = isDark ? "dark" : "light"
+        func show(_ view: some View, _ title: String, _ name: String) async throws {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = title
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            await pump(0.7)
+            try photograph(window, "window-\(name)-\(look)")
+            window.close()
+        }
+        let model = try await makeModel(Self.engine([:], support: .needsDownload))
+        for step in SetupStep.allCases where step != .done {
+            model.settings.setupStep = step
+            try await show(SetupView(model: model, close: {}), "Welcome to Overgloss", "setup-\(step.rawValue)")
+        }
+        for page in SettingsView.Page.allCases {
+            try await show(SettingsView(model: model, page: page, openSetup: {}), "Overgloss Settings", "settings-\(page)")
+        }
+        let refused = try await makeModel(Self.engine([:]), isPermitted: false)
+        refused.settings.setupStep = .permission
+        try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-permission-missing")
+        refused.settings.target = LanguageTag(bcp47: "bn")
+        refused.settings.setupStep = .target
+        try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-target-unsupported")
+        refused.settings.setupStep = .downloads
+        refused.settings.target = .english
+        await refused.refresh()
+        try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-downloads-ready")
+        let pair = LanguagePair(source: .korean, target: .english)
+        for outcome in [DownloadOutcome.failed, .running] {
+            try await show(
+                DownloadWindowView(pair: pair, outcome: outcome, finished: { _ in }), "Download Languages", "download-\(outcome)")
+        }
+    }
+
+    @Test("asking macOS for a language that isn't there")
+    func realDownload() async throws {
+        var answers: [Bool] = []
+        let model = try await makeModel(nil)
+        let windows = AppWindows(model: model)
+        windows.showDownload(LanguagePair(source: .korean, target: .english)) { answers.append($0) }
+        await pump(6)
+        let window = try #require(NSApp.windows.first { $0.title == "Download Languages" && $0.isVisible })
+        print("LIVE download: sheets \(window.sheets.count), answers \(answers), windows \(ownWindows().map { "\($0.level) \($0.frame.rounded)" })")
+        let screen = try #require(NSScreen.screens.first).frame
+        let frame = window.frame
+        try photograph(
+            CGRect(x: frame.minX, y: screen.maxY - frame.maxY, width: frame.width, height: frame.height)
+                .insetBy(dx: -60, dy: -60), "live-download")
+        window.close()
+        await pump(0.3)
+        #expect(answers == [false])
+    }
+
+    // MARK: - Overlays on pages we drew
+
+    private struct Scene {
+        let name: String
+        let page: Page
+        let engine: FakeEngine
+        var target = LanguageTag.english
+    }
+
+    private static func article(isDark: Bool) -> Page {
+        func line(_ text: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat = 13, bold: Bool = false) -> Page.Line {
+            Page.Line(text: text, origin: CGPoint(x: x, y: y), font: bold ? .boldSystemFont(ofSize: size) : .systemFont(ofSize: size))
+        }
+        let body = [
+            "오버글로스는 화면에 보이는 글자를 읽어서 바로 번역해 주는", "프로그램입니다. 모든 작업은 이 기기에서 이루어지며 어떤 내용도",
+            "밖으로 보내지 않습니다. 처음 사용할 때에는 언어 파일을 한 번", "내려받아야 합니다.",
+        ]
+        let menu = ["개인정보", "알림설정", "언어설정", "화면설정"]
+        let table = [["이름", "크기", "날짜"], ["예산", "12 MB", "어제"], ["편지", "3 MB", "오늘"]]
+        return Page(
+            size: CGSize(width: 720, height: 400),
+            lines: menu.enumerated().map { line($0.element, 24, 30 + CGFloat($0.offset) * 24) }
+                + [line("시작하기 전에", 170, 26, 22, bold: true)]
+                + body.enumerated().map { line($0.element, 170, 74 + CGFloat($0.offset) * 27, 15) }
+                + table.enumerated().flatMap { row, cells in
+                    cells.enumerated().map { line($0.element, 170 + CGFloat($0.offset) * 160, 216 + CGFloat(row) * 26) }
+                }
+                + [line("OK", 170, 330), line("다른 이름으로 저장", 260, 330)],
+            isDark: isDark)
+    }
+
+    private nonisolated static let articleAnswers = [
+        "개인정보": "Privacy", "알림설정": "Notification settings", "언어설정": "Language settings", "화면설정": "Display settings",
+        "시작하기 전에": "Before you get started",
+        "오버글로스는":
+            "Overgloss reads the text that is visible on your screen and translates it right away. All of the work happens on this device, and nothing is ever sent anywhere else. You need to download the language files once, the first time you use it.",
+        "이름": "Name", "크기": "Size", "날짜": "Date", "예산": "Budget", "어제": "Yesterday", "편지": "Letter", "오늘": "Today",
+        "다른 이름으로 저장": "Save under a different name",
+    ]
+
+    @Test("overlays on a page: translated, very long, right to left, and each kind of problem", arguments: [false, true])
+    func overlays(isDark: Bool) async throws {
+        NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        defer { NSApp.appearance = nil }
+        let screen = try #require(NSScreen.screens.first), id = try #require(screen.displayNumber)
+        let article = Self.article(isDark: isDark)
+        let arabic = [
+            "개인정보": "الخصوصية", "알림설정": "إعدادات الإشعارات", "시작하기 전에": "قبل أن تبدأ",
+            "오버글로스는": "يقرأ Overgloss النص الظاهر على شاشتك ويترجمه على الفور. يتم كل العمل على هذا الجهاز ولا يُرسل أي شيء إلى أي مكان آخر.",
+        ]
+        let half = FakeEngine { job, output in
+            for segment in job.segments.prefix(6) {
+                let answer = Self.articleAnswers.first { segment.text.contains($0.key) }?.value
+                output.yield(TranslatedBlock(id: segment.id, text: answer ?? segment.text))
+            }
+        }
+        let scenes = [
+            Scene(name: "article", page: article, engine: Self.engine(Self.articleAnswers)),
+            Scene(name: "arabic", page: article, engine: Self.engine(arabic), target: LanguageTag(bcp47: "ar")),
+            Scene(name: "long", page: article, engine: Self.engine([:])),
+            Scene(name: "partial", page: article, engine: half),
+            Scene(name: "download", page: article, engine: Self.engine([:], support: .needsDownload)),
+            Scene(name: "unsupported", page: article, engine: Self.engine([:], support: .unsupported)),
+            Scene(name: "notext", page: Page(size: CGSize(width: 420, height: 160), lines: [], isDark: isDark), engine: half),
+        ]
+        let model = try await makeModel(Self.engine([:]))
+        let overlay = OverlayController(
+            actions: OverlayController.Actions(
+                retry: {}, download: { _ in }, correctSource: { _ in }, changeTarget: { _ in }, openPermission: {},
+                dismissed: {}))
+        defer { overlay.close() }
+        let origin = CGPoint(x: 120, y: 80)
+        for scene in scenes {
+            let geometry = DisplayGeometry(id: id, frame: screen.frame, scale: 2)
+            let image = CapturedImage(
+                source: scene.page.image().source,
+                placement: ImagePlacement(display: geometry, origin: CGPoint(x: origin.x * 2, y: origin.y * 2)))
+            overlay.toolbar.sourceChoices = model.sourceChoices
+            overlay.toolbar.targetChoices = model.translatable
+            overlay.open([image], isWholeDisplay: false)
+            let coordinator = AppModel.makeCoordinator(engine: scene.engine, recognizer: VisionTextRecognizer(), log: NoLog())
+            var last: JobSnapshot?
+            for await next in await coordinator.start(
+                preferences: LanguagePreferences(target: scene.target, reads: [.korean]), capture: { [image] })
+            {
+                overlay.show(next)
+                last = next
+                if scene.name == "article", next.phase == .translating {
+                    await pump(0.3)
+                    try photograph(CGRect(origin: origin, size: scene.page.size).insetBy(dx: -20, dy: -70), "overlay-waiting-\(isDark ? "dark" : "light")")
+                }
+            }
+            await pump(0.5)
+            let bar = try #require(overlay.toolbarView)
+            #expect(abs(bar.frame.width - bar.fittingSize.width) < 1 && abs(bar.frame.height - bar.fittingSize.height) < 1)
+            print("OVERLAY \(scene.name): \(last?.blocks.map { "\($0.block.lines.count):\($0.block.text.prefix(12))" } ?? [])")
+            if scene.name == "article" {
+                #expect(last?.blocks.count == 17)
+                #expect(last?.problem == nil)
+            }
+            try photograph(
+                CGRect(origin: origin, size: scene.page.size).union(bar.frame).insetBy(dx: -20, dy: -20),
+                "overlay-\(scene.name)-\(isDark ? "dark" : "light")")
+        }
+        for problem in [OverglossError.permissionMissing, .protectedContent] {
+            overlay.open(message: problem)
+            await pump(0.5)
+            let bar = try #require(overlay.toolbarView)
+            try photograph(bar.frame.insetBy(dx: -30, dy: -30), "overlay-\(problem.logCode)-\(isDark ? "dark" : "light")")
+        }
+    }
+}

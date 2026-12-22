@@ -94,8 +94,12 @@ public final class AppleEngine: TranslationEngine {
 
         for segment in damaged {
             try Task.checkCancellation()
-            if let text = try await aroundPlaceholders(segment.text, pair, sessions) {
-                output.yield(TranslatedBlock(id: segment.id, text: text))
+            do {
+                if let text = try await aroundPlaceholders(segment.text, pair, sessions) {
+                    output.yield(TranslatedBlock(id: segment.id, text: text))
+                }
+            } catch where isAboutOneText(error) {
+                // Left out, so only this one counts as failed.
             }
         }
     }

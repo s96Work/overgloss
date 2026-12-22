@@ -151,6 +151,12 @@ struct LocalAICoordinatorTests {
         ).last
         #expect(last?.sources == [.japanese])
         #expect(last?.blocks.allSatisfy { $0.block.source.origin == .user } == true)
+        // And go back to what the app finds by itself.
+        let again = await finish(
+            coordinator.translateAgain(preferences: toEnglish, correction: SourceCorrection(allTo: nil))
+        ).last
+        #expect(again?.sources == [.korean])
+        #expect(again?.blocks.contains { $0.block.source.origin == .user } == false)
     }
 
     private struct NeedsModel: TranslationEngine {

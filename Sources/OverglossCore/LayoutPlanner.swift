@@ -32,6 +32,11 @@ public struct LayoutPlanner {
     public struct Rules: Sendable {
         public var smallestFont: CGFloat = 9
         public var smallestShare: CGFloat = 0.6
+        /// Text this large, compared with the original line, still looks like the original. The box grows
+        /// a little before the text gets smaller than this.
+        public var comfortableShare: CGFloat = 0.75
+        /// How much larger the box may get for that. More could hide pictures and icons nearby.
+        public var comfortableGrowth: CGFloat = 2.5
         public var contrast: Double = 4.5
         /// Space between the edge of the frame and the text.
         public var inset = CGSize(width: 2, height: 1)
@@ -133,22 +138,40 @@ public struct LayoutPlanner {
                 direction: direction, colors: TextColors(text: text, background: background))
         }
 
-        if fits(item.text, smallest, home) {
-            return planned(home, item.text, largestFont(item.text, home, smallest, largest))
-        }
-        // Down first, then to the side, then both.
+        // A label grows to the side first, so that it stays one line, unless it would get very long.
+        // A paragraph grows down first.
+        let isLabel = original.box.height < original.lineHeight * 1.6
         let below = grownDown(home, obstacles, canvas)
-        if let frame = shortest(item.text, smallest, from: home, to: below) {
-            return planned(frame, item.text, smallest)
-        }
         let wide = grownSideways(home, obstacles, canvas, direction)
-        if let frame = narrowest(item.text, smallest, from: home, to: wide, direction) {
-            return planned(frame, item.text, smallest)
-        }
         let both = grownDown(wide, obstacles, canvas)
-        if let frame = shortest(item.text, smallest, from: wide, to: both) {
-            return planned(frame, item.text, smallest)
+        func grown(_ fontSize: CGFloat) -> CGRect? {
+            func down() -> CGRect? { shortest(item.text, fontSize, from: home, to: below) }
+            func aside() -> CGRect? { narrowest(item.text, fontSize, from: home, to: wide, direction) }
+            if isLabel, let frame = aside(), frame.width <= max(home.width * 3, fontSize * 20) { return frame }
+            if let frame = down() ?? aside() { return frame }
+            // Very small originals are lower than one line of the translation.
+            let line = measurer.size(of: item.text, fontSize: fontSize, width: 100_000).height
+            let height = min(both.height, max(home.height, line + rules.inset.height * 2))
+            func taller(_ frame: CGRect) -> CGRect {
+                CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: height)
+            }
+            return narrowest(item.text, fontSize, from: taller(home), to: taller(wide), direction)
+                ?? shortest(item.text, fontSize, from: wide, to: both)
         }
+
+        let comfortable = max(smallest, original.lineHeight * rules.comfortableShare)
+        if fits(item.text, comfortable, home) {
+            return planned(home, item.text, largestFont(item.text, home, comfortable, largest))
+        }
+        if let frame = grown(comfortable), frame.area <= home.area * rules.comfortableGrowth {
+            return planned(frame, item.text, comfortable)
+        }
+        if fits(item.text, smallest, home) {
+            return planned(home, item.text, largestFont(item.text, home, smallest, comfortable))
+        }
+        // It has to grow anyway, so keep it easy to read if there is room.
+        if let frame = grown(comfortable) { return planned(frame, item.text, comfortable) }
+        if let frame = grown(smallest) { return planned(frame, item.text, smallest) }
         let largestFrame = [below, both].max { $0.area < $1.area } ?? home
         return planned(largestFrame, cut(item.text, smallest, largestFrame), smallest)
     }

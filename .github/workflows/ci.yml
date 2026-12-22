@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: scripts/check-network.sh
+      - run: scripts/test-network-check.sh
       - run: swift test
 
   changes:
@@ -74,6 +75,21 @@ jobs:
       - name: Run the app's self-test inside its sandbox
         if: ${{ !cancelled() }}
         run: dist/Overgloss.app/Contents/MacOS/Overgloss --self-test
+      - name: Print small versions of the test pictures
+        if: always()
+        # For reviewers who can't reach the artifact. These are pictures of our own views and test text.
+        # To get them back: sed -n '/^PICTURE a.jpg$/,/^END a.jpg$/p', without the first and last line, into base64 -d.
+        run: |
+          for file in dist/pictures/window-*.png dist/pictures/overlay-*.png dist/pictures/live-*.png dist/pictures/sample-*.png dist/pictures/selector.png dist/pictures/screen-*.png; do
+            [ -f "$file" ] || continue
+            name="$(basename "$file" .png).jpg"
+            size="$(sips -g pixelWidth "$file" | awk '/pixelWidth/ { print $2 }')"
+            limit=(); [ "$size" -gt 1100 ] && limit=(--resampleWidth 1100)
+            sips "${limit[@]+"${limit[@]}"}" -s format jpeg -s formatOptions 60 "$file" --out "$RUNNER_TEMP/$name" > /dev/null
+            echo "PICTURE $name"
+            base64 -b 2000 -i "$RUNNER_TEMP/$name"
+            echo "END $name"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

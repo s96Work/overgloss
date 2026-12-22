@@ -17,6 +17,11 @@ final class OverlayPanel: NSPanel {
         hasShadow = false
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
+        // Our app is never the active one here, and without this no tooltip would show: neither the
+        // full text of a cut translation nor what a button does.
+        allowsToolTipsWhenApplicationIsInactive = true
+        // macOS saves pictures of windows it may restore later.
+        isRestorable = false
         becomesKeyOnlyIfNeeded = false
         animationBehavior = .none
         acceptsMouseMovedEvents = true

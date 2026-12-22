@@ -12,18 +12,18 @@ import Testing
 /// It opens TextEdit and takes screenshots, so it runs only on GitHub's Macs, where nobody is watching
 /// and screen recording is allowed.
 @Suite(
-    "On a real screen",
+    "On a real screen", .serialized,
     .enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" && ScreenPermission.isGranted))
 @MainActor
 struct ScreenTests {
-    private static let answers = [
+    static let answers = [
         "파일을 저장할 수 없습니다": "The file could not be saved",
         "비밀번호를 다시 입력하세요": "Enter your password again",
         "인터넷에 연결되어 있지 않습니다": "You are not connected to the internet",
     ]
-    private static let questions = ["파일을 저장할 수 없습니다", "비밀번호를 다시 입력하세요", "인터넷에 연결되어 있지 않습니다"]
+    static let questions = ["파일을 저장할 수 없습니다", "비밀번호를 다시 입력하세요", "인터넷에 연결되어 있지 않습니다"]
 
-    private func openTextEdit() async throws -> (app: NSRunningApplication, file: URL) {
+    func openTextEdit() async throws -> (app: NSRunningApplication, file: URL) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-screen-test.rtf")
         let page = NSAttributedString(
             string: Self.questions.joined(separator: "\n\n\n"), attributes: [.font: NSFont.systemFont(ofSize: 18)])
@@ -45,7 +45,7 @@ struct ScreenTests {
     }
 
     /// Captures until TextEdit has drawn all three lines.
-    private func captureText(_ display: UInt32) async throws -> (shot: CapturedImage, lines: [TextLine]) {
+    func captureText(_ display: UInt32) async throws -> (shot: CapturedImage, lines: [TextLine]) {
         var latest: (CapturedImage, [TextLine])?
         for _ in 0..<20 {
             try await Task.sleep(for: .seconds(1))
@@ -63,7 +63,7 @@ struct ScreenTests {
     }
 
     /// Our own windows are left out of our captures, so this uses the system's tool.
-    private func screenshot() throws -> CGImage {
+    func screenshot() throws -> CGImage {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-screen-test.png")
         defer { try? FileManager.default.removeItem(at: file) }
         let tool = Process()
@@ -76,7 +76,7 @@ struct ScreenTests {
         return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 
-    private func keep(_ image: CGImage, _ name: String) throws {
+    func keep(_ image: CGImage, _ name: String) throws {
         guard let folder = ProcessInfo.processInfo.environment["OVERGLOSS_PICTURES"] else { return }
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?

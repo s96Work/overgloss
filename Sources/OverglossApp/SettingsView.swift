@@ -4,16 +4,25 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
+    enum Page: CaseIterable { case general, languages, shortcuts, privacy, about }
+
     let model: AppModel
     let openSetup: () -> Void
+    @State private var page: Page
+
+    init(model: AppModel, page: Page = .general, openSetup: @escaping () -> Void) {
+        self.model = model
+        self.openSetup = openSetup
+        _page = State(initialValue: page)
+    }
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettings(model: model, openSetup: openSetup) }
-            Tab("Languages", systemImage: "globe") { LanguageSettings(model: model) }
-            Tab("Shortcuts", systemImage: "keyboard") { ShortcutSettings(model: model) }
-            Tab("Privacy", systemImage: "lock") { PrivacySettings(model: model) }
-            Tab("About", systemImage: "info.circle") { AboutSettings(model: model) }
+        TabView(selection: $page) {
+            Tab("General", systemImage: "gearshape", value: Page.general) { GeneralSettings(model: model, openSetup: openSetup) }
+            Tab("Languages", systemImage: "globe", value: Page.languages) { LanguageSettings(model: model) }
+            Tab("Shortcuts", systemImage: "keyboard", value: Page.shortcuts) { ShortcutSettings(model: model) }
+            Tab("Privacy", systemImage: "lock", value: Page.privacy) { PrivacySettings(model: model) }
+            Tab("About", systemImage: "info.circle", value: Page.about) { AboutSettings(model: model) }
         }
         .frame(width: 560, height: 460)
     }
