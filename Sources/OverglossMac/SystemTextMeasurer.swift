@@ -8,28 +8,44 @@ public enum OverlayText {
     ) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byWordWrapping
-        style.lineHeightMultiple = lineHeightMultiple(for: text)
         let direction = WritingDirection(of: text)
         style.baseWritingDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         style.alignment = direction == .rightToLeft ? .right : .left
-        return [
-            .font: NSFont.systemFont(ofSize: fontSize), .paragraphStyle: style, .foregroundColor: color,
-        ]
+        let font = NSFont.systemFont(ofSize: fontSize)
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: style, .foregroundColor: color]
+        let room = extraRoom(for: text)
+        style.lineHeightMultiple = 1 + room.above
+        if room.below > 0 {
+            // A taller line puts all of its extra height above the letters; raising them moves some below.
+            let line = (font.ascender - font.descender + font.leading) * (1 + room.above + room.below)
+            style.lineHeightMultiple = 0
+            style.minimumLineHeight = line
+            style.maximumLineHeight = line
+            attributes[.baselineOffset] = (font.ascender - font.descender + font.leading) * room.below
+        }
+        return attributes
     }
 
-    /// Extra room above each line for scripts that stack marks. macOS gives every script the same line
-    /// height, and the marks would be cut off at the top of a block.
-    static func lineHeightMultiple(for text: String) -> CGFloat {
-        var multiple: CGFloat = 1
+    /// Extra room for scripts that stack marks, as parts of the line height. macOS gives every script the
+    /// same line height, and the marks would be cut off or touch the next line. Measured in `AdapterTests`.
+    static func extraRoom(for text: String) -> (above: CGFloat, below: CGFloat) {
+        var room: (above: CGFloat, below: CGFloat) = (0, 0)
+        func need(_ above: CGFloat, _ below: CGFloat) { room = (max(room.above, above), max(room.below, below)) }
         for scalar in text.unicodeScalars {
             switch TextScript(letter: scalar) {
-            case .thai, .lao, .khmer, .myanmar, .tibetan: return 1.2
+            case .thai, .lao, .tibetan: need(0.2, 0)
+            case .khmer: need(0.05, 0.4)
+            case .myanmar: need(0.12, 0.32)
+            case .bengali: need(0.02, 0.13)
+            // Letters of Urdu that Arabic doesn't have. Arabic itself fits.
+            case .arabic where [0x0679, 0x0688, 0x0691, 0x06BA, 0x06BE, 0x06C1, 0x06D2].contains(scalar.value):
+                need(0.08, 0.2)
             // Vietnamese letters with two marks, such as "Ấ".
-            case .latin where (0x1E00...0x1EFF).contains(scalar.value): multiple = 1.1
+            case .latin where (0x1E00...0x1EFF).contains(scalar.value): need(0.1, 0)
             default: break
             }
         }
-        return multiple
+        return room
     }
 
     public static let drawingOptions: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]

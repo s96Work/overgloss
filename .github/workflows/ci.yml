@@ -76,7 +76,8 @@ jobs:
       - name: Test
         env:
           OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
-        run: scripts/test.sh --skip-build
+        # One at a time: reading pictures keeps this small machine too busy for tests that measure time.
+        run: scripts/test.sh --skip-build --no-parallel
       - name: Assemble the app
         if: always()
         run: scripts/build-app.sh

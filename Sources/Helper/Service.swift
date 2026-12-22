@@ -8,7 +8,7 @@ enum Shared {
 
     /// Gives memory back when the Mac runs short of it.
     static func watchMemory() {
-        nonisolated(unsafe) let pressure = DispatchSource.makeMemoryPressureSource(
+        let pressure = DispatchSource.makeMemoryPressureSource(
             eventMask: [.normal, .warning, .critical], queue: .global())
         pressure.setEventHandler {
             let event = pressure.data

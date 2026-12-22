@@ -11,11 +11,15 @@ inside="$HOME/Library/Containers/app.overgloss.mac/Data/Library/Application Supp
 pictures=dist/pictures
 output="$(mktemp)"
 mkdir -p "$pictures" "$cache"
+failed=0
 
 # Without a copy the app downloads the model by itself, which is a test of its own.
 if [ -f "$cache/$model" ]; then
   mkdir -p "$inside" && cp -c "$cache/$model" "$inside/" 2>/dev/null || cp "$cache/$model" "$inside/" || echo "Can't give the app its model."
 fi
+
+# macOS must refuse the network to any program with the helper's rights, and allow it with the app's.
+scripts/test-sandbox.sh "$app" || failed=1
 
 # A dialog of another program, in English.
 osascript -e 'display dialog "Do you want to keep the changes you made to this document?" with title "Report" buttons {"Discard", "Cancel", "Keep"} default button "Keep" giving up after 600' > /dev/null 2>&1 &
@@ -24,22 +28,20 @@ sleep 3
 
 "$app/Contents/MacOS/Overgloss" --self-test-ai --screen > "$output" 2>&1 &
 test=$!
-checked=no failed=0
+checked=no
 photograph() { screencapture -x "$pictures/screen-ai-$1.png"; }
 while kill -0 $test 2>/dev/null; do
   if [ $checked = no ] && helper="$(awk '/^HELPER/ { print $2 }' "$output")" && [ -n "$helper" ]; then
     checked=yes
-    # Asks the system what the running helper may do. 1 means refused. The app itself is the comparison.
-    python3 - "$helper" "$test" <<'PY' || failed=1
+    # Asks the system whether the running helper is in a sandbox. What that sandbox allows is tested below.
+    python3 -I - "$helper" <<'PY' || failed=1
 import ctypes, sys
 library = ctypes.CDLL("/usr/lib/libSystem.dylib")
-helper, app = int(sys.argv[1]), int(sys.argv[2])
-def refused(pid, operation): return library.sandbox_check(ctypes.c_int(pid), operation, ctypes.c_int(0))
-results = {name: (refused(helper, name), refused(app, name)) for name in (b"network-outbound", b"network-inbound", b"network-bind")}
-print("SANDBOX refused (helper, app):", {k.decode(): v for k, v in results.items()})
-sys.exit(0 if results[b"network-outbound"] == (1, 0) and results[b"network-inbound"][0] == 1 else 1)
+sandboxed = library.sandbox_check(ctypes.c_int(int(sys.argv[1])), None, ctypes.c_int(0)) == 1
+print("SANDBOX the running helper is", "in a sandbox" if sandboxed else "NOT in a sandbox")
+sys.exit(0 if sandboxed else 1)
 PY
-    lsof -nP -a -p "$helper" -i | sed 's/^/HELPER SOCKET /'
+    if sockets="$(lsof -nP -a -p "$helper" -i)"; then echo "The helper has a socket: $sockets" >&2; failed=1; fi
   fi
   for target in bn ko; do
     if grep -q "^OVERLAY $target" "$output" && [ ! -f "$pictures/screen-ai-$target.png" ]; then sleep 1; photograph $target; fi

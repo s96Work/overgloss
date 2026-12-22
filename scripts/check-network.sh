@@ -38,8 +38,10 @@ if [ $# -gt 0 ]; then
   while IFS= read -r binary; do
     file -b "$binary" | grep -q Mach-O || continue
     count=$((count + 1))
-    # The system frameworks we link to directly.
-    if found="$(otool -L "$binary" | grep -E '/(Network|CFNetwork|WebKit|libcurl[^/]*|libnetwork[^/]*)( |\.|$)')"; then
+    # The system frameworks we link to directly. URLSession lives in CFNetwork, so the app has that one.
+    libraries='Network|WebKit|libcurl[^/]*|libnetwork[^/]*'
+    [ "$binary" = "$app/Contents/MacOS/Overgloss" ] || libraries+='|CFNetwork'
+    if found="$(otool -L "$binary" | grep -E "/($libraries)( |\.|$)")"; then
       echo "$binary links to a network library:" >&2
       echo "$found" >&2
       failed=1
