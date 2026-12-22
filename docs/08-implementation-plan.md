@@ -32,9 +32,21 @@ Small throwaway programs. Each answers one question. They don't all have to fini
 | **S6a** | 2b | Does Tesseract hold up on real Mac text? | Screenshots of real windows through command-line Tesseract, for Bengali, Hindi, Tamil, Hebrew, and Persian or Urdu. Includes English, digits and dark mode. For 3 of the 5: at most 2% error on plain lines, 5% on lines with English, and every number right (using the Marathi model for Hindi numbers) | Try PaddleOCR-VL; ship failing languages as Beta |
 | **S6b** | 2b | Can we tell what Vision missed? | The whole [reading process](06-technical-design.md#reading-text), using Vision's own rectangles, finds 95% of unread lines, mixed lines included. 50 lines × 3 models take under 2 s (*start value*) | Let the user mark the language of an area by hand |
 
-S6a has a head start from a [first run on Linux](09-language-support.md#what-we-measured). S4 can begin the same way, with llama.cpp's command-line tool and a Python script; neither needs Swift.
+### Where the spikes stand
 
-**Done when** each spike has a one-paragraph result in `docs/spikes/`, and the decision log is updated.
+They ran on GitHub's hosted Mac, macOS 26.7. That Mac can't answer questions about permission prompts, translation packs or GPU speed, and nobody rated a translation yet. The details and the owner's checklists are in [`docs/spikes`](spikes/README.md).
+
+| Spike | Result | Still needs the owner |
+|---|---|---|
+| S1 | Same certificate, same identity | **Whether the permission stays** |
+| S2 | Korean reading passes (0 to 0.7% wrong). Languages listed. Headless calls work and fail cleanly without a pack | Rating 30 translations each way, a real translation after a cancel, real app windows |
+| S3 | Shown over a full-screen app, gets keys, not in our own capture | Two displays, and `Esc` and `⌥` without Accessibility |
+| S4 | The 1.8B runs. Prompt chosen | Ratings, GPU speed, the 7B, the three limits |
+| S5 | **Passes**, except for the GPU | A run on a real GPU |
+| S6a | Tamil, Hebrew and (at 2×) Bengali pass on drawn lines. Hindi passes on plain lines only, Urdu fails | Real windows |
+| S6b | **Fails with Vision alone**: 12 of 18 Bengali lines found | Nothing; phase 2b builds a line finder first |
+
+**Done when** each spike has a one-page result in `docs/spikes/`, and the decision log is updated.
 
 ### Testing with one Mac
 
@@ -96,9 +108,10 @@ Apple Translation and llama.cpp tests need downloads a hosted CI machine probabl
 *Everything Apple can't read.* Feature F19.
 
 1. Tesseract in the helper process, with its model downloads.
-2. OCR router (tests 24 to 30).
-3. "Languages I read" in setup and settings, with support levels.
-4. `scripts` fixtures and the first report per language.
+2. A line finder for areas Vision leaves empty, measured with S6b before the rest is built.
+3. OCR router (tests 24 to 30).
+4. "Languages I read" in setup and settings, with support levels.
+5. `scripts` fixtures and the first report per language.
 
 **Done when** a Bengali dialog containing English and numbers is read and translated with the network off; and 10 languages Apple lacks each have a recorded error rate, a number check and a 30-item speaker rating with hard failures counted, whatever level results.
 
@@ -151,7 +164,8 @@ Feature F18. It adds no language, and a free app already does it, so it waits un
 | Builder is new to Swift and AppKit | High | High | Skeleton first; keep logic in the pure core |
 | Hy-MT3 is weak on less common languages | Medium | High | S4 and per-language checks; support levels; engines are swappable |
 | The 7B is too slow on a base 16 GB Mac | High | High | S4; choose the model by measured speed; show partial text |
-| Tesseract does much worse on real screens | Medium | High | S6a before building on it; PaddleOCR-VL as backup |
+| Tesseract does much worse on real screens | Medium | High | Drawn lines look good for 3 of 5 languages; try real windows before building on it; PaddleOCR-VL as backup |
+| We can't find the lines Vision misses | Medium | High | Line finder first in phase 2b; otherwise the user marks the area |
 | Many languages, few fluent testers | High | Medium | Preview after 2a; honest support levels |
 | Self-signed updates lose permission | Medium | High | S1 first; the Developer Program is the way out |
 | Signing certificate expires | Certain if left at the default | High | Create it with 10 years or more and note the date |

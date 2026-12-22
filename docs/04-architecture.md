@@ -91,7 +91,7 @@ sequenceDiagram
     App->>User: Selection layer
     User->>App: Drags an area
     App->>OCR: Cropped image, native pixels
-    OCR-->>Core: Vision's lines, boxes, languages
+    OCR-->>Core: Vision's lines and boxes
     Core->>Core: Group, detect language, check cache
     Core->>Overlay: Placeholders on each block
     Core->>Engine: Blocks grouped by language
@@ -148,7 +148,7 @@ Apple's language downloads are made by macOS, not by us. Apple may also collect 
 | Threat | Defence |
 |---|---|
 | Screen text contains instructions for the local AI | No tools. Screen text can never become a control token. Background text comes only from the same window. Output length is limited and drawn as plain text. **What remains**: a hostile page could make its own translation misleading |
-| Crafted text or a bad model file exploits Tesseract or llama.cpp | Helper process with no network and no file access beyond its models; raw pixels only; pinned versions, updated when advisories appear |
+| Crafted text or a bad model file exploits Tesseract or llama.cpp | Helper process with no network and no file access beyond its models; raw pixels only; pinned versions, updated when advisories appear. The model reaches it as a file the app has already opened |
 | Secrets on screen sent to the cloud (after 1.0) | Off by default, app blocklist, redaction of keys, card numbers and emails, clear cloud badge |
 | Tampered model file | Pinned address and checksum |
 | Fake new version | Certificate kept offline, releases signed by hand. The app never installs anything itself |
@@ -212,10 +212,10 @@ overgloss/
 | D4 | OCR first, then translate text | Send the image to a vision model | Private, faster, gives exact positions, any engine works | Vision models give reliable positions locally |
 | D5 | Apple Translation as default | Local AI as default | Owner's decision. No large download | Tests show a large quality gap |
 | D5a | Hy-MT3 automatically where Apple lacks the pair | Ask every time | Both are on-device, so privacy does not change | Users find mixed engines confusing |
-| D5b | Tesseract where Vision can't read | PaddleOCR-VL, cloud vision | Small, and 17 of 20 languages passed on plain text | S6 fails on real windows |
-| D6 | Hy-MT3 as the local AI | TranslateGemma, Hy-MT2 | Licence, 102 languages | Phase 0 results disagree |
+| D5b | Tesseract where Vision can't read | PaddleOCR-VL, cloud vision | Small, and 17 of 20 languages passed on plain text. [S6](spikes/S6.md): Bengali, Tamil and Hebrew also hold up with macOS fonts; Urdu doesn't | Real windows read much worse |
+| D6 | Hy-MT3 as the local AI | TranslateGemma, Hy-MT2 | Licence, 102 languages. [S4](spikes/S4.md): the 1.8B runs in our helper; quality is not rated yet | Speakers rate it badly |
 | D6a | 7B where measured speed allows, otherwise 1.8B | Choose by memory alone | The 7B is far better, but may be too slow on a base chip | S4 results |
-| D7 | llama.cpp, linked statically | Its ready-made XCFramework, Ollama, MLX | One install; a self-signed app is not expected to load the XCFramework | MLX gains support and is much faster |
+| D7 | llama.cpp, linked statically | Its ready-made XCFramework, Ollama, MLX | One install; a self-signed app can't rely on loading the XCFramework ([S5](spikes/S5.md#why-static-libraries)) | MLX gains support and is much faster |
 | D8 | No server. Cloud engines wait until after 1.0, with the user's own keys | Our own proxy; cloud in 1.0 | We never see user text; on-device meets the goal | Users ask for cloud quality |
 | D8a | MIT licence | Apache 2.0, GPL-3.0 | Short, well known, compatible with our dependencies. Unlike Apache 2.0 it has no explicit patent grant; unlike GPL it allows closed copies | Closed copies become a problem |
 | D9 | Never fall back to a less private engine | Silent fallback | A surprise upload breaks trust | Never |
@@ -241,6 +241,21 @@ Five reviewers with different specialities read this plan. These are the decisio
 | D17 | Our own small shortcut wrapper instead of the KeyboardShortcuts package | About 100 lines around a system call. The first version has no third-party code to trust |
 | D18 | The overlay shows the frozen picture under the translations | Menus and tooltips close when a shortcut is used, and videos move on. Without the picture, translations would float over something else |
 | D19 | No network right in the sandbox until a feature needs it | Phase 1 has no network code, so the app can prove it |
+
+### Changes made after phase 0
+
+From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
+
+| # | Decision | Why |
+|---|---|---|
+| D20 | Vision always detects the language itself | With detection off, only the first language in the list counts, and Korean came out 85% wrong |
+| D21 | The language comes from the script, the detector and the user, never from Vision | Vision's text request gave no language for any line |
+| D22 | Phase 2b gets its own line finder for areas Vision leaves empty | Vision's rectangles and text boxes together found 12 of 18 Bengali lines |
+| D23 | Persian, Nepali and Assamese are told apart by letters and by what the user ticked | The detector never recognised them, and was sure of its wrong answers |
+| D24 | The app opens model files and passes them to the helper as open files | Works in the sandbox, stays memory-mapped, and the helper needs no file access |
+| D25 | We build Hy-MT3's chat format ourselves | llama.cpp picks the wrong one for the 1.8B |
+| D26 | Short blocks use the vendor's **Chinese** background prompt | The English one ended up in the translation in 9 of 20 tries, the Chinese one in none |
+| D27 | Dark images are inverted before Tesseract | Bengali with English went from 9.0% wrong to 1.2%, Hebrew from 7.7% to 0 |
 
 ### D1: why not Vue and Tauri, given your stack?
 

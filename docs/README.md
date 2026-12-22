@@ -10,14 +10,14 @@ Status: phase 1, the first version, is written; see [its status](08-implementati
 |---|---|---|
 | First platform | macOS 26 or later, Apple silicon, native Swift | macOS 26 is the first release where Apple's translation engine can be called without a UI view. Capture, OCR and overlays are OS-specific on every platform anyway. |
 | How we read the screen | ScreenCaptureKit, then Apple Vision OCR, on the device | No screenshot has to leave the Mac. |
-| Default translation | **Apple Translation**, on the device | Free, fast, private, no key. 25 languages on macOS 27, probably fewer on 26. Bengali is not one of them. |
+| Default translation | **Apple Translation**, on the device | Free, fast, private, no key. 25 languages on macOS 27, 20 on 26.7. Bengali is not one of them. |
 | More languages: translating | **Hy-MT3** running locally through llama.cpp, used when Apple lacks the language. The 7B where the Mac is fast enough, otherwise the 1.8B | Apache 2.0, 102 languages including Bengali. In its maker's tests the 7B scores close to Claude Opus 5.5. |
 | More languages: reading | **Tesseract**, for scripts Apple can't read | Apache 2.0, small models. On plain text, 17 of the 20 languages Apple may not read met our 2% error target. Lines mixing in English are harder. |
 | Cloud translation | Not in 1.0. Possible later with the user's own key | The on-device engines cover the goal. The analysis is kept for later. |
 | Live mode | After 1.0 | It adds no language, and a free app already has it. |
 | Backend server | None | Nothing for us to store, leak or pay for. |
 | Permission needed | Screen Recording only | No Accessibility, no Full Disk Access. |
-| Signing | One stable self-signed certificate. No notarization, no developer account | Keeps the Screen Recording grant across updates (to be proven in spike S1). |
+| Signing | One stable self-signed certificate. No notarization, no developer account | Should keep the Screen Recording grant across updates. The [signature part works](spikes/S1.md); the grant itself needs a test on a real Mac. |
 | Updates | The app says when a new version exists; the user downloads it | Automatic updating with Sparkle conflicts with self-signing and our sandbox. It waits for a Developer ID. |
 
 **So, can we use AI models with high accuracy and keep it private? Yes.** Hy-MT3, released 24 November 2026, makes a fully local AI engine realistic. For common languages the 7B model scores within about 1 to 3 points of Claude Opus 5.5 out of 100, and within about 5 on less common ones. Those are the maker's own tests on clean sentences, so spike S4 checks it on interface text before we commit. The 1.8B model is clearly weaker.
@@ -33,6 +33,7 @@ Status: phase 1, the first version, is written; see [its status](08-implementati
 7. [Test plan](07-test-plan.md): test-driven development rules, first tests, quality gates
 8. [Implementation plan](08-implementation-plan.md): spikes, phases, exit criteria, risks
 9. [Language support](09-language-support.md): what each engine covers, OCR measurements, how languages are added
+10. [Spike results](spikes/README.md): what phase 0 measured on a Mac, and what the owner still has to check
 
 "TDD" can mean *technical design document* or *test-driven development*. Both are covered, in 6 and 7.
 
@@ -73,4 +74,6 @@ Claims that drive a decision carry a tag:
 | **[S]** | Secondary source (blog, forum, search summary). Recheck before relying on it |
 | **[T]** | To be tested on a real Mac |
 
-These docs were written on Linux. Nothing has been run on macOS, and the Swift snippets have not been compiled. The only measurements are the Tesseract ones in [language support](09-language-support.md#what-we-measured).
+"GitHub's hosted Mac, macOS 26.7" means that we ran it there ([what that Mac can't show](spikes/README.md)).
+
+These docs were written on Linux. What has been run on a Mac is in the [spike results](spikes/README.md).
