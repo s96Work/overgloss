@@ -193,4 +193,73 @@ struct PictureTests {
         selector.ended()
         #expect(selector.selection == nil)
     }
+
+    /// The real panel on the real screen, seen from outside. Only on GitHub's Macs, where nobody is watching.
+    @Test(
+        "the overlay covers the original on the screen, and Escape closes it",
+        .enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" && ScreenPermission.isGranted))
+    func overlayOnScreen() async throws {
+        _ = NSApplication.shared
+        let id = try #require(NSScreen.screens.first?.displayNumber)
+        let shot = try #require(try await ScreenCaptureService().snapshot(.display(id)).first)
+        let scale = shot.placement.display.scale
+        // A piece in the middle of the screen, in points from the top left.
+        let area = CGRect(x: 200, y: 260, width: 420, height: 90)
+        let pixels = CGRect(
+            x: area.minX * scale, y: area.minY * scale, width: area.width * scale, height: area.height * scale)
+        let piece = try #require(shot.cropped(to: pixels))
+        let box = CGRect(x: 40 * scale, y: 30 * scale, width: 300 * scale, height: 26 * scale)
+        let engine = FakeEngine { job, output in
+            for segment in job.segments { output.yield(TranslatedBlock(id: segment.id, text: "Hello from the overlay")) }
+        }
+        let recognizer = FakeRecognizer(lines: [TextLine(text: "오버레이에서 보내는 인사말입니다", box: box)])
+        let coordinator = AppModel.makeCoordinator(engine: engine, recognizer: recognizer, log: NoLog())
+        var last: JobSnapshot?
+        for await next in await coordinator.start(
+            preferences: LanguagePreferences(target: .english, reads: [.korean]), capture: { [piece] })
+        { last = next }
+
+        var dismissals = 0
+        let overlay = OverlayController(
+            actions: OverlayController.Actions(
+                retry: {}, download: { _ in }, correctSource: { _ in }, changeTarget: { _ in }, openPermission: {},
+                dismissed: { dismissals += 1 }))
+        overlay.open([piece], isWholeDisplay: false)
+        overlay.show(try #require(last))
+        defer { overlay.close() }
+        try await Task.sleep(for: .seconds(1))
+        #expect(overlay.isVisible)
+        let panel = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.first { $0.isVisible })
+        print("OVERLAY key \(panel.isKeyWindow), app active \(NSApp.isActive), frame \(panel.frame.rounded)")
+        #expect(panel.frame == NSScreen.screens.first?.frame)
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-overlay-test.png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        tool.arguments = ["-x", "-m", file.path]
+        try tool.run()
+        tool.waitUntilExit()
+        let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+        let screen = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let lines = try await readBack(screen, scale: scale)
+        let hello = try #require(lines.first { $0.text.contains("Hello from the overlay") })
+        let place = CGRect(
+            x: hello.box.minX / scale, y: hello.box.minY / scale, width: hello.box.width / scale,
+            height: hello.box.height / scale)
+        print("OVERLAY text at \(place.rounded), original at x 240 y 290")
+        #expect(abs(place.minX - 240) < 12)
+        #expect(abs(place.midY - 303) < 12)
+        let title = try #require(lines.first { $0.text.contains("Korean to English") })
+        print("OVERLAY toolbar title at \(title.box.rounded)")
+        #expect(title.box.minY / scale > area.maxY)
+
+        let escape = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+        panel.sendEvent(escape)
+        #expect(!overlay.isVisible)
+        #expect(dismissals == 1)
+    }
 }

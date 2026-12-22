@@ -35,7 +35,8 @@ public struct VisionTextRecognizer: TextRecognizing {
         guard factor > 1, let larger = pixels.enlarged(by: factor) else { return first }
         try Task.checkCancellation()
         let second = try await perform(request, on: larger, scale: factor)
-        return second.isEmpty ? first : second
+        // Now and then the larger picture loses a line that the first one had.
+        return second + first.filter { line in !second.contains { $0.box.intersects(line.box) } }
     }
 
     /// Detects the language itself; the languages the user reads come first in the list.

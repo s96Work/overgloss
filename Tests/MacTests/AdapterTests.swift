@@ -135,9 +135,13 @@ struct AdapterTests {
         "text in another app's window is captured and read",
         .enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" && ScreenPermission.isGranted))
     @MainActor func capturesAnotherApp() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-capture-test.txt")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-capture-test.rtf")
         let sentences = ["파일을 저장할 수 없습니다", "The file could not be saved"]
-        try sentences.joined(separator: "\n\n").write(to: file, atomically: true, encoding: .utf8)
+        let page = NSAttributedString(
+            string: sentences.joined(separator: "\n\n"), attributes: [.font: NSFont.systemFont(ofSize: 16)])
+        try page.data(
+            from: NSRange(location: 0, length: page.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
+        ).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let textEdit = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit"))
         let configuration = NSWorkspace.OpenConfiguration()
@@ -160,7 +164,7 @@ struct AdapterTests {
                 }
             }
         }
-        print("CAPTURE found \(found.count) of \(sentences.count)")
+        print("CAPTURE found \(found.sorted())")
         #expect(found.count == sentences.count)
     }
 }
