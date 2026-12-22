@@ -146,7 +146,7 @@ final class BlockView: FlippedView {
     override func draw(_ dirtyRect: NSRect) {
         guard case .translation(let block) = content else { return }
         let attributes = OverlayText.attributes(
-            fontSize: block.fontSize, direction: block.direction, color: NSColor(block.colors.text))
+            for: block.text, fontSize: block.fontSize, color: NSColor(block.colors.text))
         let text = NSAttributedString(string: block.text, attributes: attributes)
         let room = bounds.insetBy(dx: 2, dy: 1)
         let height = text.boundingRect(with: room.size, options: OverlayText.drawingOptions).height

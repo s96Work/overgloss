@@ -72,6 +72,7 @@ jobs:
         if: always()
         run: scripts/build-app.sh
       - name: Run the app's self-test inside its sandbox
+        if: ${{ !cancelled() }}
         run: dist/Overgloss.app/Contents/MacOS/Overgloss --self-test
       - uses: actions/upload-artifact@v4
         if: always()

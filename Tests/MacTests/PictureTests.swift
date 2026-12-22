@@ -22,8 +22,19 @@ struct PictureTests {
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
-        let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: picture)
+        let content = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: content)
+        // The picture has no window background of its own.
+        let context = try #require(
+            CGContext(
+                data: nil, width: content.pixelsWide, height: content.pixelsHigh, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let whole = CGRect(x: 0, y: 0, width: content.pixelsWide, height: content.pixelsHigh)
+        context.setFillColor(CGColor(gray: dark ? 0.15 : 0.95, alpha: 1))
+        context.fill(whole)
+        context.draw(try #require(content.cgImage), in: whole)
+        let picture = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
+        picture.size = view.bounds.size
         if let folder = Self.folder {
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try picture.representation(using: .png, properties: [:])?
@@ -77,7 +88,7 @@ struct PictureTests {
         #expect(canvas.accessibilityChildren()?.count == snapshot.blocks.count)
         #expect(canvas.usedArea.width <= SampleImage.size.width + 1)
         let picture = try save(canvas, "sample-translated-\(isDark ? "dark" : "light")")
-        let seen = try await text(in: picture, "sample-translated-\(isDark)")
+        let seen = try await text(in: picture, "sample-translated-\(isDark)").replacingOccurrences(of: " | ", with: " ")
         for expected in ["Do you want to save the changes?", "since the last save", "Cancel"] {
             #expect(seen.contains(expected))
         }
@@ -92,6 +103,7 @@ struct PictureTests {
         let snapshot = try #require(await finish(image, into: language == .english ? .korean : .english, reads: [language]))
         let sources = snapshot.blocks.map { $0.block.source.language?.bcp47 ?? "unknown" }
         print("SAMPLE \(language.bcp47): \(sources) \(snapshot.blocks.map(\.block.lines.count))")
+        for line in snapshot.blocks.flatMap(\.block.lines) { print("  \(line.box.rounded) \(line.text)") }
         #expect(snapshot.blocks.count == 5)
         #expect(snapshot.blocks.allSatisfy { $0.block.source.language?.isSameLanguage(as: language) == true })
     }

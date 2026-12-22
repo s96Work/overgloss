@@ -191,6 +191,21 @@ struct GroupingTests {
         }
     }
 
+    @Test("4: a line without tall letters has a flatter box, but still belongs to its paragraph")
+    func flatLine() async {
+        let result = await texts([
+            line("If you don’t save, everything you changed", y: 105, width: 520, height: 40),
+            line("since our last server room was", y: 150, width: 380, height: 27),
+        ])
+        #expect(result.count == 1)
+        // The same boxes around letters of another size.
+        let other = await texts([
+            line("If you don’t save, everything you changed", y: 105, width: 520, height: 40),
+            line("since our last server room was", y: 150, width: 300, height: 27),
+        ])
+        #expect(other.count == 2)
+    }
+
     @Test("4: uneven boxes from the reader don't break a paragraph")
     func unevenBoxes() async {
         // Measured with Vision on evenly spaced lines.

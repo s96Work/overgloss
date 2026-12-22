@@ -14,6 +14,9 @@ public struct BlockGrouper: Sendable {
         public var maxGapWhenContinuing: CGFloat = 1.2
         /// Largest difference between two line heights, as a share of the taller one.
         public var maxHeightDifference: CGFloat = 0.25
+        /// Lines whose heights differ more still match when their letters are equally wide to within this
+        /// share. A line without tall letters has a flatter box at the same font size.
+        public var maxLetterWidthDifference: CGFloat = 0.12
         public var minHorizontalOverlap: CGFloat = 0.5
         public var maxColorDistance: Double = 0.25
         /// Stacks narrower than this many full-width characters (about 25 Latin letters) are
@@ -123,7 +126,10 @@ public struct BlockGrouper: Sendable {
         else { return nil }
 
         let taller = max(last.rect.height, next.rect.height)
-        guard abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference else { return nil }
+        guard
+            abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference
+                || abs(last.em - next.em) <= max(last.em, next.em) * rules.maxLetterWidthDifference
+        else { return nil }
 
         let shared = min(last.rect.maxX, next.rect.maxX) - max(last.rect.minX, next.rect.minX)
         let narrower = min(last.rect.width, next.rect.width)

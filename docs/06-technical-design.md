@@ -143,7 +143,7 @@ All numbers are *start values*.
 Translating line by line breaks sentences apart and ruins quality, so lines are merged first. Join line B to the block ending in line A when all of these hold (*start values*):
 
 - vertical gap under 0.6 × the median line height
-- line heights within 25% of each other
+- line heights within 25% of each other, or letter widths within 12%: a line without tall letters has a flatter box
 - horizontal overlap over 50%, or left edges within one character width
 - similar text colour
 - B does not start with a bullet or number, and if A belongs to a list item, B is set in under it
@@ -311,7 +311,7 @@ For each block:
 3. **Size**: binary search between 60% and 100% of the original height, never under 9 pt.
 4. **If it still doesn't fit**: grow into free space below, then to the side, never over another block. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover.
 5. **Direction**: taken from the script, not a language list, so Pashto, Sindhi, Uyghur, Yiddish and others work too. Vertical originals become horizontal unless the target is Chinese or Japanese. Traditional Mongolian is written vertically and is not offered as a target for now.
-6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones.
+6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get 20% more height for Thai, Lao, Khmer, Burmese and Tibetan, and 10% for Vietnamese.
 
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 

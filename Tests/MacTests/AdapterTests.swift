@@ -60,7 +60,7 @@ struct AdapterTests {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         NSColor.white.setFill()
         NSRect(x: 0, y: 0, width: width, height: height).fill()
-        let attributes = OverlayText.attributes(fontSize: fontSize, direction: WritingDirection(of: text), color: .black)
+        let attributes = OverlayText.attributes(for: text, fontSize: fontSize, color: .black)
         NSAttributedString(string: text, attributes: attributes).draw(
             with: CGRect(origin: CGPoint(x: margin, y: margin), size: size), options: OverlayText.drawingOptions, context: nil)
         NSGraphicsContext.restoreGraphicsState()
@@ -88,8 +88,9 @@ struct AdapterTests {
                 let ink = try ink(of: text, fontSize: 20, size: CGSize(width: max(width, size.width), height: size.height))
                 print("MEASURE \(text) in \(Int(width)): \(Int(size.width)) x \(Int(size.height)), ink \(ink.rounded)")
                 #expect(!ink.isNull)
-                // One point of antialiasing.
-                #expect(ink.minY >= -1 && ink.maxY <= size.height + 1)
+                // The overlay leaves one point around the text.
+                #expect(ink.minY >= -1)
+                #expect(ink.maxY <= size.height + 1)
             }
         }
         #expect(measurer.size(of: "Configuration", fontSize: 20, width: 30).width > 100)
@@ -127,5 +128,39 @@ struct AdapterTests {
         await #expect(throws: OverglossError.permissionMissing) {
             try await ScreenCaptureService().snapshot(.allDisplays)
         }
+    }
+
+    /// GitHub's Macs allow screen recording. Skipped elsewhere, because it opens a TextEdit window.
+    @Test(
+        "text in another app's window is captured and read",
+        .enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" && ScreenPermission.isGranted))
+    @MainActor func capturesAnotherApp() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-capture-test.txt")
+        let sentences = ["파일을 저장할 수 없습니다", "The file could not be saved"]
+        try sentences.joined(separator: "\n\n").write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let textEdit = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit"))
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        let app = try await NSWorkspace.shared.open([file], withApplicationAt: textEdit, configuration: configuration)
+        defer { app.forceTerminate() }
+
+        var found: Set<String> = []
+        for _ in 0..<15 where found.count < sentences.count {
+            try await Task.sleep(for: .seconds(1))
+            let shots = try await ScreenCaptureService().snapshot(.allDisplays)
+            #expect(shots.count == NSScreen.screens.count)
+            for shot in shots {
+                let display = shot.placement.display
+                #expect(shot.source.size.width == (display.frame.width * display.scale).rounded())
+                for try await batch in VisionTextRecognizer().recognize(shot, hint: [.korean, .english]) {
+                    for sentence in sentences where batch.added.contains(where: { $0.text.contains(sentence) }) {
+                        found.insert(sentence)
+                    }
+                }
+            }
+        }
+        print("CAPTURE found \(found.count) of \(sentences.count)")
+        #expect(found.count == sentences.count)
     }
 }
