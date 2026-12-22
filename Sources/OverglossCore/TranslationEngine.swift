@@ -11,7 +11,7 @@ public struct EngineID: Hashable, Sendable, Codable, RawRepresentable {
     public var displayName: String {
         switch self {
         case .apple: "Apple Translation"
-        case .hyMT3: "Hy-MT3"
+        case .hyMT3: "Hy-MT3 (local AI)"
         default: rawValue
         }
     }
@@ -30,10 +30,13 @@ public enum PairSupport: Sendable, Equatable {
 public struct TranslationSegment: Sendable, Equatable {
     public let id: Int
     public let text: String
+    /// Text next to it in the same window, for engines that ask for it with `usesContext`.
+    public let context: [String]
 
-    public init(id: Int, text: String) {
+    public init(id: Int, text: String, context: [String] = []) {
         self.id = id
         self.text = text
+        self.context = context
     }
 }
 
@@ -76,6 +79,17 @@ public protocol TranslationEngine: Sendable {
     /// thrown by the stream means the segments without a final result all failed.
     /// Ending the stream's consumer stops the work.
     func translate(_ job: TranslationJob) -> AsyncThrowingStream<TranslatedBlock, any Error>
+    /// True when text nearby changes how this one is translated.
+    func usesContext(for text: String) -> Bool
+    /// What to tell the user when `support` says that a download is needed.
+    func missing(from source: LanguageTag?, to target: LanguageTag) async -> OverglossError
+}
+
+extension TranslationEngine {
+    public func usesContext(for text: String) -> Bool { false }
+    public func missing(from source: LanguageTag?, to target: LanguageTag) async -> OverglossError {
+        source.map { .pairNotDownloaded(from: $0, to: target) } ?? .unknownSource
+    }
 }
 
 /// Which engine handles a language pair.

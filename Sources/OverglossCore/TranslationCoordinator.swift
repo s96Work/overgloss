@@ -12,7 +12,7 @@ public actor TranslationCoordinator {
     private let recognizer: any TextRecognizing
     private let grouper: BlockGrouper
     private let resolver: LanguageResolver
-    private let router: EngineRouter
+    private var router: EngineRouter
     private let cache: TranslationCache
     private let log: any DiagnosticLogging
 
@@ -24,6 +24,8 @@ public actor TranslationCoordinator {
         var snapshot: JobSnapshot
         let preferences: LanguagePreferences
         let correction: SourceCorrection?
+        /// Used instead of waiting for another engine's download.
+        let insteadOfDownload: EngineID?
         let output: AsyncStream<JobSnapshot>.Continuation
         var task: Task<Void, Never>?
         /// The OCR lines of each picture.
@@ -47,6 +49,9 @@ public actor TranslationCoordinator {
         self.log = log
     }
 
+    /// For jobs that start from now on: the user changed the order of the engines.
+    public func use(_ router: EngineRouter) { self.router = router }
+
     // MARK: - Starting and stopping
 
     /// Translates what `capture` returns. The stream ends with a finished phase, or without one
@@ -61,19 +66,20 @@ public actor TranslationCoordinator {
     }
 
     /// Translates the last job's text again, without reading the picture again: after a change of
-    /// target, a corrected source language, or a finished download.
+    /// target, a corrected source language, or a finished download. `insteadOfDownload` is the engine
+    /// to use where the first choice still needs a download.
     public func translateAgain(
-        preferences: LanguagePreferences, correction: SourceCorrection? = nil
+        preferences: LanguagePreferences, correction: SourceCorrection? = nil, insteadOfDownload: EngineID? = nil
     ) -> AsyncStream<JobSnapshot> {
         let images = job?.snapshot.images ?? []
         let lines = job?.lines ?? []
         if job?.readingDone != true, !images.isEmpty {
             // Interrupted while reading, so there is no complete text to reuse.
-            return begin(preferences: preferences, correction: correction) { coordinator, generation in
+            return begin(preferences: preferences, correction: correction, insteadOfDownload) { coordinator, generation in
                 await coordinator.captureAndRead(generation) { images }
             }
         }
-        return begin(preferences: preferences, correction: correction) { coordinator, generation in
+        return begin(preferences: preferences, correction: correction, insteadOfDownload) { coordinator, generation in
             await coordinator.reuse(generation, images: images, lines: lines)
         }
     }
@@ -93,7 +99,7 @@ public actor TranslationCoordinator {
     public func clearCache() async { await cache.removeAll() }
 
     private func begin(
-        preferences: LanguagePreferences, correction: SourceCorrection?,
+        preferences: LanguagePreferences, correction: SourceCorrection?, _ insteadOfDownload: EngineID? = nil,
         _ work: @escaping @Sendable (TranslationCoordinator, Int) async -> Void
     ) -> AsyncStream<JobSnapshot> {
         cancel()
@@ -102,7 +108,7 @@ public actor TranslationCoordinator {
         let (stream, output) = AsyncStream.makeStream(of: JobSnapshot.self)
         job = Job(
             snapshot: JobSnapshot(generation: number, target: preferences.target),
-            preferences: preferences, correction: correction, output: output)
+            preferences: preferences, correction: correction, insteadOfDownload: insteadOfDownload, output: output)
         let task = Task { await work(self, number) }
         job?.task = task
         output.onTermination = { reason in
@@ -253,7 +259,7 @@ public actor TranslationCoordinator {
         let resolved = resolver.resolve(states.map(\.block), preferences: job.preferences)
         return zip(states, resolved).map { state, block in
             var block = block
-            if let correction = job.correction, block.source.language == correction.from {
+            if let correction = job.correction, correction.covers(block.source.language) {
                 block.source = LanguageGuess(language: correction.to, confidence: 1, origin: .user)
             }
             if !Translatable.isWorthTranslating(block.text) {
@@ -304,27 +310,31 @@ public actor TranslationCoordinator {
     private var inProgressOfJob: (number: Int, ids: Set<Int>) = (0, [])
 
     private func translate(_ number: Int, _ request: TranslationJob) async {
+        let router = router
         let route = await router.route(from: request.source, to: request.target)
         guard isCurrent(number) else { return }
-        guard case .engine(let id) = route, let engine = router.engine(id) else {
-            fail(number, request.segments.map(\.id), with: Self.error(for: route, request))
+        guard let id = chosen(route), let engine = router.engine(id) else {
+            await offer(route, for: request, router, number)
             return
         }
 
-        func key(_ text: String) -> TranslationCache.Key {
+        // Fixed for the whole job, also when another model is chosen meanwhile.
+        let version = engine.version
+        func key(_ segment: TranslationSegment) -> TranslationCache.Key {
             TranslationCache.Key(
-                text: text, source: request.source, target: request.target, engine: id,
-                engineVersion: engine.version)
+                text: segment.text, source: request.source, target: request.target, engine: id,
+                engineVersion: version, context: segment.context)
         }
-        var open: [Int: String] = [:]
-        for segment in request.segments {
-            if let known = await cache.value(for: key(segment.text)) {
+        let segments = withContext(request.segments, for: engine)
+        var open: [Int: TranslationSegment] = [:]
+        for segment in segments {
+            if let known = await cache.value(for: key(segment)) {
                 accept(number, segment.id, .translated(known, id))
             } else {
-                open[segment.id] = segment.text
+                open[segment.id] = segment
             }
         }
-        let remaining = request.segments.filter { open[$0.id] != nil }
+        let remaining = segments.filter { open[$0.id] != nil }
         guard !remaining.isEmpty, isCurrent(number) else { return }
 
         var failure = OverglossError.engineFailed
@@ -341,7 +351,7 @@ public actor TranslationCoordinator {
                 open[result.id] = nil
                 let isUsable =
                     !result.text.allSatisfy(\.isWhitespace)
-                    && Placeholders.survive(from: original, in: result.text)
+                    && Placeholders.survive(from: original.text, in: result.text)
                 guard isUsable else {
                     fail(number, [result.id], with: .badResponse)
                     continue
@@ -356,10 +366,36 @@ public actor TranslationCoordinator {
         fail(number, remaining.map(\.id).filter { open[$0] != nil }, with: failure)
     }
 
-    private static func error(for route: Route, _ request: TranslationJob) -> OverglossError {
-        guard let source = request.source else { return .unknownSource }
-        if case .offerDownload = route { return .pairNotDownloaded(from: source, to: request.target) }
-        return .unsupportedPair(from: source, to: request.target)
+    private func chosen(_ route: Route) -> EngineID? {
+        switch route {
+        case .engine(let id): return id
+        case .offerDownload(_, let ready): return ready == job?.insteadOfDownload ? ready : nil
+        case .noEngine: return nil
+        }
+    }
+
+    /// Nothing can translate these blocks yet: says why, and what could.
+    private func offer(_ route: Route, for request: TranslationJob, _ router: EngineRouter, _ number: Int) async {
+        var error = request.source.map { OverglossError.unsupportedPair(from: $0, to: request.target) } ?? .unknownSource
+        if case .offerDownload(let id, let ready) = route, request.source != nil, let engine = router.engine(id) {
+            error = await engine.missing(from: request.source, to: request.target)
+            guard isCurrent(number) else { return }
+            if let ready { job?.snapshot.readyNow = ready }
+        }
+        fail(number, request.segments.map(\.id), with: error)
+    }
+
+    /// Adds the text nearby to the segments that this engine translates better with it.
+    private func withContext(_ segments: [TranslationSegment], for engine: any TranslationEngine) -> [TranslationSegment] {
+        guard let snapshot = job?.snapshot else { return segments }
+        return segments.map { segment in
+            guard engine.usesContext(for: segment.text), let state = snapshot.blocks.first(where: { $0.id == segment.id }),
+                snapshot.images.indices.contains(state.block.image)
+            else { return segment }
+            let context = NearbyText.around(
+                state.block, in: snapshot.blocks.map(\.block), windows: snapshot.images[state.block.image].windows)
+            return TranslationSegment(id: segment.id, text: segment.text, context: context)
+        }
     }
 
     private func accept(_ number: Int, _ id: Int, _ status: BlockStatus) {

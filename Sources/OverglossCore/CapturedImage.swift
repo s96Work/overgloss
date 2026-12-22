@@ -51,10 +51,13 @@ public struct ImagePlacement: Sendable, Equatable {
 public struct CapturedImage: Sendable {
     public let source: any PixelSource
     public let placement: ImagePlacement
+    /// The windows on the picture, front first, in its pixels. Empty when nobody knows.
+    public let windows: [CGRect]
 
-    public init(source: any PixelSource, placement: ImagePlacement) {
+    public init(source: any PixelSource, placement: ImagePlacement, windows: [CGRect] = []) {
         self.source = source
         self.placement = placement
+        self.windows = windows
     }
 
     public var size: CGSize { source.size }
@@ -64,7 +67,8 @@ public struct CapturedImage: Sendable {
         guard let part = source.cropped(to: pixels) else { return nil }
         let origin = CGPoint(x: placement.origin.x + pixels.minX, y: placement.origin.y + pixels.minY)
         return CapturedImage(
-            source: part, placement: ImagePlacement(display: placement.display, origin: origin))
+            source: part, placement: ImagePlacement(display: placement.display, origin: origin),
+            windows: windows.map { $0.offsetBy(dx: -pixels.minX, dy: -pixels.minY) })
     }
 
     /// Protected video and similar content is captured as solid black.

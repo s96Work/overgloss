@@ -8,12 +8,14 @@ public actor TranslationCache {
         let target: LanguageTag
         let engine: EngineID
         let engineVersion: String
+        /// The text nearby, when the engine took it into account.
+        let context: [String]
         /// For the glossary, a later feature.
         let glossaryVersion: Int
 
         public init(
             text: String, source: LanguageTag?, target: LanguageTag, engine: EngineID,
-            engineVersion: String, glossaryVersion: Int = 0
+            engineVersion: String, context: [String] = [], glossaryVersion: Int = 0
         ) {
             self.text = text.precomposedStringWithCanonicalMapping
                 .split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -21,6 +23,7 @@ public actor TranslationCache {
             self.target = target
             self.engine = engine
             self.engineVersion = engineVersion
+            self.context = context
             self.glossaryVersion = glossaryVersion
         }
     }

@@ -39,6 +39,13 @@ public enum SetupStep: String, Sendable, Codable, CaseIterable {
     case welcome, target, permission, reads, downloads, shortcuts, tryIt, done
 }
 
+/// Which engine gets the first try. Both work on the Mac.
+public enum EnginePreference: String, Sendable, Codable, CaseIterable {
+    /// Apple Translation, and the local AI where Apple lacks the language.
+    case automatic
+    case preferAI
+}
+
 /// Everything the app remembers. Never screen content.
 public struct AppSettings: Sendable, Equatable, Codable {
     public var target: LanguageTag = .english
@@ -47,6 +54,11 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var displayShortcut: Shortcut? = .translateDisplay
     /// Where setup continues after a restart.
     public var setupStep: SetupStep = .welcome
+    public var engine: EnginePreference = .automatic
+    /// The AI model the user chose, by its ID. Nil lets the app choose among the downloaded ones.
+    public var aiModel: String?
+    /// Measured on this Mac, in tokens a second, by model ID.
+    public var aiSpeeds: [String: Double] = [:]
 
     public init() {}
 
@@ -62,6 +74,9 @@ public struct AppSettings: Sendable, Equatable, Codable {
         areaShortcut = Self.shortcut(values, .areaShortcut, defaults.areaShortcut)
         displayShortcut = Self.shortcut(values, .displayShortcut, defaults.displayShortcut)
         setupStep = (try? values.decode(SetupStep.self, forKey: .setupStep)) ?? defaults.setupStep
+        engine = (try? values.decode(EnginePreference.self, forKey: .engine)) ?? defaults.engine
+        aiModel = try? values.decode(String.self, forKey: .aiModel)
+        aiSpeeds = (try? values.decode([String: Double].self, forKey: .aiSpeeds)) ?? defaults.aiSpeeds
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -72,10 +87,13 @@ public struct AppSettings: Sendable, Equatable, Codable {
         try values.encode(areaShortcut, forKey: .areaShortcut)
         try values.encode(displayShortcut, forKey: .displayShortcut)
         try values.encode(setupStep, forKey: .setupStep)
+        try values.encode(engine, forKey: .engine)
+        try values.encodeIfPresent(aiModel, forKey: .aiModel)
+        try values.encode(aiSpeeds, forKey: .aiSpeeds)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case target, reads, areaShortcut, displayShortcut, setupStep
+        case target, reads, areaShortcut, displayShortcut, setupStep, engine, aiModel, aiSpeeds
     }
 
     private static func shortcut(

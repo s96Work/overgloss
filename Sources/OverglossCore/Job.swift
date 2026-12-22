@@ -63,6 +63,8 @@ public struct JobSnapshot: Sendable {
     /// In reading order, picture by picture.
     public internal(set) var blocks: [BlockState] = []
     public let target: LanguageTag
+    /// An engine that could translate now what waits for a download.
+    public internal(set) var readyNow: EngineID?
 
     init(generation: Int, target: LanguageTag) {
         self.generation = generation
@@ -112,8 +114,8 @@ extension OverglossError {
     /// Lower comes first when one message has to stand for several.
     fileprivate var importance: Int {
         switch self {
-        case .pairNotDownloaded: 0
-        case .engineFailed, .badResponse: 1
+        case .pairNotDownloaded, .aiModelMissing: 0
+        case .lowMemory, .engineFailed, .badResponse: 1
         case .unsupportedPair: 2
         case .unknownSource: 3
         default: 4
@@ -126,9 +128,21 @@ public struct SourceCorrection: Sendable, Equatable {
     /// The language the blocks were given. Nil means the ones nobody could tell.
     public let from: LanguageTag?
     public let to: LanguageTag
+    /// For every block, whatever it was given.
+    public let isForAll: Bool
 
     public init(from: LanguageTag?, to: LanguageTag) {
         self.from = from
         self.to = to
+        isForAll = false
     }
+
+    /// "All of this is Bengali."
+    public init(allTo language: LanguageTag) {
+        from = nil
+        to = language
+        isForAll = true
+    }
+
+    func covers(_ language: LanguageTag?) -> Bool { isForAll || language == from }
 }
