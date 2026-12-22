@@ -160,12 +160,24 @@ public struct FakePixels: PixelSource {
         guard !area.isNull, area.width >= 1, area.height >= 1 else { return nil }
         let shrink = max(1, max(area.width, area.height) / CGFloat(maxSide))
         let width = max(1, Int(area.width / shrink)), height = max(1, Int(area.height / shrink))
+        // Shrinking blends neighbours, as it does in a real picture: thin strokes turn pale.
+        let steps = Int(shrink.rounded(.up)), near = patches.filter { $0.rect.intersects(area) }
         var colors: [PixelColor] = []
         for y in 0..<height {
             for x in 0..<width {
-                let point = CGPoint(
-                    x: area.minX + (CGFloat(x) + 0.5) * shrink, y: area.minY + (CGFloat(y) + 0.5) * shrink)
-                colors.append(patches.last { $0.rect.contains(point) }?.color ?? base)
+                var sum = PixelColor.black
+                for step in 0..<(steps * steps) {
+                    let part = CGPoint(
+                        x: (CGFloat(step % steps) + 0.5) / CGFloat(steps), y: (CGFloat(step / steps) + 0.5) / CGFloat(steps))
+                    let point = CGPoint(
+                        x: area.minX + (CGFloat(x) + part.x) * shrink, y: area.minY + (CGFloat(y) + part.y) * shrink)
+                    let color = near.last { $0.rect.contains(point) }?.color ?? base
+                    sum.red += color.red
+                    sum.green += color.green
+                    sum.blue += color.blue
+                }
+                let count = Double(steps * steps)
+                colors.append(PixelColor(red: sum.red / count, green: sum.green / count, blue: sum.blue / count))
             }
         }
         return PixelPatch(width: width, height: height, colors: colors)

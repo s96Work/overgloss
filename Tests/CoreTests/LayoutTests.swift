@@ -200,6 +200,19 @@ struct LayoutTests {
         #expect(colors.text == blue)
     }
 
+    @Test("thin strokes keep their colour however long the line is", arguments: [60, 230, 780, 2800])
+    func samplingLongLines(length: CGFloat) throws {
+        for isVertical in [false, true] {
+            // Strokes two pixels wide, as in body text on a Retina display.
+            let strokes = stride(from: CGFloat(22), to: 18 + length, by: 8).map {
+                (isVertical ? CGRect(x: 22, y: $0, width: 26, height: 2) : CGRect(x: $0, y: 22, width: 2, height: 26), PixelColor.black)
+            }
+            let source = FakePixels(width: 2900, height: 2900, patches: strokes)
+            let box = CGRect(x: 20, y: 20, width: isVertical ? 30 : length, height: isVertical ? length : 30)
+            #expect(ColorSampler.colors(of: box, in: source) == TextColors(text: .black, background: .white))
+        }
+    }
+
     @Test("the toolbar sits below the area, above it at the bottom of the screen, and never outside")
     func toolbar() {
         let size = CGSize(width: 300, height: 40)
