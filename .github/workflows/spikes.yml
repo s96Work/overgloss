@@ -17,8 +17,24 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          xcodebuild -version; swift --version; sysctl -n machdep.cpu.brand_string hw.memsize
-          xcrun swiftc -parse-as-library -version >/dev/null 2>&1 || true
-          xcrun swiftc -swift-version 6 -target arm64-apple-macos26.0 tools/spikes/platform-report/main.swift -o report
-          ./report
+      - name: Platform report
+        if: always()
+        run: |
+          sw_vers; csrutil status
+          xcrun swiftc -swift-version 6 -target arm64-apple-macos26.0 tools/spikes/platform-report/main.swift -o report && ./report
+      - name: Sendable patterns
+        if: always()
+        run: tools/spikes/sendable/check.sh
+      - name: Signing
+        if: always()
+        run: tools/spikes/signing/requirement.sh
+      - name: SDK interfaces
+        if: always()
+        run: |
+          F=$(xcrun --show-sdk-path)/System/Library/Frameworks
+          I=arm64e-apple-macos.swiftinterface
+          echo "=== Translation"; cat $F/Translation.framework/Modules/Translation.swiftmodule/$I
+          V=$F/Vision.framework/Modules/Vision.swiftmodule/$I
+          echo "=== Vision"; for t in RecognizeTextRequest DetectTextRectanglesRequest RecognizedTextObservation RecognizedText TextObservation ImageRequestHandler; do
+            grep -nE "(struct|class|extension) (Vision\.)?$t\b" $V | cut -d: -f1 | while read n; do sed -n "$n,$((n+45))p" $V; echo ---; done; done
+          grep -hE "NLLanguage const" $F/NaturalLanguage.framework/Headers/NLLanguage.h | sed 's/ API.*//' || true
