@@ -123,7 +123,8 @@ extension WindowTests.ScreenTests {
     private static func engine(_ answers: [String: String], support: PairSupport = .ready) -> FakeEngine {
         FakeEngine(support: support) { job, output in
             for segment in job.segments {
-                let answer = answers.first { segment.text.contains($0.key) }?.value
+                // The longest one: "이름" is also part of "다른 이름으로 저장".
+                let answer = answers.filter { segment.text.contains($0.key) }.max { $0.key.count < $1.key.count }?.value
                 output.yield(TranslatedBlock(id: segment.id, text: answer ?? "?? \(segment.text) \(segment.text)"))
             }
         }
@@ -424,6 +425,10 @@ extension WindowTests.ScreenTests {
                 let answers = Set(blocks.compactMap(\.translation))
                 for expected in ["Privacy", "Display settings", "Name", "Before you get started"] {
                     #expect(answers.contains(expected))
+                }
+                // Black text on white, or nearly white on dark grey, whatever the length of the line.
+                for color in blocks.compactMap(\.block.colors?.text) {
+                    #expect(isDark ? color.red > 0.8 : color.red < 0.2, "\(color)")
                 }
             }
             try photograph(

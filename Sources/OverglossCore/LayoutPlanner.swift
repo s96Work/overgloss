@@ -77,12 +77,12 @@ public struct LayoutPlanner {
         self.rules = rules
     }
 
-    /// Plans `items` inside `canvas`.
+    /// Plans `items` inside `canvas`, and inside `area`, the part the user selected, when they fit there.
     ///
     /// Pass the previous result as `keeping`, so that blocks already on the screen
     /// don't move when another one arrives.
     public func plan(
-        _ items: [Item], originals: [Original], canvas: CGRect, keeping previous: [PlannedBlock] = []
+        _ items: [Item], originals: [Original], canvas: CGRect, area: CGRect? = nil, keeping previous: [PlannedBlock] = []
     ) -> [PlannedBlock] {
         let known = Dictionary(originals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let texts = Dictionary(items.map { ($0.id, $0.text) }, uniquingKeysWith: { first, _ in first })
@@ -109,13 +109,20 @@ public struct LayoutPlanner {
             let waiting = originals.filter { $0.id != item.id && placed[$0.id] == nil }.map(\.box)
             // OCR boxes can overlap each other. Then the ones not drawn yet have to give way.
             let block =
-                place(item, original, taken + waiting, canvas)
+                area.flatMap { placeWell(item, original, taken + waiting, $0.intersection(canvas)) }
+                ?? place(item, original, taken + waiting, canvas)
                 ?? place(item, original, taken + waiting.filter { !$0.overlaps(original.box) }, canvas)
             guard let block else { continue }
             placed[item.id] = block.frame
             result.append(block)
         }
         return result
+    }
+
+    /// Only if everything fits in a comfortable size.
+    private func placeWell(_ item: Item, _ original: Original, _ obstacles: [CGRect], _ area: CGRect) -> PlannedBlock? {
+        guard !area.isNull, let block = place(item, original, obstacles, area), !block.isCut else { return nil }
+        return block.fontSize >= original.lineHeight * rules.comfortableShare ? block : nil
     }
 
     private func place(

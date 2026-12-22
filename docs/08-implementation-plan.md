@@ -99,15 +99,14 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 - The whole path on a real screen: Korean text in a TextEdit window is captured, read, and covered in place by the overlay. `Esc` closes it. The translations in this test are prepared ones.
 - The app builds, is signed ad hoc, runs in its sandbox without the network right, and reads our sample dialogs there.
 - Every screen of setup, settings and the toolbar draws its text in light and dark mode.
-
-**Written, but not run yet.** `Tests/MacTests/LiveTests.swift` uses the whole app with posted keys and clicks: both shortcuts, dragging an area, the menus and tooltips over the overlay, `⌘C`, `Esc`, and macOS's own download question. It also photographs every setup step, every settings page and seven kinds of overlay. Its first run ended early and its second didn't compile; both causes are fixed. Until it passes, nobody has looked at these screens or used these steps.
+- The whole app with posted keys and clicks (`LiveTests.swift`): both shortcuts, dragging an area, menus and tooltips in front of the overlay, `⌘C`, `Esc`, and macOS's own question before a download. The CI log holds pictures of every setup step, every settings page and nine kinds of overlay.
 
 **Not checked by anyone yet.** These need a person at a real Mac:
 
 - [ ] A translation by Apple. Hosted Macs have no language packs. `make test-mac` runs the full contract once Korean and English are downloaded
 - [ ] Downloading a language from setup or from the overlay
 - [ ] The Screen Recording question, and what happens when the user says no
-- [ ] The shortcuts, pressed in another app, and dragging an area with a real mouse
+- [ ] The shortcuts and the mouse in a person's hands; the tests post them
 - [ ] Two displays, a Retina display, a full-screen app
 - [ ] VoiceOver
 - [ ] `scripts/make-signing-cert.sh`, and the permission surviving an update ([S1](spikes/S1.md))

@@ -76,10 +76,14 @@ public enum ColorSampler {
     /// `box` is the text's box in the picture's pixels.
     public static func colors(of box: CGRect, in source: any PixelSource) -> TextColors? {
         let bounds = CGRect(origin: .zero, size: source.size)
+        // Shrinking a long line blends its thin strokes with the background, and black text would look
+        // grey. So look at a piece from its middle, at full size.
+        let piece = max(256, min(box.width, box.height) * 4)
+        let box = box.insetBy(dx: max(0, box.width - piece) / 2, dy: max(0, box.height - piece) / 2)
         let margin = max(2, (box.height * 0.15).rounded())
         let outer = box.insetBy(dx: -margin, dy: -margin).intersection(bounds)
         guard !outer.isNull, outer.width >= 1, outer.height >= 1,
-            let patch = source.patch(in: outer, maxSide: 256), !patch.colors.isEmpty
+            let patch = source.patch(in: outer, maxSide: 320), !patch.colors.isEmpty
         else { return nil }
 
         // The background is the median colour of the frame just outside the text.

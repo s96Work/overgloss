@@ -152,14 +152,14 @@ Translating line by line breaks sentences apart and ruins quality, so lines are 
 - vertical gap under 0.6 × the median line height, or up to 1.0 × when the lines are evenly spaced, not narrow, and the sentence visibly continues
 - line heights within 25% of each other, or letter widths within 12%: a line without tall letters has a flatter box
 - horizontal overlap over 50%, or left edges within one character width
-- similar text colour
+- similar text colour. It is read from a piece of the line at full size: shrinking a long line would blend its thin strokes, and black text would look grey beside a short black line
 - B does not start with a bullet or number, and if A belongs to a list item, B is set in under it
 - A had no room for B's first word. If the word would have fitted, the line ended on purpose. This keeps menu items apart. In a stack narrower than about 25 Latin letters, one such line separates all of them
 - they are not a stack of short labels: narrower than about 7 times the line height with fewer than two words a line, or every line starting with a capital. Menus whose items are equally wide look like a paragraph otherwise
 
 Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeTextRequest` never set it in S2; only `RecognizeDocumentsRequest` did, so for now geometry decides.
 
-Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. When a line ended on purpose, the block is first cut at its widest distance (at least 1.2 times the usual one), and only separated line by line if that doesn't explain it. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first.
+Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. When a line ended on purpose, the block is first cut at its widest distance (at least 1.2 times the usual one), and only separated line by line if that doesn't explain it. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first. A short last line without tall letters has a flat box; the missing height does not count as gap.
 
 Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
 
@@ -331,7 +331,7 @@ For each block:
 1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, use a blurred patch with a tint.
 2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1.
 3. **Size**: binary search between 60% and 100% of the original height, never under 9 pt.
-4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover. (The panel must allow tooltips while the app is inactive, which it always is.)
+4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover. (The panel must allow tooltips while the app is inactive, which it always is.)
 5. **Direction**: taken from the script, not a language list, so Pashto, Sindhi, Uyghur, Yiddish and others work too. Vertical originals become horizontal unless the target is Chinese or Japanese. Traditional Mongolian is written vertically and is not offered as a target for now.
 6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get 20% more height for Thai, Lao, Khmer, Burmese and Tibetan, and 10% for Vietnamese.
 

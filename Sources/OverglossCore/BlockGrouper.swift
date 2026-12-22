@@ -89,7 +89,10 @@ public struct BlockGrouper: Sendable {
                 let script = character.unicodeScalars.first.flatMap { TextScript(letter: $0) }
                 switch script {
                 case .han, .kana, .hangul: return sum + 1
-                default: return sum + 0.55
+                default:
+                    // In Bengali, Hindi and their relatives many vowel signs take room of their own: "না".
+                    let signs = character.unicodeScalars.count { $0.properties.generalCategory == .spacingMark }
+                    return sum + 0.55 * CGFloat(1 + signs)
                 }
             }
         }
@@ -142,7 +145,7 @@ public struct BlockGrouper: Sendable {
 
         let heights = (chain.map(\.rect.height) + [next.rect.height]).sorted()
         let height = heights[heights.count / 2]
-        let gap = next.rect.minY - last.rect.maxY
+        let gap = Self.gap(last, next, height)
         guard gap < height * (continues ? rules.maxGapWhenContinuing : rules.maxLooseGap),
             next.rect.midY - last.rect.midY > height * 0.5
         else { return nil }
@@ -174,6 +177,12 @@ public struct BlockGrouper: Sendable {
             guard indent > em * 0.5 else { return nil }
         }
         return gap
+    }
+
+    /// The room between two lines. A line without tall or deep letters has a flat box, which must not
+    /// count as more room.
+    private static func gap(_ upper: Line, _ lower: Line, _ height: CGFloat) -> CGFloat {
+        min(lower.rect.minY - upper.rect.maxY, lower.rect.midY - upper.rect.midY - height)
     }
 
     /// Separates lines that only happen to be close, such as the items of a menu.
@@ -234,11 +243,11 @@ public struct BlockGrouper: Sendable {
     /// Takes lines apart that are further away than usual, unless they are an evenly spaced paragraph.
     private func splitAtLooseGaps(_ chain: [Line]) -> [[Line]] {
         let heights = chain.map(\.rect.height).sorted()
-        let limit = heights[heights.count / 2] * rules.maxGap
+        let height = heights[heights.count / 2], limit = height * rules.maxGap
         let usual = usual(pitches(chain))
         var loose = 0, flowing = 0
         let breaks = zip(chain, chain.dropFirst()).map { line, next -> Bool in
-            guard line.line.continuesOnNextLine != true, next.rect.minY - line.rect.maxY >= limit else { return false }
+            guard line.line.continuesOnNextLine != true, Self.gap(line, next, height) >= limit else { return false }
             loose += 1
             let isEven = next.rect.midY - line.rect.midY <= usual * 1.15
             if isEven, !line.endsSentence, !next.startsCapitalized { flowing += 1 }

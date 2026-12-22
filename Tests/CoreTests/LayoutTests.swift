@@ -177,6 +177,22 @@ struct LayoutTests {
         #expect(tall.fontSize < latin.fontSize)
     }
 
+    @Test("a translation stays inside the selected area when it fits there, and leaves it when it doesn't")
+    func selectedArea() throws {
+        // A right-to-left label near the left edge would otherwise grow to the left, over what wasn't selected.
+        let area = CGRect(x: 100, y: 50, width: 400, height: 200)
+        let box = original(1, CGRect(x: 120, y: 80, width: 60, height: 16))
+        let label = item(1, "إعدادات الإشعارات والتنبيهات")
+        let free = try #require(planner.plan([label], originals: [box], canvas: canvas).first)
+        #expect(free.frame.minX < area.minX)
+        let kept = try #require(planner.plan([label], originals: [box], canvas: canvas, area: area).first)
+        #expect(area.contains(kept.frame))
+        #expect(!kept.isCut && kept.fontSize == free.fontSize)
+        let tight = CGRect(x: 115, y: 76, width: 70, height: 24)
+        let outside = try #require(planner.plan([label], originals: [box], canvas: canvas, area: tight).first)
+        #expect(!outside.isCut && outside.fontSize == free.fontSize)
+    }
+
     @Test("text is always readable on its background", arguments: [
         TextColors(text: PixelColor(red: 0.6, green: 0.6, blue: 0.6), background: .white),
         TextColors(text: PixelColor(red: 0.3, green: 0.3, blue: 0.3), background: .black),
