@@ -154,6 +154,17 @@ struct AdapterTests {
         #expect(ended.count == 1)
     }
 
+    @Test("the overlay lies over everything except menus, and shows tooltips in an app that is never active")
+    @MainActor func panel() throws {
+        let panel = OverlayPanel(screen: try #require(NSScreen.screens.first), content: NSView())
+        let level = panel.level.rawValue
+        #expect(level > NSWindow.Level.statusBar.rawValue && level > NSWindow.Level.modalPanel.rawValue)
+        #expect(level < NSWindow.Level.popUpMenu.rawValue)
+        #expect(panel.allowsToolTipsWhenApplicationIsInactive)
+        #expect(!panel.isRestorable)
+        #expect(panel.canBecomeKey && !panel.canBecomeMain)
+    }
+
     @Test("asking for a download and having it are different things")
     func downloadOutcome() {
         #expect(DownloadOutcome(support: .ready, wasRefused: false) == .ready)

@@ -81,6 +81,25 @@ struct CoordinatorTests {
         #expect(last?.phase == .empty(.alreadyInTarget(.english)))
     }
 
+    @Test("a lone OK stays as it is, without a warning, unless Latin letters matter to the user")
+    func leftoverLetters() async {
+        func run(_ texts: [String], target: String, reads: [String]) async -> JobSnapshot? {
+            let lines = texts.enumerated().map { line($0.element, y: CGFloat($0.offset) * 100, width: 200) }
+            let engine = FakeEngine(support: { source, _ in source == nil ? .unsupported : .ready })
+            return await finish(
+                coordinator([engine], recognizer: FakeRecognizer(lines: lines))
+                    .start(preferences: LanguagePreferences(target: tag(target), reads: reads.map(tag))) { [picture()] }
+            ).last
+        }
+        let mixed = await run(["OK", "파일을 저장할 수 없습니다"], target: "ja", reads: ["ko"])
+        #expect(status(mixed, "OK") == .original)
+        #expect(mixed?.phase == .complete && mixed?.problem == nil)
+        #expect(await run(["OK"], target: "ja", reads: ["ko"])?.phase == .empty(.nothingToTranslate))
+        // Longer text, or a language with Latin letters: the question makes sense.
+        #expect(status(await run(["Speichern"], target: "ja", reads: ["ko"]), "Speichern") == .failed(.unknownSource))
+        #expect(status(await run(["OK"], target: "ja", reads: ["de", "fr"]), "OK") == .failed(.unknownSource))
+    }
+
     @Test("21: a second job cancels the first, and late results of the first are ignored")
     func secondJobWins() async throws {
         let gate = Gate()

@@ -9,6 +9,7 @@ swift build            # Linux: Core only. macOS: everything
 swift test             # Linux: Core and contract tests. macOS: adapters too
 scripts/check-network.sh   # fails if network code exists outside Sources/Egress
 scripts/deps/build-llama.sh  # once: llama.cpp, for the helper and its tests
+scripts/test-network-check.sh   # tests that check; run it after changing the check
 scripts/build-app.sh       # macOS only: builds dist/Overgloss.app
 make test-mac              # on your own Mac: all tests, Apple Translation included
 ```
@@ -28,4 +29,4 @@ make test-mac              # on your own Mac: all tests, Apple Translation inclu
 
 ## Mac time is limited
 
-The repository is private, so Mac CI minutes come from a small monthly allowance. Build and test on Linux first, batch Mac changes, and use `[no mac]` or `[skip ci]` on commits that don't need a Mac.
+The repository is private, so Mac CI minutes come from a small monthly allowance. Build and test on Linux first, batch Mac changes, and use `[no mac]` or `[skip ci]` on commits that don't need a Mac. The last commit of a pull request must not have it: it would also skip the Linux checks. A push that changes only docs never uses a Mac.

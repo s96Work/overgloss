@@ -428,7 +428,17 @@ public actor TranslationCoordinator {
             guard isCurrent(number) else { return }
             if let ready { job?.snapshot.readyNow = ready }
         }
-        fail(number, request.segments.map(\.id), with: error)
+        // An "OK" that belongs to nothing is no question worth asking.
+        let leftovers = Set(request.segments.filter { request.source == nil && isLeftover($0.text) }.map(\.id))
+        leave(number, leftovers)
+        fail(number, request.segments.map(\.id).filter { !leftovers.contains($0) }, with: error)
+    }
+
+    /// A few Latin letters, when neither the target nor a language the user reads is written with them.
+    private func isLeftover(_ text: String) -> Bool {
+        let profile = ScriptProfile(text)
+        guard let preferences = job?.preferences, profile.dominant == .latin, profile.letters <= 5 else { return false }
+        return !(preferences.reads + [preferences.target]).contains { $0.scripts.contains(.latin) }
     }
 
     /// Adds the text nearby to the segments that this engine translates better with it.
@@ -453,6 +463,15 @@ public actor TranslationCoordinator {
             job.snapshot.phase = .showing
         }
         if isFirst { log.record(.firstTranslation(milliseconds: elapsed())) }
+    }
+
+    private func leave(_ number: Int, _ ids: Set<Int>) {
+        guard isCurrent(number), !ids.isEmpty else { return }
+        publish(number) { job in
+            for index in job.snapshot.blocks.indices where ids.contains(job.snapshot.blocks[index].id) {
+                job.snapshot.blocks[index].status = .original
+            }
+        }
     }
 
     private func fail(_ number: Int, _ ids: [Int], with error: OverglossError) {

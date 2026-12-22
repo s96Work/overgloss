@@ -177,6 +177,22 @@ struct LayoutTests {
         #expect(tall.fontSize < latin.fontSize)
     }
 
+    @Test("a translation stays inside the selected area when it fits there, and leaves it when it doesn't")
+    func selectedArea() throws {
+        // A right-to-left label near the left edge would otherwise grow to the left, over what wasn't selected.
+        let area = CGRect(x: 100, y: 50, width: 400, height: 200)
+        let box = original(1, CGRect(x: 120, y: 80, width: 60, height: 16))
+        let label = item(1, "إعدادات الإشعارات والتنبيهات")
+        let free = try #require(planner.plan([label], originals: [box], canvas: canvas).first)
+        #expect(free.frame.minX < area.minX)
+        let kept = try #require(planner.plan([label], originals: [box], canvas: canvas, area: area).first)
+        #expect(area.contains(kept.frame))
+        #expect(!kept.isCut && kept.fontSize == free.fontSize)
+        let tight = CGRect(x: 115, y: 76, width: 70, height: 24)
+        let outside = try #require(planner.plan([label], originals: [box], canvas: canvas, area: tight).first)
+        #expect(!outside.isCut && outside.fontSize == free.fontSize)
+    }
+
     @Test("text is always readable on its background", arguments: [
         TextColors(text: PixelColor(red: 0.6, green: 0.6, blue: 0.6), background: .white),
         TextColors(text: PixelColor(red: 0.3, green: 0.3, blue: 0.3), background: .black),
@@ -198,6 +214,19 @@ struct LayoutTests {
         let colors = try #require(ColorSampler.colors(of: CGRect(x: 105, y: 50, width: 100, height: 20), in: source))
         #expect(colors.background == cream)
         #expect(colors.text == blue)
+    }
+
+    @Test("thin strokes keep their colour however long the line is", arguments: [60, 230, 780, 2800])
+    func samplingLongLines(length: CGFloat) throws {
+        for isVertical in [false, true] {
+            // Strokes two pixels wide, as in body text on a Retina display.
+            let strokes = stride(from: CGFloat(22), to: 18 + length, by: 8).map {
+                (isVertical ? CGRect(x: 22, y: $0, width: 26, height: 2) : CGRect(x: $0, y: 22, width: 2, height: 26), PixelColor.black)
+            }
+            let source = FakePixels(width: 2900, height: 2900, patches: strokes)
+            let box = CGRect(x: 20, y: 20, width: isVertical ? 30 : length, height: isVertical ? length : 30)
+            #expect(ColorSampler.colors(of: box, in: source) == TextColors(text: .black, background: .white))
+        }
     }
 
     @Test("the toolbar sits below the area, above it at the bottom of the screen, and never outside")

@@ -50,7 +50,7 @@ final class TranslationCanvas: NSView {
         let items = states.compactMap { state in
             state.translation.map { LayoutPlanner.Item(id: state.id, text: $0) }
         }
-        plan = planner.plan(items, originals: originals, canvas: bounds, keeping: plan)
+        plan = planner.plan(items, originals: originals, canvas: bounds, area: region, keeping: plan)
         let planned = Dictionary(plan.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var kept: Set<Int> = []

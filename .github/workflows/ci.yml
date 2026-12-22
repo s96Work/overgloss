@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: scripts/check-network.sh
       - run: scripts/test-network-check.sh
-      - run: swift test
+      - run: scripts/test.sh
 
   changes:
     name: Does this push need a Mac?
@@ -76,7 +76,7 @@ jobs:
       - name: Test
         env:
           OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
-        run: swift test --skip-build
+        run: scripts/test.sh --skip-build
       - name: Assemble the app
         if: always()
         run: scripts/build-app.sh

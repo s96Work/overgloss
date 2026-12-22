@@ -221,6 +221,55 @@ struct GroupingTests {
         #expect(result == [lines.joined(separator: " ")])
     }
 
+    /// 15 pt text at 2x, 27 pt from line to line. The boxes are measured on rendered text; the last line of the
+    /// English and Bengali ones has no tall letters, so it is much flatter.
+    static let shortLastLines: [(language: String, lines: [(text: String, box: CGRect)])] = [
+        ("ko", [
+            ("오버글로스는 화면에 보이는 글자를 읽어서 바로 번역해 주는", CGRect(x: 340, y: 49, width: 749, height: 30)),
+            ("프로그램입니다. 모든 작업은 이 기기에서 이루어지며 어떤 내용도", CGRect(x: 340, y: 104, width: 811, height: 29)),
+            ("밖으로 보내지 않습니다. 처음 사용할 때에는 언어 파일을 한 번", CGRect(x: 340, y: 157, width: 772, height: 30)),
+            ("내려받아야 합니다.", CGRect(x: 340, y: 211, width: 238, height: 30)),
+        ]),
+        ("ja", [
+            ("このアプリは画面に見えている文字を読み取り、その場で翻訳し", CGRect(x: 340, y: 49, width: 867, height: 30)),
+            ("ます。すべての処理はこの端末の中で行われ、内容が外に送られ", CGRect(x: 340, y: 103, width: 863, height: 30)),
+            ("ることはありません。初めて使うときだけ、言語のファイルを一度", CGRect(x: 340, y: 157, width: 898, height: 30)),
+            ("ダウンロードします。", CGRect(x: 340, y: 211, width: 297, height: 29)),
+        ]),
+        ("en", [
+            ("This app reads the text on your screen and translates it right", CGRect(x: 340, y: 46, width: 799, height: 28)),
+            ("away. Everything happens on this device, and nothing is ever", CGRect(x: 340, y: 100, width: 812, height: 28)),
+            ("sent anywhere else. The first time you use a language, its files", CGRect(x: 340, y: 154, width: 827, height: 28)),
+            ("are on a server.", CGRect(x: 340, y: 214, width: 208, height: 16)),
+        ]),
+        ("bn", [
+            ("এই অ্যাপ আপনার পর্দায় দেখা যায় এমন লেখা পড়ে এবং সঙ্গে সঙ্গে", CGRect(x: 340, y: 40, width: 792, height: 33)),
+            ("অনুবাদ করে। সব কাজ এই যন্ত্রেই হয় এবং কোনো কিছু কখনও বাইরে", CGRect(x: 339, y: 94, width: 819, height: 37)),
+            ("পাঠানো হয় না। প্রথমবার ব্যবহারের সময় ভাষার ফাইল একবার", CGRect(x: 340, y: 147, width: 739, height: 31)),
+            ("নামাতে হবে।", CGRect(x: 339, y: 209, width: 149, height: 23)),
+        ]),
+    ]
+
+    /// `padding`: Vision's boxes are a little larger than the letters.
+    @Test("4: the short last line of a paragraph stays with it", arguments: [0, 3], ["ko", "ja", "en", "bn"])
+    func shortLastLine(padding: CGFloat, language: String) async throws {
+        let page = try #require(Self.shortLastLines.first { $0.language == language }).lines
+        let strokes = page.flatMap { line in
+            stride(from: line.box.minX + 2, to: line.box.maxX - 2, by: 8).map {
+                (CGRect(x: $0, y: line.box.minY, width: 2, height: line.box.height), PixelColor.black)
+            }
+        }
+        let source = FakePixels(width: 1440, height: 400, patches: strokes)
+        // As the coordinator does it: the colours come from the picture.
+        let lines = page.map { text, box in
+            let box = box.insetBy(dx: -padding, dy: -padding)
+            return TextLine(text: text, box: box, colors: ColorSampler.colors(of: box, in: source))
+        }
+        let blocks = await BlockGrouper().group(lines)
+        #expect(blocks.map(\.lines.count) == [4])
+        #expect(blocks.first?.colors?.text == .black)
+    }
+
     // MARK: - 9: hyphens
 
     @Test("9: a word broken by a hyphen is repaired, a real hyphen stays")

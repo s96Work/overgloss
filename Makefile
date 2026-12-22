@@ -2,11 +2,11 @@
 
 # Core and contract tests. Works on Linux; on a Mac it also runs the adapter tests.
 test: check
-	swift test
+	scripts/test.sh
 
 # Everything, on your own Mac. Fails unless Korean and English are downloaded for Apple Translation.
 test-mac: check
-	OVERGLOSS_REQUIRE_LANGUAGES=1 OVERGLOSS_PICTURES="$(CURDIR)/dist/pictures" swift test
+	OVERGLOSS_REQUIRE_LANGUAGES=1 OVERGLOSS_PICTURES="$(CURDIR)/dist/pictures" scripts/test.sh
 	scripts/build-app.sh
 	dist/Overgloss.app/Contents/MacOS/Overgloss --self-test
 
