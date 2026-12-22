@@ -1,6 +1,6 @@
 # Spike results
 
-One page per question from [phase 0](../08-implementation-plan.md#phase-0-spikes-m). The programs are in [`tools/spikes`](../../tools/spikes) and run with the *Spikes* workflow.
+One page per question from [phase 0](../08-implementation-plan.md#phase-0-spikes-m). The programs are in [`tools/spikes`](../../tools/spikes) and run with the *Spikes* workflow. They print facts and mostly don't judge them: a green run only means that they ran, so read the log.
 
 "Hosted Mac" means GitHub's hosted Mac: macOS 26.7.3, Xcode 26.6, Swift 6.3.3, a virtual Apple M2 Pro with 14 GB of memory. All results are from 22 December 2026.
 

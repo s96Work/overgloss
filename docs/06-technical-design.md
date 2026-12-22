@@ -85,7 +85,7 @@ All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-c
 1. Capture every display before showing the selection layer.
 2. Keep selections in screen points, then convert with the display's `pointPixelScale`. macOS uses a bottom-left origin and images use top-left: **one** function does this conversion and is tested heavily.
 3. A selection spanning two displays is **one** job with two images. Two jobs would cancel each other.
-4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR. For Vision's text it made no difference in S2, but its text rectangles and Tesseract need it.
+4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR. For Vision's text it made no difference in S2, but its text rectangles and Tesseract need it. Not every script gains: Hindi and Urdu read worse enlarged ([S6](spikes/S6.md)).
 
 ## Reading text
 
