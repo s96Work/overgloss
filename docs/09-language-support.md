@@ -13,7 +13,7 @@ A language needs two things: something that can **read** it off the screen, and 
 | Read the text | Apple Vision | Tesseract, one small model per language |
 | Translate | Apple Translation | Hy-MT3, the local AI model |
 
-These are two separate questions with two separate lists. Hebrew, for example, is on Apple's translation list, but Vision does not appear to read it. It needs a reading model and no AI model.
+These are two separate questions with two separate lists. Hebrew, for example, is on Apple's macOS 27 translation list, but Vision doesn't read it. There it needs a reading model and no AI model. On macOS 26 it needs both.
 
 Both fallbacks run on the Mac, so using them never changes what leaves it. Neither is downloaded until the user picks a language that needs it.
 
@@ -22,11 +22,12 @@ Both fallbacks run on the Mac, so using them never changes what leaves it. Neith
 | Group | Count | Which |
 |---|---|---|
 | **Apple translates it** | 25 languages on macOS 27 | Arabic, Chinese (Simplified), Danish, Dutch, English, Finnish, French, German, Hebrew, Hindi, Indonesian, Italian, Japanese, Korean, Malay, Norwegian, Polish, Portuguese, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian, Vietnamese |
+| **Apple translates it, macOS 26.7** | 20 | The same without Danish, Finnish, Hebrew, Malay, Norwegian and Swedish, but with Traditional Chinese. Read from the API on GitHub's hosted Mac |
 | **The local AI translates it** | 102 languages and variants | The 25 above, plus Bengali, Urdu, Tamil, Telugu, Marathi, Gujarati, Punjabi, Kannada, Malayalam, Odia, Assamese, Nepali, Sinhala, Persian, Greek, Czech, Romanian, Hungarian, Bulgarian, Khmer, Lao, Burmese, Filipino, Swahili, Amharic, Traditional Chinese and more |
 | **A Tesseract model exists to read it** | 94 of those 102 | No dedicated model for Traditional Mongolian, Arabic-script Kazakh, Waray, Turkmen, Somali, Malagasy, Bashkir and Central Kurdish. Script-wide models may cover some; untested |
 
-- Apple's 25 come from its macOS 27 feature page, "System-Wide Translation". [P] We assume the developer API matches, and that macOS 26 has fewer. [T]
-- **Bengali is not on Apple's list.** [P] Traditional Chinese is listed for iOS but not for macOS. [P]
+- Apple's 25 come from its macOS 27 feature page, "System-Wide Translation". [P] We assume the developer API matches. [T] The macOS 26.7 row comes from the [API itself](spikes/S2.md#languages).
+- **Bengali is not on Apple's list.** [P] Traditional Chinese is missing from Apple's macOS 27 page [P], but the API on 26.7 has it. The app always asks the API.
 - Hy-MT3's 102 come from its own model card. [P] A listed language is not a promise of quality. The maker publishes no score for Bengali alone; it is averaged into a 33-language figure.
 - "A model exists" is not "it reads well". We have measured 21 languages so far, below.
 
@@ -74,21 +75,32 @@ What this tells us:
 
 9. **The font matters.** In a trial run with a substitute font, Korean numbers were almost all misread. In Noto Sans, the large model or the English model got all 40 right. So these numbers can't stand in for a test with macOS fonts.
 
-**Limits.** Synthetic, one font family, not on a Mac. The mixed lines lean towards developer text such as "GtkPageSetup", which is harder than most. Only seven languages were tried with the large model. Spike S6 repeats this with macOS fonts and real windows. The script is [`tools/spikes/ocr_scripts.py`](../tools/spikes/ocr_scripts.py).
+**Limits.** Synthetic, one font family, not on a Mac. The mixed lines lean towards developer text such as "GtkPageSetup", which is harder than most. Only seven languages were tried with the large model. The script is [`tools/spikes/ocr_scripts.py`](../tools/spikes/ocr_scripts.py).
+
+### With macOS fonts
+
+[Spike S6](spikes/S6.md) read 18 lines per language on GitHub's hosted Mac, drawn in the system fonts.
+
+- **Tamil, Hebrew and Bengali** read well, also with English in the line, if dark images are inverted and small text is enlarged. Hebrew with English was far better than in the table above.
+- **Hindi** is fine without English. With it, the Marathi model helps but isn't reliable.
+- **Urdu** reads badly, with either model.
+- The harder problem is **finding** the lines: Vision points to only two thirds of the Bengali ones.
+
+Still not real windows.
 
 ## Korean
 
 | Step | Plan | Still to check |
 |---|---|---|
-| Read | Apple Vision | Vision is reported to support Korean [S], but Apple's macOS 27 Live Text page leaves it out while the iOS 27 page has it [P]. Spike S2 checks this first |
+| Read | Apple Vision | 0 to 0.7% wrong on 30 drawn lines, with English, numbers and dates, on GitHub's hosted Mac, macOS 26.7 ([S2](spikes/S2.md#reading-korean)). Real app windows, and macOS 27 |
 | Read, backup | Tesseract | Good on plain text (0.3% wrong), weaker on lines with English (6.5%) |
-| Translate | Apple Translation, both directions [P] | A Korean speaker rates 30 results |
-| Translate, alternative | Hy-MT3, if the user prefers AI | Same rating, for comparison |
+| Translate | Apple Translation, both directions; the API on 26.7 lists it | A Korean speaker rates 30 results |
+| Translate, alternative | Hy-MT3, if the user prefers AI | Same rating, for comparison. [Unrated samples](spikes/S4.md#unrated-samples-word-for-word) |
 
 Things that are special about Korean:
 
 - **Detection is easy.** Hangul is used only for Korean, so even a two-letter button is recognised.
-- **Line breaks are ambiguous.** Many apps and web pages wrap Korean in the middle of a word, others only at spaces. Joining lines with a space can split a word, and joining without one can merge two. The rule is in the [technical design](06-technical-design.md#grouping-lines-into-blocks).
+- **Line breaks are ambiguous.** macOS's own text layout and many web pages wrap Korean in the middle of a word, others only at spaces. Joining lines with a space can split a word, and joining without one can merge two. The rule is in the [technical design](06-technical-design.md#grouping-lines-into-blocks).
 - **Lines mix Korean and English a lot**, in product names and menus. The Korean fixtures must include that, plus numbers and dates.
 - **Politeness.** Korean needs a politeness level that English does not show. We found no setting for it in Apple's API. Reviewers note when the tone is wrong for an interface.
 - **Hanja** (Chinese characters) appear now and then in news and legal text. A block that also has Hangul is Korean.
@@ -107,7 +119,7 @@ If no extra language is ticked, Tesseract never runs. The cheap check for unread
 
 The exact rules are in the [technical design](06-technical-design.md#reading-text).
 
-**Same script, different language.** The guess matters, because it also picks the engine: Marathi mistaken for Hindi would go to Apple as Hindi. Apple's language detector has no Nepali or Assamese at all. [P] So a ticked language the detector doesn't know is taken into account, and when languages can't be told apart, the source is treated as unknown and Hy-MT3, which does not need it, translates.
+**Same script, different language.** The guess matters, because it also picks the engine: Marathi mistaken for Hindi would go to Apple as Hindi. Apple's language detector has no Nepali or Assamese at all [P], and [never recognised Persian](spikes/S2.md#language-detector). So a ticked language the detector doesn't know is taken into account, and when languages can't be told apart, the source is treated as unknown and Hy-MT3, which does not need it, translates.
 
 ## Choosing the translator
 

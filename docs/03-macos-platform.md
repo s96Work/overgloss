@@ -6,7 +6,7 @@
 |---|---|---|
 | Capture the screen | ScreenCaptureKit | No |
 | Read text | Vision `RecognizeTextRequest`; Tesseract for other scripts | No |
-| Detect language | Vision, plus NaturalLanguage `NLLanguageRecognizer` | No |
+| Detect language | The script, plus NaturalLanguage `NLLanguageRecognizer` | No |
 | Translate | Translation framework; llama.cpp | No |
 | Draw over other apps | AppKit `NSPanel` | No |
 | Global shortcut | `KeyboardShortcuts` library, wrapping the system hot-key API | No |
@@ -34,7 +34,7 @@ ScreenCaptureKit covers every mode:
 
 Findings that shape the design:
 
-- **Our overlay must not capture itself.** The old trick, `NSWindow.sharingType = .none`, is now "a legacy constant that macOS no longer uses". [P] Exclude our own app with `SCContentFilter(display:excludingApplications:exceptingWindows:)` instead.
+- **Our overlay must not capture itself.** [Tested on GitHub's hosted Mac](spikes/S3.md), macOS 26.7: excluding our own app shows what is underneath. The old trick, `NSWindow.sharingType = .none`, is now "a legacy constant that macOS no longer uses". [P] The filter is `SCContentFilter(display:excludingApplications:exceptingWindows:)`.
 - **Live frames report what changed** through `SCStreamFrameInfo.dirtyRects`, so unchanged regions need no OCR. [P]
 - **Capture at native pixels.** Use the filter's `pointPixelScale`; half-resolution captures hurt OCR.
 - **Protected video captures as black.** We detect it and say so.
@@ -56,27 +56,27 @@ The only permission we ask for. It is also the biggest source of friction.
 
 ## OCR
 
-`RecognizeTextRequest` returns text, position, the recognised language, direction and whether the line continues. [P] It can detect the language itself. [P]
+`RecognizeTextRequest` returns text, position and a confidence, which is only ever 0.3, 0.5 or 1.0. Its fields for language, direction and "the line continues" exist [P] but were always empty on macOS 26.7 ([spike S2](spikes/S2.md#what-vision-doesnt-say)).
 
 | Script | Apple Vision | Plan |
 |---|---|---|
-| Latin, Cyrillic, Chinese, Japanese, Korean, Thai, Arabic | macOS 26: about 30 languages and variants [S] | Works in version 1 |
+| Latin, Russian and Ukrainian, Chinese, Japanese, Korean, Thai, Arabic | macOS 26.7: 30 languages and variants ([list](spikes/S2.md#languages)) | Works in version 1 |
 | Hindi, Marathi, Finnish | Added in macOS 27 [S] | Works on macOS 27 |
-| **Bengali**, Tamil, Telugu, Hebrew, Greek and others | Not found in what we could read [S] | Tesseract, phase 2b |
+| **Bengali**, Tamil, Telugu, Hebrew, Greek and others | Not on the list of macOS 26.7 | Tesseract, phase 2b |
 
-The app reads the real list at run time from the API and never hard-codes it. Apple's own Live Text lists disagree: the macOS 27 page omits Japanese, Korean and Spanish, which the iOS 27 page includes. [P] Spike S2 settles it.
+The app reads the real list at run time from the API and never hard-codes it. Apple's own Live Text lists disagree: the macOS 27 page omits Japanese, Korean and Spanish, which the iOS 27 page includes. [P] On macOS 26.7 the API lists all three, and [reads Korean well](spikes/S2.md#reading-korean).
 
 **Source and target differ.** Translating *into* Bengali needs only a font, and macOS has one. Translating *from* Bengali needs OCR that Apple does not appear to provide. We chose **Tesseract**: it is small, and it did well in [our first measurements](09-language-support.md#what-we-measured).
 
 | Engine | Licence | Notes |
 |---|---|---|
-| **Tesseract** (chosen) | Apache 2.0 [P] | Bengali model is 0.9 MB (fast) or 11 MB (best). [P] Must be built as a static library for our app, with Leptonica [T] |
+| **Tesseract** (chosen) | Apache 2.0 [P] | Bengali model is 0.9 MB (fast) or 11 MB (best). [P] Built as a static library with Leptonica, by `scripts/deps/build-tesseract.sh` |
 | PaddleOCR-VL 1.5 | Apache 2.0 [P] | 0.9B model, 1.9 GB, [P] 111 languages including Bengali. [V] Heavier; the backup for scripts Tesseract reads badly |
 | PP-OCRv5 | Apache 2.0 project [P] | Dedicated models for Devanagari and Tamil; none seen for Bengali [P] |
 
-`RecognizeDocumentsRequest` (macOS 26) groups text into paragraphs and tables. [P] One test found it weaker on small text [S], so we start with `RecognizeTextRequest` and do our own grouping.
+`RecognizeDocumentsRequest` (macOS 26) groups text into paragraphs and tables. [P] In S2 it read Korean lines about as well, and only this one says whether a line continues. Someone else's test found it weaker on small text [S]. We start with `RecognizeTextRequest` and our own grouping; if grouping is too weak, this request is the next thing to try.
 
-**Settings we must choose ourselves:** Vision has `automaticallyDetectsLanguage` and `recognitionLanguages`. [P] Turn the first on, and give the user's languages as the second. Spike S2 checks how this behaves with several languages in one image.
+**Settings we must choose ourselves:** Vision has `automaticallyDetectsLanguage` and `recognitionLanguages`. [P] **The first must be on.** With it off, only the first language in the list counts: with English first, 85% of Korean characters were wrong. With it on, one image with 12 languages was read perfectly, whatever the order. Give the user's languages as the second.
 
 ## Overlay window
 
@@ -86,7 +86,7 @@ The app reads the real list at run time from the API and never hard-codes it. Ap
 | Level | Above normal windows and full-screen apps |
 | Spaces | Joins all Spaces, allowed beside full-screen apps |
 | Mouse | Clicks pass through in live mode; receives clicks in one-shot mode |
-| Keyboard | A borderless window refuses keys by default [P], so one-shot mode needs a panel subclass that accepts them |
+| Keyboard | A borderless window refuses keys by default [P], so one-shot mode needs a panel subclass that accepts them. On GitHub's hosted Mac it got `Esc` and `⌥` while the full-screen app stayed in front ([S3](spikes/S3.md)) |
 | Displays | One panel per display, since each has its own scale factor |
 
 ## Living without a developer account
@@ -98,12 +98,12 @@ The app reads the real list at run time from the API and never hard-codes it. Ap
 | Unsigned or ad-hoc builds change identity every build | macOS forgets the Screen Recording grant after **each update** | Sign every build with **one self-signed certificate** and a fixed bundle ID |
 | Not notarized | A downloaded app is blocked on first open | User goes to System Settings, Privacy & Security, **Open Anyway**, then *Open*. [P] Expect this **once per downloaded version**, not once ever. [T] We document it with pictures |
 | Official Homebrew refuses it | Casks must pass Gatekeeper checks [P]. Alacritty was disabled on 1 September 2026 for this reason [P] | GitHub Releases, or our own Homebrew tap |
-| No team ID | The hardened runtime loads only libraries signed by Apple or by the same team [P]. We have no team, so it should refuse llama.cpp's ready-made XCFramework, which is a dynamic library [P] | Build llama.cpp and Tesseract as **static** libraries inside our own binary [T] |
+| No team ID | The hardened runtime loads only libraries signed by Apple or by the same team [P]. We have no team. In [S5](spikes/S5.md#why-static-libraries) a library signed with **the app's own certificate** was refused once this check was on. llama.cpp's ready-made XCFramework is such a library [P] | llama.cpp and Tesseract are **static** libraries inside our own binary. This works |
 | Sparkle does not fit | It is a dynamic framework, needs an extra sandbox exception, and by default accepts an update if **either** its own key or the code signature is valid [P] | No automatic updates until there is a Developer ID. The app only says that a new version exists |
 | Leaked certificate cannot be revoked | Someone could sign a fake Overgloss that inherits the Screen Recording grant | Keep it offline, never in CI. Sign releases by hand |
 | Certificate expires | A replacement is a new identity, so **every user loses the grant** | Make it valid for 10 years or more. Certificate Assistant's default is believed to be one year [T] |
 
-Several projects report that a self-signed certificate keeps the permission across updates, but most had **not confirmed it** on two installed releases. [S] That makes it **spike S1**, the first thing to test. If it fails, users re-grant permission after every update.
+Several projects report that a self-signed certificate keeps the permission across updates, but most had **not confirmed it** on two installed releases. [S] [S1](spikes/S1.md) showed that two builds signed with the same certificate have the same identity for macOS, and a build with another certificate doesn't. That the permission really stays needs a test on a real Mac; the steps are on that page. If it fails, users re-grant permission after every update.
 
 ### Is skipping notarization a good idea?
 
@@ -122,7 +122,7 @@ For the public: it costs trust. A screen-reading app that macOS warns about is a
 
 - **App Sandbox on**, with outgoing network as the only extra right, so the app cannot read the user's files.
 - **A helper process (XPC service) with no network right** runs llama.cpp and Tesseract. Both are C and C++ code reading whatever is on screen, so a bug there must not be able to send anything out. It receives raw pixels or text, never image files.
-- Both are to be proven with our signing setup in spike S5.
+- Both work with a self-signed certificate on GitHub's hosted Mac, macOS 26.7 ([S5](spikes/S5.md)): the app had network access, the helper was refused every connection and every file of the user. The app opens the model file and hands the open file to the helper.
 - **Hardened runtime on.**
 - We never write screenshots, recognised text or translations to disk or to logs. macOS itself may move memory to its swap file, and writes its own crash reports.
 

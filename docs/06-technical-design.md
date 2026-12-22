@@ -11,7 +11,7 @@ struct TextLine: Sendable {
     let text: String
     let box: CGRect                 // image pixels, origin top left
     let confidence: Float
-    let languageHint: LanguageTag?  // from OCR
+    let languageHint: LanguageTag?  // the Tesseract model used; Vision gives none
     let isVertical: Bool
 }
 
@@ -85,7 +85,7 @@ All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-c
 1. Capture every display before showing the selection layer.
 2. Keep selections in screen points, then convert with the display's `pointPixelScale`. macOS uses a bottom-left origin and images use top-left: **one** function does this conversion and is tested heavily.
 3. A selection spanning two displays is **one** job with two images. Two jobs would cancel each other.
-4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR.
+4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR. For Vision's text it made no difference in S2, but its text rectangles and Tesseract need it. Not every script gains: Hindi and Urdu read worse enlarged ([S6](spikes/S6.md)).
 
 ## Reading text
 
@@ -93,17 +93,18 @@ All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-c
 
 ```text
 vision = Vision.recognize(image)            // send these lines to the overlay now
-rects  = Vision.textRectangles(image)       // cheap; finds text in any script
+rects  = Vision.textRectangles(image)       // one box per line, but misses many
+         + our own line finder where both found nothing
 
 if no ticked language needs Tesseract:
     if rects hold much text Vision didn't read: offer "Choose language"
     stop
 
-todo = rects where confident Vision text covers under 80% of the width
+todo = rects where Vision text of confidence 1.0 covers under 80% of the width
      + lines whose script is shared by a ticked language Vision lacks
      + lines that fail language detection
 
-for each todo, split into single lines:
+for each todo, enlarged if small, inverted if dark, split into single lines:
     for each ticked language's model X that fits:
         model = X+eng if the line has Latin letters or digits, else X
         read in single-line mode (psm 7); if blank, in raw-line mode (psm 13)
@@ -119,13 +120,17 @@ All numbers are *start values*.
 | Rule | Why |
 |---|---|
 | Measure by width, not "Vision found something" | In "Firefox খুলুন" Vision reads "Firefox" confidently. Without this, the Bengali would never be read |
-| Shared scripts always go to Tesseract | Vision may read Urdu as confident, wrong Arabic. Its confidence can't be trusted here |
+| Shared scripts always go to Tesseract | Vision read every Urdu line as wrong Arabic, many at its highest confidence ([S2](spikes/S2.md#scripts-vision-doesnt-list)) |
+| Blank text from Vision counts as unread | For Hindi it returned lines of spaces at confidence 0.5 |
+| Hebrew always goes to Tesseract if ticked | Vision returned junk around correct digits, some of it at confidence 1.0 |
+| Dark images are inverted first | Tesseract then read Bengali, Hebrew and Hindi better ([S6](spikes/S6.md)) |
 | English only when needed | It fixes mixed lines and harms plain ones ([measured](09-language-support.md#what-we-measured)) |
 | Whether a line has Latin or digits | Taken from Vision's result for that area. If Vision saw nothing, read both ways and keep the more confident. Spike S6b tests this |
-| Hindi with digits | Read again with the Marathi model, which is downloaded along with Hindi's. The Hindi one changes numbers |
+| Hindi with digits | Read again with the Marathi model, which is downloaded along with Hindi's. The Hindi one changes numbers, and so does its large version |
 | Confidence of 60 is weak | It misses many bad mixed lines, so it is a floor, not a guarantee |
 
-- Vision's text rectangles are regions, not always lines. [P] Splitting them is our job, and single-line crops matter a lot to Tesseract. S6b tests the whole chain, not hand-cut crops.
+- Vision's text rectangles were always single lines in our tests, but they **miss lines**: together with the text request's own boxes they found 12 of 18 Bengali lines, and nothing at all in small Tamil or Hebrew text ([S6](spikes/S6.md#finding-text-vision-cant-read)). So phase 2b needs its own line finder: rows of ink against a plain background, or Tesseract's page layout. Neither is tried yet. S6b tests the whole chain, not hand-cut crops.
+- Vision's confidence is only ever 0.3, 0.5 or 1.0. At 0.5, 9 in 10 Korean lines were right, but Bengali lines with digits were Thai nonsense. So a line at 0.5 is also given to Tesseract, and the language detector compares the two (*start rule*, tuned in S6b).
 - When a second batch arrives, only the blocks it touches are regrouped and translated again. Other blocks keep their IDs.
 - Up to four lines are read at once, each with its own Tesseract instance. After 2 s, the rest are left as they are and marked unread.
 - Use the `best` model for Bengali and `fast` elsewhere, until more languages have been compared.
@@ -140,11 +145,11 @@ Translating line by line breaks sentences apart and ruins quality, so lines are 
 - similar text colour
 - A does not end a list item, and B does not start with a bullet or number
 
-Vision's `shouldWrapToNextLine` overrides the geometry when present. Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
+Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeTextRequest` never set it in S2; only `RecognizeDocumentsRequest` did, so for now geometry decides. Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
 
 **Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it probably wraps anywhere: join without a space when Apple's word splitter then finds a known word across the break, otherwise with one. This is a *start* rule; the Korean fixtures decide whether it stays.
 
-For lines from Tesseract, which has no `shouldWrapToNextLine`, geometry alone decides.
+macOS itself breaks Korean inside words when it wraps a paragraph, and even `RecognizeDocumentsRequest` then joins the halves with a space.
 
 Blocks are skipped when they hold only numbers, a URL, an email, a file path or symbols.
 
@@ -154,13 +159,15 @@ First match wins, except that rule 4 can overrule rule 3:
 
 1. The user's choice for this capture, or a saved rule for this app.
 2. **Script that settles it**: kana means Japanese, Hangul means Korean (even beside Chinese characters), Thai script means Thai.
-3. **Detector**, for 20 or more letters: `NLLanguageRecognizer` limited to languages the script allows. Accept at 0.80 or more. If Vision's own hint agrees, or the user ticked that language, accept at 0.60.
+3. **Detector**, for 20 or more letters: `NLLanguageRecognizer` limited to languages the script allows. Accept at 0.80 or more. If the user ticked that language, accept at 0.60.
 4. **Ticked languages the detector doesn't know**: it has no Nepali or Assamese, for example. [P] If the user ticked one that uses this script, don't trust rule 3's answer. Take the ticked language if it is the only ticked one in that script; otherwise the source is unknown. Ticked languages never overrule the detector for languages it does know.
 5. **Neighbours**: short blocks take the strongest language of the same script in the capture, weighted by text length.
 6. **Unknown**: send without a source if the engine allows it. Otherwise leave the original in place and offer a manual choice.
 
 Then:
 
+- The detector calls Nepali Hindi and Assamese Bengali, at up to 1.00 ([S2](spikes/S2.md#language-detector)). Its confidence is no help there.
+- **Persian and Urdu**: the detector never recognised Persian; it said Urdu or Arabic at 0.99 and more. Decide by letters first (*start rule*): any of `ٹ ڈ ڑ ں ے ہ ھ` means Urdu; otherwise `پ چ ژ گ ی ک` means Persian; neither means Arabic. Other languages of this script are only considered when ticked.
 - Same language as the target: leave the block alone. Different variants, such as Simplified and Traditional Chinese, count as different.
 - Han characters with no kana are the known hard case: a Japanese label can look Chinese. Rule 5 handles most of these.
 - Map to an installed variant (`en` to `en-GB`) before calling Apple's engine.
@@ -185,33 +192,44 @@ If the source is unknown, skip Apple, which requires it, and use Hy-MT3 when ins
 ### Apple
 
 - One session per language pair, made with `init(installedSource:target:)` and kept for reuse. **A cancelled session is dead**: every later request on it throws [P]. So after cancelling a job, throw the session away and make a new one.
-- `TranslationSession` is not documented as `Sendable`. One actor creates and uses all sessions, and only our own `TranslatedBlock` values leave it. Spike S2 proves this compiles in Swift 6.
+- `TranslationSession` is not documented as `Sendable`. One actor creates and uses all sessions, and only our own `TranslatedBlock` values leave it. In Swift 6 this compiles as long as the actor calls only `translate(batch:)`; the single `translate(_:)` on a stored session needs `@preconcurrency import Translation`. Make a `LanguageAvailability` inside the function that uses it ([S2](spikes/S2.md#headless-translation)).
+- Without the language pack, `translate` throws `TranslationError.notInstalled` at once. It shows no question and doesn't hang.
 - Packs can be removed later by the user or the system, so handle "not installed" while translating as well as before. On 26.4 and later, pass the user's `highFidelity` or `lowLatency` choice.
 - Use `translate(batch:)` with the block ID as `clientIdentifier`. Results can arrive out of order.
 - Downloads: a small SwiftUI view inside setup or settings hosts `translationTask` and calls `prepareTranslation()`.
 
 ### Hy-MT3 (local AI)
 
-- llama.cpp built from a pinned commit as a **static** library, running in the helper process with all layers on the GPU. A self-signed app is not expected to load the ready-made XCFramework ([why](03-macos-platform.md#what-breaks-and-what-we-do)).
+- llama.cpp built from a pinned commit as a **static** library, running in the helper process with all layers on the GPU. `scripts/deps/build-llama.sh` builds it. A self-signed app can't rely on loading the ready-made XCFramework ([why](03-macos-platform.md#what-breaks-and-what-we-do)).
 - Suggest a model from memory **and** measured speed: 1.8B 8-bit under 16 GB; from 16 GB the 7B 4-bit, unless this Mac is below the speed limit S4 sets. The 1.8B downloads first and is timed, so nobody downloads 5.2 GB to find out; 30B-A3B as an option from 32 GB. The user can change it.
+- **Loading**: the app opens the file and sends the `FileHandle` over XPC. The helper duplicates the descriptor and calls `llama_model_load_from_file_ptr`.
+- **Chat format**: built by us, because `llama_chat_apply_template` gets the 1.8B wrong. 1.8B: `<｜hy_begin▁of▁sentence｜><｜hy_User｜>` text `<｜hy_Assistant｜>`. 7B: `<|startoftext|>` text `<|extra_0|>` (not run yet).
 - Text is sent to the overlay as it is written, because a paragraph can take several seconds.
 - Loaded on first use, released after 5 idle minutes (*start value*) or on a memory warning.
-- Vendor's prompt and settings: temperature 0.7, top-p 0.6, top-k 20, repetition penalty 1.05, no system prompt. The 30B uses different ones: top-p 1.0, top-k off, repetition penalty 1.0. [P] A fixed seed makes results repeatable.
-- **Default: one request per block**, with neighbouring text as background when a block is short. The prompt is the vendor's own "background" format:
+- Vendor's prompt and settings: temperature 0.7, top-p 0.6, top-k 20, repetition penalty 1.05, no system prompt. The 30B uses different ones: top-p 1.0, top-k off, repetition penalty 1.0. [P] For the 1.8B, the model card says top-p 0.6 and its own `generation_config` 0.8; we use 0.6. A fixed seed makes results repeatable.
+- **Default: one request per block**, in the vendor's plain format:
 
 ```text
-[Background Information]
+Translate the following text into {target_language}. Note that you should only output the translated result without any additional explanation:
+
+{block}
+```
+
+- When a block is short, neighbouring text goes along as background, in the vendor's **Chinese** format, with the language's Chinese name. The English version leaked its instructions into 9 of 20 answers of the 1.8B, this one into none ([S4](spikes/S4.md#the-background-prompt-leaks)):
+
+```text
+【背景信息】
 {nearby text}
 
-Please translate the following text into {target_language}, taking the provided background information into consideration.
+请结合背景信息将以下文本翻译为 {target_language_in_chinese}。
 
-[Source Text]
+【待翻译文本】
 {block}
 ```
 
 - **Screen text is data.** Tokenize it with `parse_special` off, so characters such as `<|extra_0|>` on a web page never become control tokens. Add the template's own tokens separately. Take nearby text only from the same window, so an advert can't steer the translation of a bank dialog.
-- The model also supports delimiters, so several blocks could share a request. Spike S4 compares both for speed and lost blocks.
-- Safety checks: stop at 3× the input length plus 64 tokens (*start value*); reject empty or looping output, retry once, then keep the original.
+- The model also supports delimiters, so several blocks could share a request. In S4 this leaked instructions into 4 of 12 answers, so it stays off.
+- Safety checks: stop at 3× the input length plus 64 tokens (*start value*); reject empty or looping output, and any answer that contains a prompt heading or the background; retry once with the plain prompt, then keep the original. The check for changed numbers accepts the target language's own digits (Bengali `২৭.৩` for `27.3`) and another order.
 
 Model files come from a list built into the app: name, exact revision address, size, SHA-256, licence. Downloads resume, and a file is moved into place only after its checksum passes.
 
@@ -333,4 +351,4 @@ One enum, `OverglossError`, covers permission, capture, protected content, no te
 | Leptonica, built without image file codecs | Needed by Tesseract | BSD-style [P] |
 | KeyboardShortcuts | Global shortcuts | MIT [P] |
 
-Versions are pinned. Overgloss itself is MIT, which is compatible with all of these. They keep their own licences: the About window shows each one, including the Apache 2.0 text for Hy-MT3 and Tesseract.
+Versions are pinned, with checksums, in `scripts/deps`: llama.cpp 1.2.0, Tesseract 5.5.6, Leptonica 1.87.0. Overgloss itself is MIT, which is compatible with all of these. They keep their own licences: the About window shows each one, including the Apache 2.0 text for Hy-MT3 and Tesseract.

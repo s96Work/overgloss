@@ -1,0 +1,29 @@
+# Overgloss
+
+macOS 26+ (Apple silicon) menu bar app that translates text on the screen, on the device. Read `docs/README.md` first; `docs/04-architecture.md` and `docs/06-technical-design.md` are the source of truth for structure and rules.
+
+## Commands
+
+```bash
+swift build            # Linux: Core only. macOS: everything
+swift test             # Linux: Core and contract tests. macOS: adapters too
+scripts/check-network.sh   # fails if network code exists outside Sources/Egress
+scripts/build-app.sh       # macOS only: builds dist/Overgloss.app
+```
+
+## Rules
+
+- Swift 6 language mode, strict concurrency. No force unwraps outside tests.
+- `Sources/OverglossCore` imports Foundation only, so it builds and tests on Linux. Put logic there, and keep the macOS targets thin.
+- Only `Sources/Egress` may use the network.
+- Never write screen text, translations or images to logs or disk. Log counts, timings and error codes.
+- Never fall back to a less private engine.
+- New behaviour in Core starts with a failing test. The numbered tests are in `docs/07-test-plan.md`; name the number in the test.
+- Fixtures: write our own strings or use CC0 text. Never commit strings from GTK, GNOME or other apps, or real screenshots.
+- No third-party package without an entry in the table in `docs/06-technical-design.md`.
+- User-facing text: plain, short, and says what to do next.
+- If the code has to differ from the docs, change the docs in the same pull request.
+
+## Mac time is limited
+
+The repository is private, so Mac CI minutes come from a small monthly allowance. Build and test on Linux first, batch Mac changes, and use `[skip ci]` on commits that don't need a Mac.
