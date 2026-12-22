@@ -113,7 +113,7 @@ do {
         let real = try await download(
             "\(hugging)/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q8_0.gguf",
             sha256: "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8")
-        // The plain run of 32 lines is in docs/spikes/S4.md. This one compares
+        // An earlier version made the samples in docs/spikes/S4.md. This one compares
         // ways of asking: do the instructions end up in the translation?
         let labels = ["Open", "Save", "Cancel", "Share", "Back", "View", "Edit", "Post", "Close", "Run"]
         let near = "Choose a file. New folder. Recent files."
@@ -133,6 +133,8 @@ do {
             }
         }
         try await use(real, layers: 0, prompts: prompts, maxTokens: 128)
+        // The longest answer again, on the GPU, to compare the speed.
+        try await use(real, layers: -1, prompts: Array(prompts.suffix(1)), maxTokens: 128)
     }
     print("DONE")
 } catch {
