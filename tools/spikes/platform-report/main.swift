@@ -25,6 +25,14 @@ nonisolated func translationReport() async {
     let languages = await availability.supportedLanguages
     let ids = languages.map(\.maximalIdentifier).sorted()
     print("Translation (\(ids.count)): \(ids.joined(separator: " "))")
+    if #available(macOS 26.4, *) {
+        for (name, strategy) in [("highFidelity", TranslationSession.Strategy.highFidelity), ("lowLatency", .lowLatency)] {
+            let other = LanguageAvailability(preferredStrategy: strategy)
+            let ids = await other.supportedLanguages.map(\.maximalIdentifier).sorted()
+            let korean = await other.status(from: Locale.Language(identifier: "ko"), to: Locale.Language(identifier: "en"))
+            print("Translation with \(name) (\(ids.count)), ko -> en \(korean): \(ids.joined(separator: " "))")
+        }
+    }
     for target in ["en", "ko"] {
         var byStatus: [String: [String]] = [:]
         for language in languages {
@@ -45,11 +53,12 @@ nonisolated func translationReport() async {
 nonisolated func translate(_ text: String, from: String, to: String) async -> String {
     let session = TranslationSession(
         installedSource: Locale.Language(identifier: from), target: Locale.Language(identifier: to))
+    let state = "ready \(await session.isReady), can download \(session.canRequestDownloads)"
     do {
         let response = try await session.translate(text)
-        return "ok: \(response.targetText)"
+        return "\(state), ok: \(response.targetText)"
     } catch {
-        return "threw \(type(of: error)): \(error) | \(error.localizedDescription)"
+        return "\(state), threw \(type(of: error)): \(error) | \(error.localizedDescription)"
     }
 }
 

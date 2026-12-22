@@ -1,40 +1,71 @@
 name: Spikes
 # Mac minutes are limited on private repositories, so this runs only when asked
-# to, or when a spike changes on its own branch.
+# to, or when a spike changes on its own branch. Everything shares one job: a
+# hosted Mac can take a long time to arrive.
 on:
   workflow_dispatch:
   push:
     branches: ["phase-0/**"]
-    paths: ["tools/spikes/**", ".github/workflows/spikes.yml"]
+    paths: ["tools/spikes/**", "scripts/deps/**", ".github/workflows/spikes.yml"]
 permissions:
   contents: read
 concurrency:
   group: spikes-${{ github.ref }}
   cancel-in-progress: true
+env:
+  SWIFT: xcrun swiftc -swift-version 6 -target arm64-apple-macos26.0 -O
 jobs:
-  platform:
+  spikes:
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - name: Platform report
-        if: always()
+      - name: S2 platform report
         run: |
-          sw_vers; csrutil status
-          xcrun swiftc -swift-version 6 -target arm64-apple-macos26.0 tools/spikes/platform-report/main.swift -o report && ./report
-      - name: Sendable patterns
-        if: always()
+          sw_vers; csrutil status; mkdir -p out
+          $SWIFT tools/spikes/platform-report/main.swift -o out/report && out/report
+      - name: S2 session patterns
+        if: ${{ !cancelled() }}
         run: tools/spikes/sendable/check.sh
-      - name: Signing
-        if: always()
-        run: tools/spikes/signing/requirement.sh
       - name: SDK interfaces
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           F=$(xcrun --show-sdk-path)/System/Library/Frameworks
           I=arm64e-apple-macos.swiftinterface
-          echo "=== Translation"; cat $F/Translation.framework/Modules/Translation.swiftmodule/$I
-          V=$F/Vision.framework/Modules/Vision.swiftmodule/$I
-          echo "=== Vision"; for t in RecognizeTextRequest DetectTextRectanglesRequest RecognizedTextObservation RecognizedText TextObservation ImageRequestHandler; do
-            grep -nE "(struct|class|extension) (Vision\.)?$t\b" $V | cut -d: -f1 | while read n; do sed -n "$n,$((n+45))p" $V; echo ---; done; done
+          grep -vE '@available\((iOS|watchOS|tvOS|visionOS|macCatalyst)' $F/Translation.framework/Modules/Translation.swiftmodule/$I | head -260
           grep -hE "NLLanguage const" $F/NaturalLanguage.framework/Headers/NLLanguage.h | sed 's/ API.*//' || true
+      - name: S1 signing
+        if: ${{ !cancelled() }}
+        run: tools/spikes/signing/requirement.sh
+      - name: S2 reading with Vision
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p out; $SWIFT -parse-as-library tools/spikes/shared/*.swift tools/spikes/reading/Reading.swift -o out/reading && out/reading
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: |
+            .build/deps/llama
+            .build/deps/tesseract
+          key: deps-${{ runner.os }}-${{ hashFiles('scripts/deps/**') }}
+      - name: Static libraries
+        id: deps
+        if: ${{ !cancelled() }}
+        run: |
+          time scripts/deps/build-tesseract.sh; time scripts/deps/build-llama.sh
+      - name: S6a reading with Tesseract
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          tools/spikes/tesseract/models.sh out/models
+          D=.build/deps; H=tools/spikes/helper; mkdir -p out
+          xcrun clang++ -target arm64-apple-macos26.0 -std=c++17 -O2 -I$H -I$D/llama/include -I$D/tesseract/include -c $H/native.cpp -o out/native.o
+          $SWIFT -parse-as-library -import-objc-header $H/native.h tools/spikes/shared/*.swift tools/spikes/tesseract/Reading.swift \
+            out/native.o $D/llama/lib/libllama-all.a $D/tesseract/lib/libtesseract-all.a -lc++ \
+            -framework Foundation -framework Metal -framework MetalKit -framework Accelerate -o out/ocr
+          out/ocr out/models
+      - name: S5 and S4 helper process
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: tools/spikes/helper/run.sh --real
