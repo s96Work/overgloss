@@ -111,6 +111,8 @@ struct ScreenTests {
             preferences: LanguagePreferences(target: .english, reads: [.korean]), capture: { [piece] })
         { last = next }
         let snapshot = try #require(last)
+        for line in try await read(piece) { print("SCREEN piece \(line.box.rounded) \(line.confidence) \(line.text)") }
+        print("SCREEN blocks \(snapshot.blocks.map(\.block.text))")
         #expect(snapshot.phase == .complete)
         #expect(snapshot.blocks.count == Self.questions.count)
 

@@ -25,6 +25,9 @@ public struct BlockGrouper: Sendable {
         /// Lines of a paragraph are evenly spaced. A distance this much larger than usual is a break,
         /// for example between a title and its text.
         public var maxPitchRatio: CGFloat = 1.4
+        /// The reader sometimes returns one line in pieces. Pieces this close, in full-width characters,
+        /// belong together: a space is about a third, while buttons and menus are more than one apart.
+        public var maxPieceGap: CGFloat = 0.7
 
         public init() {}
     }
@@ -39,7 +42,7 @@ public struct BlockGrouper: Sendable {
 
     /// Blocks in reading order, numbered from 0.
     public func group(_ lines: [TextLine], image: Int = 0) async -> [TextBlock] {
-        let usable = lines.filter { !$0.text.allSatisfy(\.isWhitespace) }
+        let usable = joinPieces(lines.filter { !$0.text.allSatisfy(\.isWhitespace) })
         var chains: [[Line]] = []
         for vertical in [false, true] {
             let sorted = usable.filter { $0.isVertical == vertical }.map(Line.init)
@@ -96,6 +99,47 @@ public struct BlockGrouper: Sendable {
         }
     }
 
+    // MARK: - Pieces of one row
+
+    private func joinPieces(_ lines: [TextLine]) -> [TextLine] {
+        var joined: [TextLine] = []
+        for line in lines.sorted(by: { $0.box.minX < $1.box.minX }) {
+            if let index = joined.firstIndex(where: { arePieces($0, line) }) {
+                joined[index] = join(joined[index], line)
+            } else {
+                joined.append(line)
+            }
+        }
+        return joined
+    }
+
+    /// `right` starts at or after the start of `left`.
+    private func arePieces(_ left: TextLine, _ right: TextLine) -> Bool {
+        guard !left.isVertical, !right.isVertical else { return false }
+        let a = Line(left), b = Line(right)
+        let em = min(a.em, b.em), gap = right.box.minX - left.box.maxX
+        guard gap < em * rules.maxPieceGap, gap > -em * 0.5 else { return false }
+        let shared = min(left.box.maxY, right.box.maxY) - max(left.box.minY, right.box.minY)
+        guard shared > min(left.box.height, right.box.height) * 0.7, haveSameSize(a, b) else { return false }
+        if let x = left.colors, let y = right.colors, x.text.distance(to: y.text) > rules.maxColorDistance { return false }
+        return true
+    }
+
+    private func join(_ left: TextLine, _ right: TextLine) -> TextLine {
+        let isRightToLeft = WritingDirection(of: left.text + right.text) == .rightToLeft
+        let (first, last) = isRightToLeft ? (right, left) : (left, right)
+        let isSpaceless = ScriptProfile(left.text + right.text).dominant?.joinsWithoutSpaces == true
+        return TextLine(
+            text: first.text + (isSpaceless ? "" : " ") + last.text, box: left.box.union(right.box),
+            confidence: min(left.confidence, right.confidence), languageHint: first.languageHint,
+            isVertical: false, continuesOnNextLine: last.continuesOnNextLine, colors: first.colors)
+    }
+
+    private func haveSameSize(_ a: Line, _ b: Line) -> Bool {
+        abs(a.rect.height - b.rect.height) <= max(a.rect.height, b.rect.height) * rules.maxHeightDifference
+            || abs(a.em - b.em) <= max(a.em, b.em) * rules.maxLetterWidthDifference
+    }
+
     // MARK: - Rules
 
     /// Follows lines downward while the geometry allows it.
@@ -125,11 +169,7 @@ public struct BlockGrouper: Sendable {
             next.rect.midY - last.rect.midY > height * 0.5
         else { return nil }
 
-        let taller = max(last.rect.height, next.rect.height)
-        guard
-            abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference
-                || abs(last.em - next.em) <= max(last.em, next.em) * rules.maxLetterWidthDifference
-        else { return nil }
+        guard haveSameSize(last, next) else { return nil }
 
         let shared = min(last.rect.maxX, next.rect.maxX) - max(last.rect.minX, next.rect.minX)
         let narrower = min(last.rect.width, next.rect.width)

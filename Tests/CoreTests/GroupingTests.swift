@@ -191,6 +191,25 @@ struct GroupingTests {
         }
     }
 
+    @Test("4: pieces of one row become one line again, buttons and columns stay apart")
+    func rowPieces() async {
+        let korean = await texts([
+            line("인터넷에", x: 0, y: 1, width: 80), line("연결되어 있지", x: 87, y: 0, width: 128, height: 22),
+            line("않습니다", x: 222, y: 2, width: 80),
+        ])
+        #expect(korean == ["인터넷에 연결되어 있지 않습니다"])
+        let japanese = await texts([line("変更内容を", x: 0, y: 0, width: 100), line("保存します", x: 104, y: 0, width: 100)])
+        #expect(japanese == ["変更内容を保存します"])
+        let arabic = await texts([line("حفظ الملف", x: 0, y: 0, width: 90), line("هل تريد", x: 96, y: 0, width: 70)])
+        #expect(arabic == ["هل تريد حفظ الملف"])
+        let buttons = await texts([line("취소", x: 0, y: 0, width: 40), line("저장", x: 70, y: 0, width: 40)])
+        #expect(buttons.count == 2)
+        let menu = await texts([line("File", x: 0, y: 0, width: 36), line("Edit", x: 60, y: 0, width: 36)])
+        #expect(menu.count == 2)
+        let sizes = await texts([line("저장", x: 0, y: 0, width: 60, height: 40), line("취소", x: 64, y: 10, width: 40)])
+        #expect(sizes.count == 2)
+    }
+
     @Test("4: a line without tall letters has a flatter box, but still belongs to its paragraph")
     func flatLine() async {
         let result = await texts([

@@ -156,6 +156,8 @@ Translating line by line breaks sentences apart and ruins quality, so lines are 
 
 Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeTextRequest` never set it in S2; only `RecognizeDocumentsRequest` did, so for now geometry decides.
 
+If the reader returns one row in pieces less than 0.7 of a full-width character apart, they are joined first. Buttons and menu titles are further apart.
+
 Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first.
 
 Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
