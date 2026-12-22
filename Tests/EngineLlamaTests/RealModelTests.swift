@@ -111,8 +111,10 @@ struct RealModelTests {
     func samples(target: String) async throws {
         let bench = Self.bench, start = bench.helper.answers.count, before = bench.log.lines.count
         let nearby = ["Unsaved changes in Report.txt", "All documents"]
-        let segments = Self.sentences.enumerated().map { TranslationSegment(id: $0.offset, text: $0.element) }
-            + Self.labels.enumerated().map { TranslationSegment(id: 100 + $0.offset, text: $0.element, context: nearby) }
+        // All of them only for two languages: on Linux the model writes about 6 tokens a second.
+        let isFull = ["bn", "ko"].contains(target)
+        let segments = Self.sentences.prefix(isFull ? .max : 4).enumerated().map { TranslationSegment(id: $0.offset, text: $0.element) }
+            + Self.labels.prefix(isFull ? .max : 2).enumerated().map { TranslationSegment(id: 100 + $0.offset, text: $0.element, context: nearby) }
         var finals: [Int: String] = [:]
         for try await block in engine.translate(TranslationJob(source: .english, target: tag(target), segments: segments))
         where block.isFinal { finals[block.id] = block.text }
@@ -134,11 +136,16 @@ struct RealModelTests {
 
     @Test("a long text and a text in Korean")
     func longer() async throws {
-        let text = String(repeating: "The committee met on Tuesday and discussed the budget for the coming year. Several members asked for more time, because the figures had arrived late. ", count: 12)
+        let topics = ["roads", "schools", "parks", "the library", "bus lines", "street lights", "the market", "housing"]
+        let text = topics.enumerated().map { index, topic in
+            "On day \(index + 13) the committee discussed \(topic) and the budget for the coming year. Several members asked for more time, because the figures about \(topic) had arrived late."
+        }.joined(separator: " ")
+        let before = Self.bench.log.lines.count
         var last = ""
         for try await block in engine.translate(TranslationJob(source: .english, target: tag("bn"), segments: [TranslationSegment(id: 1, text: text)]))
         where block.isFinal { last = block.text }
-        print("SAMPLE long bn | \(text.count) characters | \(last.prefix(300))")
+        print("SAMPLE long bn | \(text.count) characters | \(last)")
+        print("STATS long: \(Self.bench.log.lines.dropFirst(before).filter { $0.hasPrefix("answer-rejected") })")
         #expect(last.count > text.count / 3)
         for source in ["변경 내용을 저장하시겠습니까?", "2026년 3월 14일 토요일", "파일 3개 중 1개를 복사하는 중", "배터리 85% 남음"] {
             for try await block in engine.translate(TranslationJob(source: nil, target: .english, segments: [TranslationSegment(id: 1, text: source)]))

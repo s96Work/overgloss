@@ -98,11 +98,12 @@ struct PromptTests {
         #expect(request.before == "<｜hy_begin▁of▁sentence｜><｜hy_User｜>")
         #expect(request.after == "<｜hy_Assistant｜>")
         #expect(request.sampling == Sampling(temperature: 0.7, topP: 0.6, topK: 20, repeatPenalty: 1.05, seed: 1))
-        #expect(request.measured == "Save changes?" && request.lengthFactor == 3 && request.extraTokens == 64)
+        #expect(request.measured == "Save changes?" && request.lengthFactor == 9 && request.extraTokens == 64)
         #expect(try builder().plain("x", seed: 1).sampling.seed == 2)
         #expect(try builder(ModelCatalog.medium).plain("x").after == "<|extra_0|>")
         #expect(try builder(ModelCatalog.large).plain("x").sampling.topP == 1)
-        #expect(try builder(ModelCatalog.small, "my").plain("x").lengthFactor > 3)
+        #expect(try builder(ModelCatalog.small, "my").plain("x").lengthFactor == 14)
+        #expect(try builder(ModelCatalog.small, "ko").plain("x").lengthFactor == 4)
     }
 
     @Test("the background prompt is the Chinese one")

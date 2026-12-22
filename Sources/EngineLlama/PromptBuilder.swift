@@ -42,13 +42,13 @@ struct PromptBuilder: Sendable {
             lengthFactor: Self.lengthFactor(target.tag), extraTokens: 64, sampling: sampling)
     }
 
-    /// Some scripts take several tokens a letter. Start values.
+    /// How many tokens of an answer one token of the source may become. Measured with the 1.8B from
+    /// English: Chinese 1, Korean 2, Urdu 4, Bengali 5, Burmese 8, Khmer 9. This leaves room above that.
     static func lengthFactor(_ target: LanguageTag) -> Double {
-        let costly: Set<TextScript> = [
-            .myanmar, .khmer, .lao, .tibetan, .ethiopic, .sinhala, .georgian, .armenian, .odia, .gurmukhi, .gujarati,
-            .kannada, .malayalam, .telugu, .tamil,
-        ]
-        return target.scripts.isDisjoint(with: costly) ? 3 : 8
+        let light: Set<TextScript> = [.latin, .han, .kana, .hangul, .cyrillic, .greek]
+        let heavy: Set<TextScript> = [.myanmar, .khmer, .lao, .tibetan]
+        if !target.scripts.isDisjoint(with: heavy) { return 14 }
+        return target.scripts.isDisjoint(with: light) ? 9 : 4
     }
 
     /// Cuts long text at line ends, then sentence ends, then spaces. Joined again, the pieces are the text.
