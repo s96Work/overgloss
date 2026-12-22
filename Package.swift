@@ -9,6 +9,9 @@ var products: [Product] = [
 var targets: [Target] = [
     .target(name: "OverglossCore"),
     .target(name: "OverglossTestSupport", dependencies: ["OverglossCore"]),
+    // The only code that may use the network.
+    .target(name: "Egress"),
+    .testTarget(name: "EgressTests", dependencies: ["Egress"]),
     .testTarget(name: "CoreTests", dependencies: ["OverglossCore", "OverglossTestSupport"]),
     .testTarget(
         name: "EngineContractTests",
