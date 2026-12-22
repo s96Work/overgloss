@@ -1,0 +1,185 @@
+import Foundation
+
+public struct LanguageHypothesis: Sendable, Equatable {
+    public let language: LanguageTag
+    /// From 0 to 1.
+    public let confidence: Double
+
+    public init(language: LanguageTag, confidence: Double) {
+        self.language = language
+        self.confidence = confidence
+    }
+}
+
+/// Guesses the language of running text. The macOS adapter wraps `NLLanguageRecognizer`.
+public protocol LanguageDetecting: Sendable {
+    var knownLanguages: [LanguageTag] { get }
+    /// Most likely first. Only languages in `candidates` may come back.
+    func hypotheses(for text: String, among candidates: [LanguageTag]) -> [LanguageHypothesis]
+}
+
+/// What the user told us about languages.
+public struct LanguagePreferences: Sendable, Equatable {
+    public var target: LanguageTag
+    /// The languages ticked under "languages I read".
+    public var reads: [LanguageTag]
+
+    public init(target: LanguageTag, reads: [LanguageTag] = []) {
+        self.target = target
+        self.reads = reads
+    }
+}
+
+/// Decides the source language of every block in a capture. First match wins:
+/// the user's choice, a script that settles it, the detector, then the neighbours.
+public struct LanguageResolver: Sendable {
+    /// All start values.
+    public struct Rules: Sendable {
+        /// Below this many letters the detector is not asked first. Han text says more per character.
+        public var minLetters = 20
+        public var minHanCharacters = 10
+        public var acceptAlone = 0.80
+        /// Enough when the OCR engine or the user's own list agrees.
+        public var acceptWithSupport = 0.60
+        /// For short text with no useful neighbours.
+        public var minLettersForShortText = 6
+        public var acceptShortText = 0.90
+        /// How much of a text has to be in a script for that script to settle the language.
+        public var settlingShare = 0.10
+
+        public init() {}
+    }
+
+    private let detector: any LanguageDetecting
+    private let rules: Rules
+
+    public init(detector: any LanguageDetecting, rules: Rules = Rules()) {
+        self.detector = detector
+        self.rules = rules
+    }
+
+    /// The same blocks with `source` filled in.
+    public func resolve(
+        _ blocks: [TextBlock], preferences: LanguagePreferences, userChoice: LanguageTag? = nil,
+        appRule: LanguageTag? = nil
+    ) -> [TextBlock] {
+        if let userChoice {
+            return blocks.map { $0.with(LanguageGuess(language: userChoice, confidence: 1, origin: .user)) }
+        }
+        if let appRule {
+            return blocks.map { $0.with(LanguageGuess(language: appRule, confidence: 1, origin: .appRule)) }
+        }
+
+        let profiles = blocks.map { ScriptProfile($0.text) }
+        let first = zip(blocks, profiles).map { ownLanguage(of: $0, $1, preferences) }
+
+        return blocks.indices.map { index in
+            let guess: LanguageGuess
+            switch first[index] {
+            case .settled(let own): guess = own
+            case .undecidable: guess = .unknown
+            case .open:
+                guess =
+                    neighbours(of: index, blocks, profiles, first)
+                    ?? shortText(blocks[index], profiles[index], preferences) ?? .unknown
+            }
+            return blocks[index].with(guess)
+        }
+    }
+
+    private enum OwnLanguage {
+        case settled(LanguageGuess)
+        /// Too short or unclear: the neighbours may help.
+        case open
+        /// Several ticked languages fit and nothing can tell them apart.
+        case undecidable
+    }
+
+    // MARK: - Rules 2 to 4: what the block says by itself
+
+    private func ownLanguage(
+        of block: TextBlock, _ profile: ScriptProfile, _ preferences: LanguagePreferences
+    ) -> OwnLanguage {
+        if let language = settledByScript(profile) {
+            return .settled(LanguageGuess(language: language, confidence: 1, origin: .script))
+        }
+        guard let script = profile.dominant else { return .open }
+
+        // Rule 4: a ticked language the detector doesn't know makes its answer worthless here.
+        let ticked = preferences.reads.filter { $0.scripts.contains(script) }
+        if ticked.contains(where: { !isKnownToDetector($0) }) {
+            guard ticked.count == 1 else { return .undecidable }
+            return .settled(LanguageGuess(language: ticked[0], confidence: 0.6, origin: .context))
+        }
+
+        // Rule 3
+        let enough = script == .han ? rules.minHanCharacters : rules.minLetters
+        guard profile.letters >= enough, let best = detect(block.text, script) else { return .open }
+        let hinted = block.lines.contains { $0.languageHint?.isSameLanguage(as: best.language) == true }
+        let supported = hinted || ticked.contains { $0.isSameLanguage(as: best.language) }
+        guard best.confidence >= (supported ? rules.acceptWithSupport : rules.acceptAlone) else { return .open }
+        return .settled(
+            LanguageGuess(language: best.language, confidence: best.confidence, origin: .detector))
+    }
+
+    private func settledByScript(_ profile: ScriptProfile) -> LanguageTag? {
+        // Hangul first: Korean may hold Chinese characters. A foreign word inside a long
+        // English paragraph must not decide, so a small share is needed.
+        for script in [TextScript.hangul, .kana] where profile.count(script) > 0 {
+            if profile.share(script) >= rules.settlingShare { return script.onlyLanguage }
+        }
+        return profile.dominant?.onlyLanguage
+    }
+
+    private func isKnownToDetector(_ language: LanguageTag) -> Bool {
+        detector.knownLanguages.contains { $0.isSameLanguage(as: language) }
+    }
+
+    private func detect(_ text: String, _ script: TextScript) -> LanguageHypothesis? {
+        let candidates = detector.knownLanguages.filter { $0.scripts.contains(script) }
+        return detector.hypotheses(for: text, among: candidates).max { $0.confidence < $1.confidence }
+    }
+
+    // MARK: - Rule 5: what the rest of the capture says
+
+    /// The language with the most text among blocks that share this one's script.
+    private func neighbours(
+        of index: Int, _ blocks: [TextBlock], _ profiles: [ScriptProfile], _ first: [OwnLanguage]
+    ) -> LanguageGuess? {
+        guard let script = profiles[index].dominant else { return nil }
+        var weights: [LanguageTag: Int] = [:]
+        for other in blocks.indices where other != index {
+            guard case .settled(let guess) = first[other], let language = guess.language,
+                language.scripts.contains(script)
+            else { continue }
+            weights[language, default: 0] += profiles[other].letters
+        }
+        guard let best = weights.max(by: { ($0.value, $1.key.bcp47) < ($1.value, $0.key.bcp47) }) else {
+            return nil
+        }
+        let share = Double(best.value) / Double(max(1, weights.values.reduce(0, +)))
+        return LanguageGuess(language: best.key, confidence: 0.7 * share, origin: .context)
+    }
+
+    /// A lone button or label: the only ticked language that fits, or a very sure detector.
+    private func shortText(
+        _ block: TextBlock, _ profile: ScriptProfile, _ preferences: LanguagePreferences
+    ) -> LanguageGuess? {
+        guard let script = profile.dominant else { return nil }
+        let best = profile.letters >= rules.minLettersForShortText ? detect(block.text, script) : nil
+        if let best, best.confidence >= rules.acceptShortText {
+            return LanguageGuess(language: best.language, confidence: best.confidence, origin: .detector)
+        }
+        let ticked = preferences.reads.filter { $0.scripts.contains(script) }
+        guard ticked.count == 1 else { return nil }
+        return LanguageGuess(language: ticked[0], confidence: 0.5, origin: .context)
+    }
+}
+
+extension TextBlock {
+    func with(_ guess: LanguageGuess) -> TextBlock {
+        var copy = self
+        copy.source = guess
+        return copy
+    }
+}

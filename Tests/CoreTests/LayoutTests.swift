@@ -1,0 +1,180 @@
+import Foundation
+import OverglossCore
+import OverglossTestSupport
+import Testing
+
+@Suite("Layout")
+struct LayoutTests {
+    private let canvas = CGRect(x: 0, y: 0, width: 1000, height: 600)
+    private let planner = LayoutPlanner(measurer: FakeMeasurer())
+
+    private func original(_ id: Int, _ box: CGRect, line: CGFloat? = nil, colors: TextColors? = nil)
+        -> LayoutPlanner.Original
+    { LayoutPlanner.Original(id: id, box: box, lineHeight: line ?? box.height, colors: colors) }
+
+    /// More than a shared edge.
+    private func overlap(_ a: CGRect, _ b: CGRect) -> Bool {
+        let shared = a.intersection(b)
+        return !shared.isNull && shared.width > 0.02 && shared.height > 0.02
+    }
+
+    private func item(_ id: Int, _ text: String) -> LayoutPlanner.Item { LayoutPlanner.Item(id: id, text: text) }
+
+    @Test("a short translation uses the largest size that fits and covers the original")
+    func fitsInPlace() throws {
+        let box = CGRect(x: 100, y: 100, width: 200, height: 24)
+        let plan = try #require(
+            planner.plan([item(1, "Save")], originals: [original(1, box)], canvas: canvas).first)
+        #expect(plan.frame.minX <= 100 && plan.frame.maxX >= 300)
+        #expect(plan.frame.minY <= 100 && plan.frame.maxY >= 124)
+        #expect(plan.frame.height < 32)
+        #expect(plan.fontSize > 18 && plan.fontSize <= 24)
+        #expect(!plan.isCut)
+    }
+
+    @Test("a longer one shrinks, but never under 60% or 9 points")
+    func shrinks() throws {
+        let box = CGRect(x: 100, y: 100, width: 100, height: 24)
+        let plan = try #require(
+            planner.plan([item(1, "Save the file")], originals: [original(1, box)], canvas: canvas).first)
+        #expect(plan.fontSize < 18 && plan.fontSize >= 14.4)
+        let small = CGRect(x: 100, y: 200, width: 40, height: 10)
+        let tiny = try #require(
+            planner.plan([item(1, "Save the file")], originals: [original(1, small)], canvas: canvas).first)
+        #expect(tiny.fontSize == 9)
+    }
+
+    @Test("when it still doesn't fit it grows down, but not over the next block")
+    func growsDown() throws {
+        let box = CGRect(x: 100, y: 100, width: 120, height: 20)
+        let below = CGRect(x: 100, y: 150, width: 120, height: 20)
+        let text = "The file could not be saved to the disk because there is no space left on it"
+        let free = try #require(
+            planner.plan([item(1, text)], originals: [original(1, box)], canvas: canvas).first)
+        #expect(free.frame.width < 128)
+        #expect(free.frame.height > 40)
+        #expect(!free.isCut)
+        let limited = try #require(
+            planner.plan([item(1, text)], originals: [original(1, box), original(2, below)], canvas: canvas).first)
+        #expect(!overlap(limited.frame, below))
+        #expect(limited.frame.maxX > free.frame.maxX)
+        #expect(!limited.isCut)
+    }
+
+    @Test("a word wider than the original grows to the side: right, or left for Arabic")
+    func growsSideways() throws {
+        let box = CGRect(x: 300, y: 100, width: 30, height: 20)
+        let right = try #require(
+            planner.plan([item(1, "Configuration")], originals: [original(1, box)], canvas: canvas).first)
+        #expect(right.frame.minX > 290 && right.frame.maxX > 370)
+        let left = try #require(
+            planner.plan([item(1, "الإعداداتالكاملة")], originals: [original(1, box)], canvas: canvas).first)
+        #expect(left.direction == .rightToLeft)
+        #expect(left.frame.maxX < 340 && left.frame.minX < 270)
+    }
+
+    @Test("with no room left it is cut with … and the full text is kept")
+    func cuts() throws {
+        let box = CGRect(x: 100, y: 100, width: 60, height: 20)
+        let walls = [
+            original(1, box), original(2, CGRect(x: 0, y: 90, width: 95, height: 60)),
+            original(3, CGRect(x: 170, y: 90, width: 100, height: 60)),
+            original(4, CGRect(x: 90, y: 126, width: 80, height: 20)),
+        ]
+        let text = "A very long translation that has nowhere to go"
+        let plan = try #require(planner.plan([item(1, text)], originals: walls, canvas: canvas).first)
+        #expect(plan.isCut)
+        #expect(plan.text.hasSuffix("…"))
+        #expect(plan.text.count > 3)
+        #expect(plan.fullText == text)
+        for wall in walls.dropFirst() { #expect(!overlap(plan.frame, wall.box)) }
+    }
+
+    @Test("blocks never overlap each other, whatever the sizes", arguments: 0..<60)
+    func neverOverlap(seed: Int) {
+        var state = UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1
+        func random(_ range: ClosedRange<CGFloat>) -> CGFloat {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return range.lowerBound + CGFloat(state >> 33) / CGFloat(UInt32.max >> 1) * (range.upperBound - range.lowerBound)
+        }
+        // Boxes may touch or overlap a little, as they do after OCR.
+        let originals = (0..<40).map { id in
+            original(id, CGRect(x: random(0...950), y: random(0...580), width: random(5...300), height: random(8...40)))
+        }
+        let words = ["Save", "Configuration", "the", "저장하세요", "file", "لغة", "disk"]
+        let items = (0..<40).map { id in
+            item(id, (0..<Int(random(1...12))).map { _ in words[Int(random(0...6))] }.joined(separator: " "))
+        }
+        let plan = planner.plan(items, originals: originals, canvas: canvas)
+        #expect(plan.count > 5)
+        for (index, one) in plan.enumerated() {
+            #expect(one.fontSize >= 9)
+            #expect(canvas.insetBy(dx: -0.1, dy: -0.1).contains(one.frame))
+            for other in plan.dropFirst(index + 1) {
+                #expect(!overlap(one.frame, other.frame))
+            }
+        }
+    }
+
+    @Test("a block already drawn stays where it is when others arrive")
+    func stable() {
+        let originals = [
+            original(1, CGRect(x: 0, y: 0, width: 100, height: 20)),
+            original(2, CGRect(x: 0, y: 60, width: 100, height: 20)),
+        ]
+        let second = planner.plan([item(2, "Second block")], originals: originals, canvas: canvas)
+        let both = planner.plan(
+            [item(1, "First block with a rather long translation"), item(2, "Second block")],
+            originals: originals, canvas: canvas, keeping: second)
+        #expect(both.map(\.id) == [1, 2])
+        #expect(both.last == second.first)
+        let changed = planner.plan([item(2, "Other")], originals: originals, canvas: canvas, keeping: second)
+        #expect(changed.first?.fullText == "Other")
+    }
+
+    @Test("a taller font gets a smaller size")
+    func measuredLineHeight() throws {
+        let box = original(1, CGRect(x: 0, y: 0, width: 400, height: 30))
+        let latin = try #require(planner.plan([item(1, "Save")], originals: [box], canvas: canvas).first)
+        let tall = try #require(
+            LayoutPlanner(measurer: FakeMeasurer(lineHeightFactor: 1.6))
+                .plan([item(1, "Save")], originals: [box], canvas: canvas).first)
+        #expect(tall.fontSize < latin.fontSize)
+    }
+
+    @Test("text is always readable on its background", arguments: [
+        TextColors(text: RGBColor(red: 0.6, green: 0.6, blue: 0.6), background: .white),
+        TextColors(text: RGBColor(red: 0.3, green: 0.3, blue: 0.3), background: .black),
+        TextColors(text: RGBColor(red: 0.5, green: 0.5, blue: 0.5), background: RGBColor(red: 0.5, green: 0.5, blue: 0.5)),
+        TextColors(text: RGBColor(red: 1, green: 1, blue: 0), background: RGBColor(red: 0.2, green: 0.7, blue: 0.3)),
+    ])
+    func contrast(colors: TextColors) throws {
+        let box = original(1, CGRect(x: 0, y: 0, width: 400, height: 30), colors: colors)
+        let plan = try #require(planner.plan([item(1, "Save")], originals: [box], canvas: canvas).first)
+        #expect(plan.colors.text.contrast(with: plan.colors.background) >= 4.5)
+        #expect(plan.colors.background == colors.background)
+    }
+
+    @Test("colours are read off the picture")
+    func sampling() throws {
+        let blue = RGBColor(red: 0, green: 0.2, blue: 0.9), cream = RGBColor(red: 1, green: 0.97, blue: 0.9)
+        let strokes = stride(from: CGFloat(110), to: 200, by: 9).map { (CGRect(x: $0, y: 52, width: 3, height: 16), blue) }
+        let source = FakePixels(width: 400, height: 200, color: cream, patches: strokes)
+        let colors = try #require(ColorSampler.colors(of: CGRect(x: 105, y: 50, width: 100, height: 20), in: source))
+        #expect(colors.background == cream)
+        #expect(colors.text == blue)
+    }
+
+    @Test("the toolbar sits below the area, above it at the bottom of the screen, and never outside")
+    func toolbar() {
+        let size = CGSize(width: 300, height: 40)
+        let top = ToolbarPlacement.frame(size: size, beside: CGRect(x: 100, y: 100, width: 200, height: 100), in: canvas)
+        #expect(top.minY == 210)
+        #expect(top.midX == 200)
+        let bottom = ToolbarPlacement.frame(size: size, beside: CGRect(x: 0, y: 450, width: 50, height: 140), in: canvas)
+        #expect(bottom.maxY == 440)
+        #expect(bottom.minX == 10)
+        let whole = ToolbarPlacement.frame(size: size, beside: canvas, in: canvas)
+        #expect(whole.maxY == 590)
+    }
+}

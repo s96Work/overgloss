@@ -1,0 +1,9 @@
+.build/
+dist/
+*.xcodeproj
+.swiftpm/
+.DS_Store
+*.p12
+*.cer
+*.key
+*.pem

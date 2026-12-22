@@ -1,0 +1,209 @@
+import Foundation
+import OverglossCore
+
+/// An engine whose behaviour a test decides. It "translates" by writing the target in front.
+public final class FakeEngine: TranslationEngine {
+    public let id: EngineID
+    public let privacy: PrivacyTier
+    public let version: String
+    public let needsSourceLanguage: Bool
+    private let supportFor: @Sendable (LanguageTag?, LanguageTag) -> PairSupport
+    private let behaviour: Behaviour
+    private let calls = Calls()
+
+    public typealias Output = AsyncThrowingStream<TranslatedBlock, any Error>.Continuation
+    /// Runs a job by hand. Finishing the output is up to the caller of the closure.
+    public typealias Behaviour = @Sendable (TranslationJob, Output) async throws -> Void
+
+    actor Calls {
+        var jobs: [TranslationJob] = []
+        func add(_ job: TranslationJob) { jobs.append(job) }
+    }
+
+    /// Every job the engine was asked to do.
+    public var jobs: [TranslationJob] { get async { await calls.jobs } }
+
+    public init(
+        id: EngineID = .apple, privacy: PrivacyTier = .onDevice, version: String = "1",
+        needsSourceLanguage: Bool = true,
+        support: @escaping @Sendable (LanguageTag?, LanguageTag) -> PairSupport,
+        behaviour: @escaping Behaviour = FakeEngine.echo
+    ) {
+        self.id = id
+        self.privacy = privacy
+        self.version = version
+        self.needsSourceLanguage = needsSourceLanguage
+        supportFor = support
+        self.behaviour = behaviour
+    }
+
+    public convenience init(
+        id: EngineID = .apple, privacy: PrivacyTier = .onDevice, needsSourceLanguage: Bool = true,
+        support: PairSupport = .ready, behaviour: @escaping Behaviour = FakeEngine.echo
+    ) {
+        self.init(
+            id: id, privacy: privacy, needsSourceLanguage: needsSourceLanguage,
+            support: { _, _ in support }, behaviour: behaviour)
+    }
+
+    public static let echo: Behaviour = { job, output in
+        for segment in job.segments {
+            try await Task.sleep(for: .milliseconds(1))
+            output.yield(TranslatedBlock(id: segment.id, text: translation(of: segment.text, into: job.target)))
+        }
+    }
+
+    public static func translation(of text: String, into target: LanguageTag) -> String {
+        "[\(target.bcp47)] \(text)"
+    }
+
+    public func support(from source: LanguageTag?, to target: LanguageTag) async -> PairSupport {
+        supportFor(source, target)
+    }
+
+    public func translate(_ job: TranslationJob) -> AsyncThrowingStream<TranslatedBlock, any Error> {
+        AsyncThrowingStream { output in
+            let task = Task {
+                guard !job.segments.isEmpty else { return output.finish() }
+                await calls.add(job)
+                if supportFor(job.source, job.target) == .unsupported {
+                    output.finish(throwing: OverglossError.unsupportedPair(from: job.source, to: job.target))
+                    return
+                }
+                do {
+                    try await behaviour(job, output)
+                    output.finish()
+                } catch {
+                    output.finish(throwing: error)
+                }
+            }
+            output.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+/// Answers from a table: the first key that a text contains decides.
+public struct FakeDetector: LanguageDetecting {
+    public let knownLanguages: [LanguageTag]
+    private let answers: [(contains: String, language: LanguageTag, confidence: Double)]
+
+    public init(
+        knows: [String] = ["en", "de", "fr", "es", "ja", "ko", "zh-Hans", "zh-Hant", "ru", "hi", "mr", "th"],
+        answers: [(String, String, Double)] = []
+    ) {
+        knownLanguages = knows.map { LanguageTag(bcp47: $0) }
+        self.answers = answers.map { ($0.0, LanguageTag(bcp47: $0.1), $0.2) }
+    }
+
+    public func hypotheses(for text: String, among candidates: [LanguageTag]) -> [LanguageHypothesis] {
+        answers.filter { text.contains($0.contains) && candidates.contains($0.language) }
+            .prefix(1).map { LanguageHypothesis(language: $0.language, confidence: $0.confidence) }
+    }
+}
+
+/// Returns prepared lines, batch by batch, for each picture in turn.
+public struct FakeRecognizer: TextRecognizing {
+    /// Finds the batches for a picture by its width.
+    private let batches: @Sendable (CapturedImage) async throws -> [RecognitionBatch]
+
+    public init(_ batches: @escaping @Sendable (CapturedImage) async throws -> [RecognitionBatch]) {
+        self.batches = batches
+    }
+
+    public init(lines: [TextLine]) {
+        self.init { _ in [RecognitionBatch(added: lines)] }
+    }
+
+    public func supportedLanguages() async -> [LanguageTag] { [.korean, .english, .japanese] }
+
+    public func recognize(
+        _ image: CapturedImage, hint: [LanguageTag]
+    ) -> AsyncThrowingStream<RecognitionBatch, any Error> {
+        AsyncThrowingStream { output in
+            let task = Task {
+                do {
+                    for batch in try await batches(image) { output.yield(batch) }
+                    output.finish()
+                } catch {
+                    output.finish(throwing: error)
+                }
+            }
+            output.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+public struct FakeWords: WordChecking {
+    private let words: Set<String>
+    public init(_ words: Set<String>) { self.words = words }
+    public func isWord(_ word: String, language: LanguageTag?) async -> Bool { words.contains(word.lowercased()) }
+}
+
+/// A picture of one colour, with rectangles of other colours on it.
+public struct FakePixels: PixelSource {
+    public let size: CGSize
+    private let base: RGBColor
+    private let patches: [(rect: CGRect, color: RGBColor)]
+
+    public init(width: CGFloat, height: CGFloat, color: RGBColor = .white, patches: [(CGRect, RGBColor)] = []) {
+        size = CGSize(width: width, height: height)
+        base = color
+        self.patches = patches.map { ($0.0, $0.1) }
+    }
+
+    public func patch(in rect: CGRect, maxSide: Int) -> PixelPatch? {
+        let area = rect.intersection(CGRect(origin: .zero, size: size))
+        guard !area.isNull, area.width >= 1, area.height >= 1 else { return nil }
+        let shrink = max(1, max(area.width, area.height) / CGFloat(maxSide))
+        let width = max(1, Int(area.width / shrink)), height = max(1, Int(area.height / shrink))
+        var colors: [RGBColor] = []
+        for y in 0..<height {
+            for x in 0..<width {
+                let point = CGPoint(
+                    x: area.minX + (CGFloat(x) + 0.5) * shrink, y: area.minY + (CGFloat(y) + 0.5) * shrink)
+                colors.append(patches.last { $0.rect.contains(point) }?.color ?? base)
+            }
+        }
+        return PixelPatch(width: width, height: height, colors: colors)
+    }
+
+    public func cropped(to rect: CGRect) -> (any PixelSource)? {
+        let area = rect.intersection(CGRect(origin: .zero, size: size))
+        guard !area.isNull, !area.isEmpty else { return nil }
+        return FakePixels(
+            width: area.width, height: area.height, color: base,
+            patches: patches.map { ($0.rect.offsetBy(dx: -area.minX, dy: -area.minY), $0.color) })
+    }
+}
+
+/// Latin letters are half as wide as the font size, Korean, Japanese and Chinese ones as wide.
+public struct FakeMeasurer: TextMeasuring {
+    public var lineHeightFactor: CGFloat
+    public init(lineHeightFactor: CGFloat = 1.2) { self.lineHeightFactor = lineHeightFactor }
+
+    public func size(of text: String, fontSize: CGFloat, width: CGFloat) -> CGSize {
+        func units(_ word: Substring) -> CGFloat {
+            word.reduce(0) { $0 + (($1.unicodeScalars.first?.value ?? 0) >= 0x1100 && $1 != "…" ? 1 : 0.5) } * fontSize
+        }
+        var widest: CGFloat = 0, current: CGFloat = 0, lines: CGFloat = 1
+        for word in text.split(separator: " ") {
+            let needed = units(word)
+            if current > 0, current + fontSize * 0.5 + needed > width {
+                lines += 1
+                current = needed
+            } else {
+                current += (current > 0 ? fontSize * 0.5 : 0) + needed
+            }
+            widest = max(widest, current)
+        }
+        return CGSize(width: widest, height: lines * fontSize * lineHeightFactor)
+    }
+}
+
+public final class RecordingLog: DiagnosticLogging, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [DiagnosticEvent] = []
+    public init() {}
+    public var events: [DiagnosticEvent] { lock.withLock { stored } }
+    public func record(_ event: DiagnosticEvent) { lock.withLock { stored.append(event) } }
+}
