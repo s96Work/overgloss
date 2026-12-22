@@ -111,7 +111,7 @@ do {
 
     if CommandLine.arguments.contains("--real") {
         let real = try await download(
-            "\(hugging)/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q8_0.gguf",
+            "\(hugging)/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q8_0.gguf",
             sha256: "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8")
         // The plain run of 32 lines is in docs/spikes/S4.md. This one compares
         // ways of asking: do the instructions end up in the translation?

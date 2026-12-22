@@ -71,7 +71,7 @@ Four things to take from this:
 
 Earlier **HY-MT1.5 is different**: its licence does not apply in the EU, UK and South Korea. [P] Use Hy-MT3 or Hy-MT2 (also Apache 2.0 [P]), never 1.5.
 
-The model comes from a Chinese company. It runs in a helper process with no network access (to be proven in spike S5), so it has no way to send text out. Even so, some organisations have a policy on model origin. TranslateGemma is the alternative for them.
+The model comes from a Chinese company. It runs in a helper process with no network access ([shown in spike S5](spikes/S5.md)), so it has no way to send text out. Even so, some organisations have a policy on model origin. TranslateGemma is the alternative for them.
 
 ### Others
 
