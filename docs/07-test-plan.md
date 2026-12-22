@@ -18,7 +18,7 @@ This is strict for `OverglossCore` and the engine adapters. Drawing and permissi
 | Overlay snapshots | Rendered blocks match approved pictures | A Mac, fixed OS version | Every pull request |
 | End to end | Shortcut to overlay on a sample window | A Mac with permission granted | Before each release |
 | Translation quality | Accuracy across languages and engines | Models, fluent speakers, a key for the AI judge | Weekly, and before changing a model or prompt |
-| Manual | Gatekeeper, permission prompts, multiple displays | A second, clean Mac | Before each release |
+| Manual | Gatekeeper, permission prompts, multiple displays | A clean Mac, real or [virtual](08-implementation-plan.md#testing-with-one-mac) | Before each release |
 
 Hosted CI machines usually cannot grant Screen Recording or approve Apple's language downloads. Those tests run on the developer's own Mac before each merge (`make test-mac`), and capture sits behind a protocol so everything else runs without it.
 
@@ -35,12 +35,12 @@ Hosted CI machines usually cannot grant Screen Recording or approve Apple's lang
 5. Two columns stay separate.
 6. A heading and its paragraph stay separate.
 7. List items stay separate.
-8. Japanese lines join with no space; English lines join with one.
+8. Japanese lines join with no space; English lines join with one. Korean joins with a space when it wraps at words, and without one when a word is split.
 9. `exam-` and `ple` become `example`; `well-` and `known` stays `well-known`.
 
 **Language**
 
-10. Kana gives Japanese even in a two-letter block.
+10. Kana gives Japanese, and Hangul gives Korean, even in a two-letter block.
 11. `設定` alone is unknown; beside Japanese blocks it is Japanese.
 12. `OK` in a German screen inherits German.
 13. A block already in the target language is not sent to the engine.
@@ -150,7 +150,7 @@ Measured but missing any gate: **Beta**. Not measured: **Untested**.
 
 ### Translation quality
 
-1. **Test set**: 100 items per language pair, drawn from the fixture sets with context, plus references written or checked by a fluent speaker. Start with 5 pairs from your priorities, at least 2 of them languages Apple lacks.
+1. **Test set**: 100 items per language pair, drawn from the fixture sets with context, plus references written or checked by a fluent speaker. Start with Korean and English, both directions. For phase 2, add at least 2 languages Apple lacks, chosen by which fluent speakers we find.
 2. **Two inputs per item**: the true text, and the text OCR really produced. The gap shows how much OCR costs us.
 3. **Automatic score**: chrF, plus an AI judge scoring errors. Use a judge from a different vendor than the engine being scored, because models can favour their own output.
 4. **Human check**: a fluent speaker compares engines blind on 30 items per pair. **This decides**; automatic scores only catch regressions.

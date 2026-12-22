@@ -142,6 +142,8 @@ Translating line by line breaks sentences apart and ruins quality, so lines are 
 
 Vision's `shouldWrapToNextLine` overrides the geometry when present. Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
 
+**Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it probably wraps anywhere: join without a space when Apple's word splitter then finds a known word across the break, otherwise with one. This is a *start* rule; the Korean fixtures decide whether it stays.
+
 For lines from Tesseract, which has no `shouldWrapToNextLine`, geometry alone decides.
 
 Blocks are skipped when they hold only numbers, a URL, an email, a file path or symbols.
@@ -151,7 +153,7 @@ Blocks are skipped when they hold only numbers, a URL, an email, a file path or 
 First match wins, except that rule 4 can overrule rule 3:
 
 1. The user's choice for this capture, or a saved rule for this app.
-2. **Script that settles it**: kana means Japanese, Hangul means Korean, Thai script means Thai.
+2. **Script that settles it**: kana means Japanese, Hangul means Korean (even beside Chinese characters), Thai script means Thai.
 3. **Detector**, for 20 or more letters: `NLLanguageRecognizer` limited to languages the script allows. Accept at 0.80 or more. If Vision's own hint agrees, or the user ticked that language, accept at 0.60.
 4. **Ticked languages the detector doesn't know**: it has no Nepali or Assamese, for example. [P] If the user ticked one that uses this script, don't trust rule 3's answer. Take the ticked language if it is the only ticked one in that script; otherwise the source is unknown. Ticked languages never overrule the detector for languages it does know.
 5. **Neighbours**: short blocks take the strongest language of the same script in the capture, weighted by text length.

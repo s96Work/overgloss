@@ -12,7 +12,7 @@ Status: planning. There is no app code yet, only one OCR experiment. Research da
 | How we read the screen | ScreenCaptureKit, then Apple Vision OCR, on the device | No screenshot has to leave the Mac. |
 | Default translation | **Apple Translation**, on the device | Free, fast, private, no key. 25 languages on macOS 27, probably fewer on 26. Bengali is not one of them. |
 | More languages: translating | **Hy-MT3** running locally through llama.cpp, used when Apple lacks the language. The 7B where the Mac is fast enough, otherwise the 1.8B | Apache 2.0, 102 languages including Bengali. In its maker's tests the 7B scores close to Claude Opus 5.5. |
-| More languages: reading | **Tesseract**, for scripts Apple can't read | Apache 2.0, small models. On plain text, 17 of the 20 languages we tried met our 2% error target. Lines mixing in English are harder. |
+| More languages: reading | **Tesseract**, for scripts Apple can't read | Apache 2.0, small models. On plain text, 17 of the 20 languages Apple may not read met our 2% error target. Lines mixing in English are harder. |
 | Cloud translation | Not in 1.0. Possible later with the user's own key | The on-device engines cover the goal. The analysis is kept for later. |
 | Live mode | After 1.0 | It adds no language, and a free app already has it. |
 | Backend server | None | Nothing for us to store, leak or pay for. |
@@ -38,18 +38,15 @@ Status: planning. There is no app code yet, only one OCR experiment. Research da
 
 ## Decisions made
 
+- **Korean is the first language**, tested with English in both directions. Apple translates it, so phase 1b is already useful without the AI model.
 - **Apple Translation is the default engine, and we support as many more languages as we can.** Extra languages moved from the last phase to phase 2, and cloud engines moved out of 1.0.
-- **Five independent reviews** of this plan, on macOS feasibility, OCR, scope, privacy and consistency, led to the changes listed in the [decision log](04-architecture.md#changes-made-after-review).
+- **Open source, because of privacy.** An app that reads the screen should let anyone check what it does. Licence: Apache 2.0. What we publish so people can check is in the [architecture](04-architecture.md#privacy-anyone-can-check).
+- **macOS 26 or later on Apple silicon.**
+- **Testing assumes one Mac with 16 GB of memory.** Checks that need other hardware use a virtual Mac or a volunteer ([details](08-implementation-plan.md#testing-with-one-mac)).
 - **The name is Overgloss.** A trademark check is still needed before a public launch.
+- **Five independent reviews** of this plan, on macOS feasibility, OCR, scope, privacy and consistency, led to the changes listed in the [decision log](04-architecture.md#changes-made-after-review).
 
-## Decisions needed from you
-
-| # | Question | Default if you don't answer |
-|---|---|---|
-| 1 | Which languages should be **tested first**? Coverage is broad either way, but each language needs a fluent speaker to check it. | Bengali, Tamil, Hindi, Arabic and Japanese, each with English |
-| 2 | Is this personal, open source, or a product to sell? It affects licensing and whether skipping notarization is workable. | Open source, Apache 2.0 |
-| 3 | Is macOS 26 as the minimum acceptable? | Yes |
-| 4 | Which Macs can you test on: chip, memory, macOS version, number of displays? | One Mac with 16 GB. Checks needing other hardware wait for a volunteer |
+Nothing is waiting on an answer. Phase 0 can start.
 
 ## Words used in these docs
 

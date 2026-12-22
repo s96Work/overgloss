@@ -3,7 +3,7 @@
 
 Results and limits: docs/09-language-support.md. Written for Ubuntu.
 
-  apt-get install tesseract-ocr libpango1.0-bin fonts-noto-core python3-pil
+  apt-get install tesseract-ocr libpango1.0-bin fonts-noto-core fonts-noto-cjk python3-pil
   apt-get download language-pack-gnome-XX-base    # XX = each key of LANGS
   dpkg-deb -x <each .deb> WORK/x
   WORK/td: eng and every model in LANGS from tesseract-ocr/tessdata_fast,
@@ -14,6 +14,8 @@ Results and limits: docs/09-language-support.md. Written for Ubuntu.
   ocr_scripts.py WORK mixed    # lines containing English or digits
   ocr_scripts.py WORK digits   # are appended numbers read exactly?
   ocr_scripts.py WORK pick     # does OCR confidence identify the script?
+
+Add a comma-separated list, such as "ko,bn", to test only those languages.
 
 The input strings belong to GTK (LGPL) and GNOME Files (GPL). Never commit them,
 or pictures of them, to this repository.
@@ -30,14 +32,20 @@ LANGS = {  # language: (Tesseract model, Noto font)
     "gu": ("guj", "Gujarati"), "pa": ("pan", "Gurmukhi"), "or": ("ori", "Oriya"),
     "si": ("sin", "Sinhala"), "he": ("heb", "Hebrew"), "fa": ("fas", "Arabic"),
     "el": ("ell", ""), "ka": ("kat", "Georgian"), "am": ("amh", "Ethiopic"),
-    "km": ("khm", "Khmer"), "my": ("mya", "Myanmar"),
+    "km": ("khm", "Khmer"), "my": ("mya", "Myanmar"), "ko": ("kor", "CJK KR"),
 }
 # One model per script; a pick is right if the language is in the model's list.
 SCRIPTS = {"ben": "bn as", "hin": "hi mr ne", "tam": "ta", "tel": "te", "kan": "kn",
            "mal": "ml", "guj": "gu", "pan": "pa", "ori": "or", "sin": "si", "heb": "he",
            "fas": "fa", "ell": "el", "kat": "ka", "amh": "am", "khm": "km", "mya": "my",
-           "eng": "en"}
+           "kor": "ko", "eng": "en"}
 WORK, MODE = os.path.abspath(sys.argv[1]), sys.argv[2]
+if len(sys.argv) > 3:
+    LANGS = {k: LANGS[k] for k in sys.argv[3].split(",")}
+for _, script in LANGS.values():  # a missing font would silently be replaced by another
+    family = f"Noto Sans {script}".strip()
+    found = subprocess.run(["fc-match", family, "family"], capture_output=True, text=True).stdout
+    assert family in found, f"font not installed: {family}"
 ENV = dict(os.environ, OMP_THREAD_LIMIT="1", TESSDATA_PREFIX=f"{WORK}/td")
 os.makedirs(f"{WORK}/img", exist_ok=True)
 

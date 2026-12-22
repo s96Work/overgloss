@@ -155,6 +155,25 @@ Apple's language downloads are made by macOS, not by us. Apple may also collect 
 | API key leaks through logs (after 1.0) | A key type that prints as `<redacted>`, plus a test |
 | Another app reads our overlay | Not preventable: anything with screen permission sees the screen |
 
+## Privacy anyone can check
+
+The app is open source so that its privacy claims can be tested, not just believed.
+
+| What we publish | What it lets people check |
+|---|---|
+| All source code, and the exact commit of each release | What the app does |
+| Build steps that need only Xcode and a free certificate | They can run their own copy, and skip the Gatekeeper warning |
+| `PRIVACY.md`: every request the app can make, and what is stored | Our promise, in plain words |
+| The CI check that finds network code outside one folder | The promise is enforced |
+| "Check it yourself" steps with a network monitor and Wi-Fi off | Translating works with no connection |
+| `SECURITY.md` | How to report a problem privately |
+| Exact versions, addresses and checksums of every model and library | Nothing was swapped |
+
+- No analytics and no crash uploads, ever. Users may choose to attach a report themselves.
+- We don't promise that a self-built copy matches the released one byte for byte, because signatures differ.
+- Issue templates warn people **not to post screenshots of private content**.
+- The signing certificate is never in the repository, its secrets or CI.
+
 ## Repository layout
 
 ```text

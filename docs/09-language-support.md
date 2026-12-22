@@ -4,6 +4,8 @@
 
 A language needs two things: something that can **read** it off the screen, and something that can **translate** it. Translating *into* a language needs only the second.
 
+**First language: Korean**, with English in both directions. See [Korean](#korean).
+
 ## Who does what
 
 | Step | First choice | When that doesn't cover the language |
@@ -26,7 +28,7 @@ Both fallbacks run on the Mac, so using them never changes what leaves it. Neith
 - Apple's 25 come from its macOS 27 feature page, "System-Wide Translation". [P] We assume the developer API matches, and that macOS 26 has fewer. [T]
 - **Bengali is not on Apple's list.** [P] Traditional Chinese is listed for iOS but not for macOS. [P]
 - Hy-MT3's 102 come from its own model card. [P] A listed language is not a promise of quality. The maker publishes no score for Bengali alone; it is averaged into a 33-language figure.
-- "A model exists" is not "it reads well". We have measured 20 languages so far, below.
+- "A model exists" is not "it reads well". We have measured 21 languages so far, below.
 
 ## What we measured
 
@@ -46,6 +48,7 @@ Tesseract 5.3.4 on Linux. Real interface strings (GTK and GNOME Files translatio
 | Hebrew | 0.2 (0.0 to 0.3) | 23.4 | 17.4 |
 | Marathi | 0.3 (0.1 to 0.5) | 24.4 | 1.4 |
 | Nepali | 0.3 (0.1 to 0.5) | 19.1 | 2.0 |
+| **Korean** (backup only) | 0.3 (0.1 to 0.5) | 29.7 | 6.5 |
 | Kannada | 0.3 (0.1 to 0.5) | 22.9 | 6.2 |
 | Amharic | 0.6 (0.4 to 1.0) | too few lines | too few lines |
 | Assamese | 0.8 (0.5 to 1.3) | 28.5 | 2.1 |
@@ -60,16 +63,35 @@ Tesseract 5.3.4 on Linux. Real interface strings (GTK and GNOME Files translatio
 
 What this tells us:
 
-1. **On plain text, 17 of 20 are under 2%.** Greek and Persian are just over. Odia fails clearly.
+1. **On plain text, 17 of the 20 languages Vision may lack are under 2%, and so is Korean.** Greek and Persian are just over. Odia fails clearly.
 2. **English inside a line is the real problem.** One model alone misreads about 16% to 30% of such a line. Adding the English model brings most languages down to between 1% and 6%, but not Hebrew, Persian or Odia.
 3. **Don't add English to every line.** It makes plain text worse in several languages: Hindi goes from 0.1 to 1.7, Persian from 2.3 to 6.7. Add it only when the line contains Latin letters or digits.
 4. **Bengali needs the large model** (11 MB), plus the English model beside it. The large model loads English by itself, which is why its two columns match.
-5. **Some models change numbers.** We added "27.3 (1,540)" to 40 lines per language. Seventeen languages got 39 or 40 right. Hindi got 0, Amharic 0 and Burmese 2. For Hindi, the Marathi model reads the same script and got all 40 right with 0.6% errors. The English model helps Amharic (37) and partly Burmese (24).
+5. **Some models change numbers.** We added "27.3 (1,540)" to 40 lines per language. Seventeen languages got 39 or 40 right. Korean got 31, Burmese 2, Hindi 0 and Amharic 0. For Hindi, the Marathi model reads the same script and got all 40 right with 0.6% errors. The English model helps Amharic (37) and partly Burmese (24).
 6. **Retry blank lines in raw-line mode.** Tesseract sometimes returns nothing for a perfectly clear line. This retry took Punjabi from 8.5% to 0.2%, and it is included in the table.
-7. **Small text works if enlarged.** At 13 px, doubled in size first, 16 of 20 are under 2%. Khmer (2.8) joins Greek, Persian and Odia above it.
-8. **It can tell scripts apart.** The most confident of 18 models had the right script on 115 of 120 lines. It cannot tell apart languages that share a script.
+7. **Small text works if enlarged.** At 13 px, doubled in size first, 16 of those 20 are under 2%, and Korean stays at 0.3. Khmer (2.8) joins Greek, Persian and Odia above it.
+8. **It can tell scripts apart.** The most confident of 19 models had the right script on 121 of 126 lines. It cannot tell apart languages that share a script.
+
+9. **The font matters.** In a trial run with a substitute font, Korean numbers were almost all misread. In Noto Sans, the large model or the English model got all 40 right. So these numbers can't stand in for a test with macOS fonts.
 
 **Limits.** Synthetic, one font family, not on a Mac. The mixed lines lean towards developer text such as "GtkPageSetup", which is harder than most. Only seven languages were tried with the large model. Spike S6 repeats this with macOS fonts and real windows. The script is [`tools/spikes/ocr_scripts.py`](../tools/spikes/ocr_scripts.py).
+
+## Korean
+
+| Step | Plan | Still to check |
+|---|---|---|
+| Read | Apple Vision | Vision is reported to support Korean [S], but Apple's macOS 27 Live Text page leaves it out while the iOS 27 page has it [P]. Spike S2 checks this first |
+| Read, backup | Tesseract | Good on plain text (0.3% wrong), weaker on lines with English (6.5%) |
+| Translate | Apple Translation, both directions [P] | A Korean speaker rates 30 results |
+| Translate, alternative | Hy-MT3, if the user prefers AI | Same rating, for comparison |
+
+Things that are special about Korean:
+
+- **Detection is easy.** Hangul is used only for Korean, so even a two-letter button is recognised.
+- **Line breaks are ambiguous.** Many apps and web pages wrap Korean in the middle of a word, others only at spaces. Joining lines with a space can split a word, and joining without one can merge two. The rule is in the [technical design](06-technical-design.md#grouping-lines-into-blocks).
+- **Lines mix Korean and English a lot**, in product names and menus. The Korean fixtures must include that, plus numbers and dates.
+- **Politeness.** Korean needs a politeness level that English does not show. We found no setting for it in Apple's API. Reviewers note when the tone is wrong for an interface.
+- **Hanja** (Chinese characters) appear now and then in news and legal text. A block that also has Hangul is Korean.
 
 ## Reading a script Apple can't
 
