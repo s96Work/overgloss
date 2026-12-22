@@ -71,14 +71,9 @@ struct ScreenTests {
         tool.arguments = ["-x", "-m", file.path]
         try tool.run()
         tool.waitUntilExit()
-        let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+        // Read it all now: an image made from a file is decoded later, when the file is gone.
+        let source = try #require(CGImageSourceCreateWithData(try Data(contentsOf: file) as CFData, nil))
         return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-    }
-
-    private func runEventLoop() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 1)) }
-
-    private func blockViews(in view: NSView?) -> [BlockView] {
-        (view?.subviews ?? []).flatMap { ($0 as? BlockView).map { [$0] } ?? blockViews(in: $0) }
     }
 
     private func keep(_ image: CGImage, _ name: String) throws {
@@ -137,17 +132,9 @@ struct ScreenTests {
         // TextEdit was opened by us and stays the app the user is in.
         print("SCREEN front app: \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")")
 
-        // `swift test` doesn't run AppKit's event loop, and views draw their text in it. The app always
-        // has one. The first picture is only printed, to show the difference.
-        let early = try await readBack(try screenshot(), scale: scale).filter { $0.box.intersects(area) }
-        print("SCREEN before the event loop ran: \(early.map(\.text))")
-        for view in blockViews(in: panel.contentView) {
-            print("SCREEN block \(view.convert(view.bounds, to: nil).rounded), waits to draw: \(view.needsDisplay)")
-        }
-        runEventLoop()
         let screen = try screenshot()
         let seen = try await readBack(screen, scale: scale)
-        print("SCREEN after: \(seen.filter { $0.box.intersects(area) }.map(\.text)), \(seen.count) lines in all")
+        print("SCREEN sees \(seen.filter { $0.box.intersects(area) }.map(\.text)), \(seen.count) lines in all")
         for (question, answer) in Self.answers {
             // A translation may need two lines, so look for its beginning.
             let start = answer.split(separator: " ").prefix(2).joined(separator: " ")
