@@ -192,7 +192,7 @@ If the source is unknown, skip Apple, which requires it, and use Hy-MT3 when ins
 ### Apple
 
 - One session per language pair, made with `init(installedSource:target:)` and kept for reuse. **A cancelled session is dead**: every later request on it throws [P]. So after cancelling a job, throw the session away and make a new one.
-- `TranslationSession` is not documented as `Sendable`. One actor creates and uses all sessions, and only our own `TranslatedBlock` values leave it. In Swift 6 a session stored in an actor compiles only with `@preconcurrency import Translation`; one made and used inside a single function needs nothing ([S2](spikes/S2.md#headless-translation)).
+- `TranslationSession` is not documented as `Sendable`. One actor creates and uses all sessions, and only our own `TranslatedBlock` values leave it. In Swift 6 this compiles as long as the actor calls only `translate(batch:)`; the single `translate(_:)` on a stored session needs `@preconcurrency import Translation`. Make a `LanguageAvailability` inside the function that uses it ([S2](spikes/S2.md#headless-translation)).
 - Without the language pack, `translate` throws `TranslationError.notInstalled` at once. It shows no question and doesn't hang.
 - Packs can be removed later by the user or the system, so handle "not installed" while translating as well as before. On 26.4 and later, pass the user's `highFidelity` or `lowLatency` choice.
 - Use `translate(batch:)` with the block ID as `clientIdentifier`. Results can arrive out of order.
