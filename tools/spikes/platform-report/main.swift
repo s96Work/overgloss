@@ -103,6 +103,27 @@ nonisolated func detectorReport() {
             .map { "\($0.key.rawValue) \(String(format: "%.3f", $0.value))" }
         print("detector \(name): \(top.joined(separator: ", "))")
     }
+    // Close pairs, several sentences each, free and limited to likely languages.
+    let close: [(String, [String], [NLLanguage])] = [
+        ("fa", ["آیا می‌خواهید تغییرات را ذخیره کنید؟", "پرونده پیدا نشد", "رمز عبور خود را وارد کنید", "برای نصب به‌روزرسانی رایانه را دوباره راه‌اندازی کنید", "این کار برگشت‌پذیر نیست"], [.persian, .urdu, .arabic]),
+        ("ur", ["کیا آپ تبدیلیاں محفوظ کرنا چاہتے ہیں؟", "فائل نہیں ملی", "اپنا پاس ورڈ درج کریں", "یہ عمل واپس نہیں ہو سکتا", "انٹرنیٹ کنکشن موجود نہیں ہے"], [.persian, .urdu, .arabic]),
+        ("ar", ["هل تريد حفظ التغييرات؟", "تعذر العثور على الملف", "أدخل كلمة المرور", "لا يمكن التراجع عن هذا الإجراء", "لا يوجد اتصال بالإنترنت"], [.persian, .urdu, .arabic]),
+        ("hi", ["क्या आप बदलाव सहेजना चाहते हैं?", "फ़ाइल नहीं मिली", "अपना पासवर्ड दर्ज करें", "यह कार्रवाई वापस नहीं ली जा सकती", "इंटरनेट कनेक्शन नहीं है"], [.hindi, .marathi]),
+        ("mr", ["तुम्हाला बदल जतन करायचे आहेत का?", "फाइल सापडली नाही", "तुमचा पासवर्ड टाका", "ही क्रिया मागे घेता येणार नाही", "इंटरनेट जोडणी उपलब्ध नाही"], [.hindi, .marathi]),
+        ("ne", ["के तपाईं परिवर्तनहरू सुरक्षित गर्न चाहनुहुन्छ?", "फाइल फेला परेन", "आफ्नो पासवर्ड प्रविष्ट गर्नुहोस्", "यो कार्य फिर्ता लिन सकिँदैन", "इन्टरनेट जडान छैन"], [.hindi, .marathi]),
+    ]
+    for (code, texts, likely) in close {
+        for limited in [false, true] {
+            let answers = texts.map { text -> String in
+                let recognizer = NLLanguageRecognizer()
+                if limited { recognizer.languageConstraints = likely }
+                recognizer.processString(text)
+                guard let best = recognizer.languageHypotheses(withMaximum: 1).first else { return "nothing" }
+                return "\(best.key.rawValue) \(String(format: "%.2f", best.value))"
+            }
+            print("detector, \(code) text, \(limited ? "limited" : "free"): \(answers.joined(separator: ", "))")
+        }
+    }
     for code in ["ne", "as"] {
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = [NLLanguage(rawValue: code)]

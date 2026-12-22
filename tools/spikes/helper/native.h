@@ -15,7 +15,7 @@ char *og_devices(void);
 void *og_model_open(int fd, int layers, char **log);
 void og_model_close(void *model);
 
-/// Runs one user message through the model's own chat template. The message is
+/// Runs one user message through the model's chat format. The message is
 /// tokenized with special tokens off, so it can never become a control token.
 /// `report` receives timings and the token layout.
 char *og_model_run(void *model, const char *message, int max_tokens, char **report);

@@ -49,6 +49,22 @@ let looks: [(name: String, scale: CGFloat, dark: Bool, enlarge: Int)] = [
     ("2x light", 2, false, 1), ("2x dark", 2, true, 1), ("1x light", 1, false, 1), ("1x dark", 1, true, 1),
     ("1x light, enlarged 2x", 1, false, 2),
 ]
+/// How many rows have over 80% of their width inside these boxes.
+nonisolated func covered(_ rows: [CGRect], by boxes: [CGRect]) -> Int {
+    rows.filter { row in
+        let touching = boxes.filter { $0.intersects(row.insetBy(dx: 0, dy: row.height * 0.3)) }
+        let xs = stride(from: row.minX, to: row.maxX, by: 1).filter { x in touching.contains { $0.minX <= x && x <= $0.maxX } }
+        return Double(xs.count) >= 0.8 * Double(row.width)
+    }.count
+}
+
+nonisolated func rectangles(_ image: CGImage, scaledBy factor: CGFloat = 1, characters: Bool = false) async throws -> [CGRect] {
+    var request = DetectTextRectanglesRequest()
+    request.reportCharacterBoxes = characters
+    let size = CGSize(width: CGFloat(image.width) / factor, height: CGFloat(image.height) / factor)
+    return try await request.perform(on: image).map { $0.boundingBox.toImageCoordinates(size, origin: .upperLeft) }
+}
+
 @main struct Reading {
     static func main() async throws {
         let lines = koreanLines.map(\.text)
@@ -129,6 +145,51 @@ let looks: [(name: String, scale: CGFloat, dark: Bool, enlarge: Int)] = [
                 let levels = Dictionary(grouping: found, by: \.confidence).mapValues(\.count).sorted { $0.key < $1.key }
                 print("    confidence values: \(levels.map { "\($0.key)×\($0.value)" }.joined(separator: " "))")
             }
+        }
+        print("== which lines does anything find? lines covered over 80%, of all lines")
+        let pages: [(String, [String])] = [("en", ["Do you want to save the changes?", "File not found", "Create a new folder", "Enter your password", "Turn on Wi-Fi", "Save",
+                             "This action can't be undone", "No internet connection", "Select all", "Change language"]), ("ko", lines)]
+            + otherScripts.map { ($0.code, $0.lines.map(\.text)) }
+        for (code, texts) in pages {
+            let page = draw(texts, scale: 2, dark: false), small = draw(texts, scale: 1, dark: false)
+            let plain = try await rectangles(page.image)
+            let characters = try await rectangles(page.image, characters: true)
+            let double = try await rectangles(enlarged(page.image, by: 2), scaledBy: 2)
+            let low = try await rectangles(small.image)
+            let text = try await read(page.image, setups[0]).map(\.box)
+            var alone = 0
+            for i in texts.indices {
+                let one = draw([texts[i]], scale: 2, dark: false)
+                let boxes = try await rectangles(one.image)
+                alone += covered(one.rows, by: boxes)
+            }
+            var documents = RecognizeDocumentsRequest()
+            documents.textRecognitionOptions.automaticallyDetectLanguage = true
+            let size = CGSize(width: page.image.width, height: page.image.height)
+            let found = try await documents.perform(on: page.image).flatMap { $0.document.text.lines }
+                .map { $0.boundingBox.toImageCoordinates(size, origin: .upperLeft) }
+            print("[\(code)] of \(texts.count): rectangles \(covered(page.rows, by: plain)), with character boxes \(covered(page.rows, by: characters)), "
+                + "enlarged 2x \(covered(page.rows, by: double)), at 1x \(covered(small.rows, by: low)), each line alone \(alone), "
+                + "text request's boxes \(covered(page.rows, by: text)), both \(covered(page.rows, by: plain + text)), documents request \(covered(page.rows, by: found))")
+        }
+
+        print("== wrapped paragraphs: does Vision say that a line goes on?")
+        for (name, text, width) in [
+            ("ko", "업데이트를 설치하는 동안에는 컴퓨터를 끄지 마세요. 설치가 끝나면 자동으로 다시 시작되며, 열려 있던 문서는 모두 저장됩니다.", 210.0),
+            ("en", "Don't turn off your computer while the update is being installed. It restarts by itself when the installation has finished, and all open documents are saved.", 230.0)] {
+            let image = drawParagraph(text, width: width)
+            for f in try await read(image, setups[0]) { print("  [\(name), text] '\(f.text)' \(f.language)") }
+            var documents = RecognizeDocumentsRequest()
+            documents.textRecognitionOptions.automaticallyDetectLanguage = true
+            for seen in try await documents.perform(on: image) {
+                for line in seen.document.text.lines { print("  [\(name), document] '\(line.transcript)' \(describe(line)), title \(line.isTitle)") }
+                print("  [\(name), document] paragraphs: \(seen.document.paragraphs.map(\.transcript))")
+            }
+        }
+        var documents = RecognizeDocumentsRequest()
+        documents.textRecognitionOptions.automaticallyDetectLanguage = true
+        for seen in try await documents.perform(on: draw(mixedImage.map(\.text), scale: 2, dark: false).image) {
+            for line in seen.document.text.lines { print("  [mixed, document] '\(line.transcript)' \(describe(line))") }
         }
         printPicture("korean", draw(Array(lines[8..<28]), scale: 1, dark: false).image)
         printPicture("mixed", draw(mixedImage.map(\.text), scale: 1, dark: true).image)

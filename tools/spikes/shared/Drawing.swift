@@ -15,7 +15,10 @@ nonisolated func draw(_ lines: [String], points: CGFloat = 13, scale: CGFloat, d
     let font = NSFont.systemFont(ofSize: points * scale)
     var fonts: Set<String> = []
     let laid = lines.map { text -> CTLine in
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+        // A right-to-left app lays the whole line out from the right, even when
+        // it starts with an English word. The mark makes Core Text do the same.
+        let rightToLeft = text.unicodeScalars.contains { (0x590...0x8FF).contains($0.value) }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: (rightToLeft ? "\u{200F}" : "") + text, attributes: [
             .font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink,
         ]))
         for run in CTLineGetGlyphRuns(line) as! [CTRun] {
@@ -68,4 +71,23 @@ nonisolated func grey(_ image: CGImage, invert: Bool = false) -> [UInt8] {
 nonisolated func printPicture(_ name: String, _ image: CGImage) {
     guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return }
     print("PNG \(name) \(png.base64EncodedString())")
+}
+
+/// One paragraph, wrapped by the system at `width` points.
+nonisolated func drawParagraph(_ text: String, width: CGFloat, points: CGFloat = 13, scale: CGFloat = 2) -> CGImage {
+    let string = NSAttributedString(string: text, attributes: [
+        .font: NSFont.systemFont(ofSize: points * scale),
+        NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 0.85),
+    ])
+    let setter = CTFramesetterCreateWithAttributedString(string)
+    let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: width * scale, height: 4000), nil)
+    let margin = 20 * scale
+    let context = CGContext(data: nil, width: Int(width * scale + margin * 2), height: Int(size.height + margin * 2),
+                            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(CGColor(gray: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+    let path = CGPath(rect: CGRect(x: margin, y: margin, width: width * scale, height: size.height + 2), transform: nil)
+    CTFrameDraw(CTFramesetterCreateFrame(setter, CFRange(), path, nil), context)
+    return context.makeImage()!
 }

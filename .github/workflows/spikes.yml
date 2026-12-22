@@ -30,16 +30,12 @@ jobs:
       - name: S2 session patterns
         if: ${{ !cancelled() }}
         run: tools/spikes/sendable/check.sh
-      - name: SDK interfaces
-        if: ${{ !cancelled() }}
-        run: |
-          F=$(xcrun --show-sdk-path)/System/Library/Frameworks
-          I=arm64e-apple-macos.swiftinterface
-          grep -vE '@available\((iOS|watchOS|tvOS|visionOS|macCatalyst)' $F/Translation.framework/Modules/Translation.swiftmodule/$I | head -260
-          grep -hE "NLLanguage const" $F/NaturalLanguage.framework/Headers/NLLanguage.h | sed 's/ API.*//' || true
       - name: S1 signing
         if: ${{ !cancelled() }}
         run: tools/spikes/signing/requirement.sh
+      - name: S3 overlay
+        if: ${{ !cancelled() }}
+        run: tools/spikes/overlay/run.sh
       - name: S2 reading with Vision
         if: ${{ !cancelled() }}
         run: |

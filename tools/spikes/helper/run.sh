@@ -16,6 +16,7 @@ echo "-- sizes"; du -h "$app/Contents/MacOS/app" "$helper/Contents/MacOS/helper"
 python3 -m http.server 8099 --bind 127.0.0.1 --directory "$W/obj" >/dev/null 2>&1 & server=$!
 sleep 1
 echo "-- run"
+echo probe > ~/overgloss-probe.txt
 "$app/Contents/MacOS/app" "$@" & pid=$!
 ( sleep 600; kill $pid 2>/dev/null ) & watch=$!
 wait $pid; status=$?
@@ -28,7 +29,7 @@ if [ $status -ne 0 ]; then
   for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1); do head -c 3500 "$f"; done
 else
   echo "-- what the sandbox refused the helper"
-  log show --last 10m --style compact --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "helper"' 2>/dev/null | sed 's/^.*deny/deny/' | sort | uniq -c | sort -rn | head -15 | cut -c1-200
+  log show --last 10m --style compact --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "deny" AND eventMessage CONTAINS "helper"' 2>/dev/null | grep -o 'deny.*' | sort | uniq -c | sort -rn | head -15 | cut -c1-200
 fi
 security delete-keychain "$K"
 exit $status

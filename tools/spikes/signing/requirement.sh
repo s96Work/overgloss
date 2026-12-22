@@ -47,8 +47,14 @@ cat > lv.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>
 P
-codesign --force --sign "Overgloss Spike A" libanswer.dylib 2>&1
-codesign --force --sign "Overgloss Spike A" main 2>&1;                    echo "no hardened runtime:"; ./main 2>&1 | cut -c1-600
-codesign --force --options runtime --sign "Overgloss Spike A" main 2>&1;  echo "hardened runtime:"; ./main 2>&1 | cut -c1-900
-codesign --force --options runtime --entitlements lv.plist --sign "Overgloss Spike A" main 2>&1; echo "hardened, library validation off:"; ./main 2>&1 | cut -c1-600
+# Controls matter here: with SIP off, as on GitHub's Macs, macOS may not check
+# libraries at all, and then "loaded" says nothing about a normal Mac.
+csrutil status
+for library in "Overgloss Spike A" "Overgloss Spike B" -; do
+  codesign --force --sign "$library" libanswer.dylib 2>/dev/null
+  for options in "" "--options runtime" "--options runtime,library" "--options runtime --entitlements lv.plist"; do
+    codesign --force $options --sign "Overgloss Spike A" main 2>/dev/null
+    echo "library signed by '$library', app options '$options', $(codesign -dv main 2>&1 | grep -o 'flags=[^ ]*'): $(./main 2>&1 | tr '\n' ' ' | cut -c1-420)"
+  done
+done
 security delete-keychain "$K"

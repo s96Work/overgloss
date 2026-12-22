@@ -20,7 +20,7 @@ std::mutex lock;
 
 void on_log(ggml_log_level level, const char *text, void *) {
     std::lock_guard<std::mutex> hold(lock);
-    if (level >= GGML_LOG_LEVEL_WARN || strstr(text, "offloaded") || strstr(text, "GPU name") || strstr(text, "buffer size"))
+    if (level >= GGML_LOG_LEVEL_WARN || strstr(text, "offloaded") || strstr(text, "GPU name") || (strstr(text, "buffer size") && !strstr(text, "_Mapped")))
         errors += text;
     if (errors.size() > 6000) errors.erase(0, errors.size() - 6000);
 }
@@ -89,21 +89,23 @@ char *og_model_run(void *m, const char *message, int max_tokens, char **report) 
     llama_model *model = (llama_model *)m;
     const llama_vocab *vocab = llama_model_get_vocab(model);
 
-    // Render the template around a marker, then tokenize the two halves with
-    // special tokens on and the message itself with them off.
-    const std::string marker = "\x01MESSAGE\x01";
+    // Our own copy of each model's template. llama.cpp's built-in matcher takes
+    // Hy-MT3 1.8B for another Hunyuan model and puts the user mark after the
+    // text. The message is tokenized with special tokens off, so nothing on the
+    // screen can become a control token.
     const char *tmpl = llama_model_chat_template(model, nullptr);
-    llama_chat_message chat{"user", marker.c_str()};
-    std::vector<char> buf(8192);
-    int n = llama_chat_apply_template(tmpl, &chat, 1, true, buf.data(), (int)buf.size());
-    std::string around = n > 0 ? std::string(buf.data(), n) : marker;
-    size_t at = around.find(marker);
-    std::vector<llama_token> prompt = tokenize(vocab, around.substr(0, at), true);
-    llama_token bos = llama_vocab_bos(vocab);
-    // llama.cpp's built-in templates leave out the start token.
-    if (bos != LLAMA_TOKEN_NULL && (prompt.empty() || prompt[0] != bos)) prompt.insert(prompt.begin(), bos);
-    for (llama_token t : tokenize(vocab, message, false)) prompt.push_back(t);
-    for (llama_token t : tokenize(vocab, around.substr(at + marker.size()), true)) prompt.push_back(t);
+    std::string t = tmpl ? tmpl : "", before, after;
+    const char *format = "none";
+    if (t.find("<｜hy_User｜>") != std::string::npos) {
+        format = "Hy-MT3 1.8B"; before = "<｜hy_begin▁of▁sentence｜><｜hy_User｜>"; after = "<｜hy_Assistant｜>";
+    } else if (t.find("<|extra_0|>") != std::string::npos) {
+        format = "Hy-MT3 7B"; before = "<|startoftext|>"; after = "<|extra_0|>";
+    } else if (t.find("<|im_start|>") != std::string::npos) {
+        format = "ChatML"; before = "<|im_start|>user\n"; after = "<|im_end|>\n<|im_start|>assistant\n";
+    }
+    std::vector<llama_token> prompt = tokenize(vocab, before, true);
+    for (llama_token x : tokenize(vocab, message, false)) prompt.push_back(x);
+    for (llama_token x : tokenize(vocab, after, true)) prompt.push_back(x);
 
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = (uint32_t)std::max<size_t>(1024, prompt.size() + max_tokens + 8);
@@ -147,9 +149,9 @@ char *og_model_run(void *m, const char *message, int max_tokens, char **report) 
     llama_batch_ext_free(batch);
     double t2 = now();
     char line[512];
-    snprintf(line, sizeof line, "decode status %d, %zu prompt tokens, %d new, %s; context %.0f ms, first token %.0f ms, then %.1f tokens/s; template %s",
+    snprintf(line, sizeof line, "decode status %d, %zu prompt tokens, %d new, %s; context %.0f ms, first token %.0f ms, then %.1f tokens/s; format %s",
              status, prompt.size(), made, ended ? "ended by itself" : "cut off", (t1 - t0) * 1e3, (first - t1) * 1e3,
-             made > 1 ? (made - 1) / (t2 - first) : 0.0, n > 0 ? "applied" : "not known");
+             made > 1 ? (made - 1) / (t2 - first) : 0.0, format);
     std::string r = line;
     r += "; starts with";
     for (size_t i = 0; i < std::min<size_t>(3, prompt.size()); i++) r += " [" + piece(vocab, prompt[i], true) + "]";
