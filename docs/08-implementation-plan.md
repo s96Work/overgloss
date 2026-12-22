@@ -100,6 +100,8 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 - The app builds, is signed ad hoc, runs in its sandbox without the network right, and reads our sample dialogs there.
 - Every screen of setup, settings and the toolbar draws its text in light and dark mode.
 
+**Written, but not run yet.** `Tests/MacTests/LiveTests.swift` uses the whole app with posted keys and clicks: both shortcuts, dragging an area, the menus and tooltips over the overlay, `⌘C`, `Esc`, and macOS's own download question. It also photographs every setup step, every settings page and seven kinds of overlay. Its first run ended early and its second didn't compile; both causes are fixed. Until it passes, nobody has looked at these screens or used these steps.
+
 **Not checked by anyone yet.** These need a person at a real Mac:
 
 - [ ] A translation by Apple. Hosted Macs have no language packs. `make test-mac` runs the full contract once Korean and English are downloaded
@@ -112,7 +114,7 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 - [ ] A network monitor shows no connections
 - [ ] Text in real app windows, instead of text we drew
 
-**Known limits:** Korean words split in the middle of a longer word get a space. The app speaks English only.
+**Known limits:** Korean words split in the middle of a longer word get a space. A translation starts where the original started, so a longer word in a button is no longer centred. The app speaks English only.
 
 ## Phase 2a: translate into more languages (L)
 
