@@ -1,0 +1,240 @@
+import AppKit
+import OverglossCore
+import OverglossMac
+import SwiftUI
+
+/// Shows a job's result over the screen, and decides when it goes away.
+@MainActor
+final class OverlayController {
+    struct Actions {
+        let retry: () -> Void
+        let download: (LanguagePair) -> Void
+        let correctSource: (SourceCorrection) -> Void
+        let changeTarget: (LanguageTag) -> Void
+        let openPermission: () -> Void
+        let dismissed: () -> Void
+    }
+
+    private struct Screenful {
+        let panel: OverlayPanel
+        let root: OverlayRootView
+        let canvas: TranslationCanvas?
+        let display: DisplayGeometry
+    }
+
+    let toolbar = ToolbarModel()
+    private let actions: Actions
+    private var screens: [Screenful] = []
+    private var toolbarView: NSHostingView<ToolbarView>?
+    private var snapshot: JobSnapshot?
+    private var monitors: [Any] = []
+    private var observers: [NSObjectProtocol] = []
+
+    init(actions: Actions) { self.actions = actions }
+
+    var isVisible: Bool { !screens.isEmpty }
+
+    /// Opens over the pictures' displays. `isWholeDisplay` lets a click anywhere close it.
+    func open(_ images: [CapturedImage], isWholeDisplay: Bool) {
+        close()
+        // A display appears once, even if it had two pictures.
+        for (index, image) in images.enumerated() {
+            guard let screen = DisplayList.screen(image.placement.display.id) else { continue }
+            let canvas = TranslationCanvas(image: image, index: index)
+            canvas.onCopy = { [weak self] in self?.copy($0) }
+            add(screen, canvas: canvas, display: image.placement.display, isWholeDisplay: isWholeDisplay)
+        }
+        finishOpening()
+    }
+
+    /// Only a message, for example when nothing could be captured.
+    func open(message problem: OverglossError) {
+        close()
+        guard let id = DisplayList.underPointer, let screen = DisplayList.screen(id) else { return }
+        let display = DisplayGeometry(id: id, frame: screen.frame, scale: screen.backingScaleFactor)
+        add(screen, canvas: nil, display: display, isWholeDisplay: false)
+        toolbar.show(problem)
+        finishOpening()
+        announce(problem.userMessage)
+    }
+
+    private func add(_ screen: NSScreen, canvas: TranslationCanvas?, display: DisplayGeometry, isWholeDisplay: Bool) {
+        let root = OverlayRootView(canvas: canvas, closesOnClick: isWholeDisplay)
+        root.onDismiss = { [weak self] in self?.dismiss() }
+        let panel = OverlayPanel(screen: screen, content: root)
+        panel.onCancel = { [weak self] in self?.dismiss() }
+        panel.onKeyEquivalent = { [weak self] in self?.handleKey($0) ?? false }
+        screens.append(Screenful(panel: panel, root: root, canvas: canvas, display: display))
+    }
+
+    private func finishOpening() {
+        guard let host = screens.first else { return }
+        let view = NSHostingView(rootView: ToolbarView(model: toolbar, perform: { [weak self] in self?.perform($0) }))
+        view.sizingOptions = .intrinsicContentSize
+        host.root.addSubview(view)
+        toolbarView = view
+        placeToolbar()
+        reveal()
+    }
+
+    /// Hides everything while another window needs the screen. `reveal` brings it back.
+    func hide() {
+        stopWatching()
+        screens.forEach { $0.panel.orderOut(nil) }
+    }
+
+    func reveal() {
+        screens.forEach { $0.panel.orderFrontRegardless() }
+        screens.first?.panel.makeKeyAndOrderFront(nil)
+        screens.first.map { _ = $0.panel.makeFirstResponder($0.root) }
+        watch()
+    }
+
+    func show(_ snapshot: JobSnapshot) {
+        let wasFinished = self.snapshot?.generation == snapshot.generation && self.snapshot?.phase.isFinished == true
+        self.snapshot = snapshot
+        screens.forEach { $0.canvas?.show(snapshot) }
+        toolbar.show(snapshot)
+        placeToolbar()
+        if snapshot.phase.isFinished, !wasFinished { announce(toolbar.spokenResult) }
+    }
+
+    func close() {
+        stopWatching()
+        screens.forEach { $0.panel.orderOut(nil) }
+        screens = []
+        toolbarView = nil
+        snapshot = nil
+        toolbar.reset()
+    }
+
+    private func dismiss() {
+        guard isVisible else { return }
+        close()
+        actions.dismissed()
+    }
+
+    // MARK: - Toolbar
+
+    /// The toolbar changes size with its text, so this runs after every change.
+    private func placeToolbar() {
+        guard let view = toolbarView, let host = screens.first else { return }
+        view.layoutSubtreeIfNeeded()
+        let canvas = CGRect(origin: .zero, size: host.display.frame.size)
+        let middle = CGRect(x: canvas.midX, y: canvas.midY - 40, width: 0, height: 0)
+        let area = host.canvas?.usedArea ?? middle
+        // Below the menu bar and above the Dock.
+        var usable = canvas
+        if let screen = DisplayList.screen(host.display.id) {
+            let visible = screen.visibleFrame, full = screen.frame
+            usable = CGRect(
+                x: visible.minX - full.minX, y: full.maxY - visible.maxY, width: visible.width, height: visible.height)
+        }
+        view.frame = ToolbarPlacement.frame(size: view.fittingSize, beside: area, in: usable)
+    }
+
+    private func perform(_ action: ToolbarView.Action) {
+        switch action {
+        case .close: dismiss()
+        case .copyTranslation: copyTranslation()
+        case .copyOriginal: copyOriginal()
+        case .changeTarget(let language): actions.changeTarget(language)
+        case .correctSource(let correction): actions.correctSource(correction)
+        case .retry: actions.retry()
+        case .openPermission: actions.openPermission()
+        case .download(let pair): actions.download(pair)
+        }
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
+        case ("c", .command): copyTranslation()
+        case ("c", [.command, .shift]): copyOriginal()
+        case ("w", .command): dismiss()
+        default: return false
+        }
+        return true
+    }
+
+    private func copyTranslation() {
+        guard let snapshot, toolbar.canCopy else { return }
+        copy(snapshot.translatedText)
+    }
+
+    private func copyOriginal() {
+        guard let snapshot, !snapshot.blocks.isEmpty else { return }
+        copy(snapshot.originalText)
+    }
+
+    private func copy(_ text: String) {
+        LocalPasteboard.copy(text)
+        toolbar.confirmCopy()
+        announce("Copied")
+    }
+
+    // MARK: - Closing by itself
+
+    /// Clicks and scrolls elsewhere, another app, another Space or another display setup end the overlay.
+    /// Mouse monitors need no permission.
+    private func watch() {
+        stopWatching()
+        let mouse: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mouse, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.dismiss() }
+        }) {
+            monitors.append(monitor)
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        observers.append(
+            workspace.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let isOurs = app?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+                if !isOurs { MainActor.assumeIsolated { self?.dismiss() } }
+            })
+        observers.append(
+            workspace.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.dismiss() } })
+        observers.append(
+            NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.dismiss() } })
+    }
+
+    private func stopWatching() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        for observer in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observers = []
+    }
+}
+
+/// Holds the canvas and the toolbar. Its empty parts are transparent, so clicks there
+/// reach the app below and close the overlay through the mouse monitor.
+@MainActor
+final class OverlayRootView: FlippedView {
+    var onDismiss: () -> Void = {}
+    private let closesOnClick: Bool
+
+    init(canvas: TranslationCanvas?, closesOnClick: Bool) {
+        self.closesOnClick = closesOnClick
+        super.init(frame: canvas?.frame ?? .zero)
+        if let canvas { addSubview(canvas) }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { if closesOnClick { onDismiss() } }
+    override func scrollWheel(with event: NSEvent) { onDismiss() }
+    override func cancelOperation(_ sender: Any?) { onDismiss() }
+    override func keyDown(with event: NSEvent) { interpretKeyEvents([event]) }
+}

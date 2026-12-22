@@ -112,6 +112,15 @@ struct CoordinatorTests {
         await gate.open()
     }
 
+    @Test("21: closing an old overlay doesn't stop a newer job")
+    func lateCancel() async {
+        let coordinator = coordinator([FakeEngine()])
+        let first = await finish(coordinator.start(preferences: toEnglish) { [picture()] })
+        let second = await coordinator.start(preferences: toEnglish) { [picture()] }
+        await coordinator.cancel(generation: first.last?.generation)
+        #expect(await finish(second).last?.phase == .complete)
+    }
+
     @Test("22: blocks are delivered as they finish, not at the end")
     func streaming() async throws {
         let gate = Gate()

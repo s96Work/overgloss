@@ -92,18 +92,12 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public static func suggested(systemLanguages: [String]) -> AppSettings {
         var settings = AppSettings()
         let languages = systemLanguages.map { LanguageTag(bcp47: $0) }
-        settings.target = languages.first.map(Self.withoutRegion) ?? .english
-        let others = languages.dropFirst().map(Self.withoutRegion)
+        settings.target = languages.first?.withoutRegion ?? .english
+        let others = languages.dropFirst().map(\.withoutRegion)
             .filter { !$0.isSameLanguage(as: settings.target) }
         settings.reads = others.first.map { [$0] }
             ?? [settings.target.isSameLanguage(as: .english) ? .korean : .english]
         return settings
-    }
-
-    /// "ko-KR" becomes "ko"; Chinese keeps its written variant.
-    private static func withoutRegion(_ tag: LanguageTag) -> LanguageTag {
-        if tag.languageCode == "zh" { return LanguageTag(bcp47: "zh-\(tag.variantScript ?? "Hans")") }
-        return LanguageTag(bcp47: tag.languageCode == "no" ? "nb" : tag.languageCode)
     }
 }
 

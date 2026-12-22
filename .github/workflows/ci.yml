@@ -1,0 +1,82 @@
+name: CI
+# No build cache: there are no third-party packages, and a fresh checkout makes SwiftPM
+# rebuild our own code anyway.
+on:
+  push:
+    branches: [main, "phase-*/**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    name: Core on Linux
+    # Pushes to a phase branch are covered by the pull request.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    container: swift:6.2
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/check-network.sh
+      - run: swift test
+
+  changes:
+    name: Does this push need a Mac?
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/phase-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      mac: ${{ steps.look.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: look
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # On a new branch there is no earlier commit, so compare with main.
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE="$(git merge-base origin/main HEAD)"
+          files="$(git diff --name-only "$BEFORE" HEAD)"
+          echo "$files"
+          if echo "$files" | grep -qE '\.swift$|^scripts/|^Resources/|^\.github/workflows/ci\.yml$'; then
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mac=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  mac:
+    name: App on macOS
+    # Mac minutes are limited, so pull requests and pushes to main don't use any.
+    needs: changes
+    if: always() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true')
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: swift --version
+      - run: scripts/check-network.sh
+      - name: Build
+        run: swift build --build-tests
+      - name: Test
+        env:
+          OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
+        run: swift test --skip-build
+      - name: Assemble the app
+        if: always()
+        run: scripts/build-app.sh
+      - name: Run the app's self-test inside its sandbox
+        run: dist/Overgloss.app/Contents/MacOS/Overgloss --self-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          # Drawn from our own text only.
+          path: dist/pictures
+          retention-days: 7

@@ -62,6 +62,15 @@ public struct LanguageTag: Hashable, Sendable, Codable {
         return mine == nil || theirs == nil || mine == theirs
     }
 
+    /// "ko-KR" becomes "ko"; Chinese keeps its written variant.
+    public var withoutRegion: LanguageTag {
+        switch languageCode {
+        case "zh": LanguageTag(bcp47: "zh-\(variantScript ?? "Hans")")
+        case "no": LanguageTag(bcp47: "nb")
+        default: LanguageTag(bcp47: languageCode)
+        }
+    }
+
     /// The name shown to the user, in the given locale.
     public func displayName(in locale: Locale = Locale(identifier: "en")) -> String {
         if languageCode == "zh" {
@@ -90,11 +99,17 @@ public enum LanguageMatcher {
     /// `en` becomes `en-GB` when that is what is installed. Never crosses from one
     /// written variant to another. Returns nil when nothing fits.
     public static func variant(of wanted: LanguageTag, in available: [LanguageTag]) -> LanguageTag? {
-        if available.contains(wanted) { return wanted }
-        let same = available.filter { $0.isSameLanguage(as: wanted) }.sorted { $0.bcp47 < $1.bcp47 }
-        if let region = wanted.region, let exact = same.first(where: { $0.region == region }) {
-            return exact
+        variants(of: wanted, in: available).first
+    }
+
+    /// Every form that would do, best first.
+    public static func variants(of wanted: LanguageTag, in available: [LanguageTag]) -> [LanguageTag] {
+        func rank(_ tag: LanguageTag) -> Int {
+            if tag == wanted { return 0 }
+            if let region = wanted.region, tag.region == region { return 1 }
+            return tag.region == nil ? 2 : 3
         }
-        return same.first { $0.region == nil } ?? same.first
+        return available.filter { $0.isSameLanguage(as: wanted) }
+            .sorted { (rank($0), $0.bcp47) < (rank($1), $1.bcp47) }
     }
 }

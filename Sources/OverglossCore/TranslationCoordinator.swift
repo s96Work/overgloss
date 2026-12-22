@@ -75,8 +75,10 @@ public actor TranslationCoordinator {
     }
 
     /// Stops the running job and forgets its pictures and text. The cache stays.
-    public func cancel() {
-        guard let job else { return }
+    ///
+    /// Pass the generation the caller was showing, so that a late call can't stop a newer job.
+    public func cancel(generation only: Int? = nil) {
+        guard let job, only == nil || only == generation else { return }
         if !job.snapshot.phase.isFinished { log.record(.cancelled) }
         generation += 1
         job.task?.cancel()

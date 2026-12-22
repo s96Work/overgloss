@@ -1,0 +1,73 @@
+import AppKit
+import OverglossCore
+import OverglossMac
+
+/// Connects the parts: settings, menu, shortcuts, translating and windows.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let model = AppModel()
+    private lazy var windows = AppWindows(model: model)
+    private lazy var translation = TranslationController(model: model, windows: windows)
+    private var menu: StatusMenu?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = MainMenu.make(target: self)
+        menu = StatusMenu(
+            model: model,
+            actions: StatusMenu.Actions(
+                translateArea: { [weak self] in self?.translation.translateArea() },
+                translateDisplay: { [weak self] in self?.translation.translateDisplay() },
+                openSettings: { [weak self] in self?.windows.showSettings() },
+                openSetup: { [weak self] in self?.windows.showSetup() }))
+        model.shortcutActions = (
+            area: { [weak self] in self?.translation.translateArea() },
+            display: { [weak self] in self?.translation.translateDisplay() }
+        )
+        model.registerShortcuts()
+        Task { await model.refresh() }
+        if model.settings.setupStep != .done { windows.showSetup() }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { await model.refresh() }
+    }
+
+    /// Opening the app again, from Finder for example, when it already runs.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if model.settings.setupStep == .done { windows.showSettings() } else { windows.showSetup() }
+        return false
+    }
+
+    @objc func openSettings(_ sender: Any?) { windows.showSettings() }
+}
+
+/// A menu bar app shows no main menu, but its key equivalents still work in our windows.
+@MainActor
+enum MainMenu {
+    static func make(target: AppDelegate) -> NSMenu {
+        let main = NSMenu()
+        func add(_ title: String, _ items: [NSMenuItem]) {
+            let holder = NSMenuItem()
+            let menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            holder.submenu = menu
+            main.addItem(holder)
+        }
+        let settings = NSMenuItem(
+            title: "Settings…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
+        settings.target = target
+        add("Overgloss", [
+            settings,
+            NSMenuItem(title: "Quit Overgloss", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
+        ])
+        add("Edit", [
+            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+            NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+        ])
+        add("Window", [
+            NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+            NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
+        ])
+        return main
+    }
+}

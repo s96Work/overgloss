@@ -1,0 +1,73 @@
+import CoreGraphics
+import Foundation
+import OverglossCore
+import Vision
+
+/// Reads text with Apple Vision, on the device.
+public struct VisionTextRecognizer: TextRecognizing {
+    public init() {}
+
+    public func supportedLanguages() async -> [LanguageTag] {
+        RecognizeTextRequest().supportedRecognitionLanguages.map { LanguageTag(bcp47: $0.minimalIdentifier) }
+    }
+
+    public func recognize(
+        _ image: CapturedImage, hint: [LanguageTag]
+    ) -> AsyncThrowingStream<RecognitionBatch, any Error> {
+        AsyncThrowingStream { output in
+            let task = Task {
+                do {
+                    guard let pixels = image.source as? CGImagePixels else { throw OverglossError.readingFailed }
+                    output.yield(RecognitionBatch(added: try await Self.lines(in: pixels, hint: hint)))
+                    output.finish()
+                } catch {
+                    output.finish(throwing: OverglossError.wrapping(error, as: .readingFailed))
+                }
+            }
+            output.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    static func lines(in pixels: CGImagePixels, hint: [LanguageTag]) async throws -> [TextLine] {
+        let request = makeRequest(hint: hint)
+        let first = try await perform(request, on: pixels.image, scale: 1)
+        let factor = OCRScaling.factor(lineHeights: first.map(\.box.height), imageSize: pixels.size)
+        guard factor > 1, let larger = pixels.enlarged(by: factor) else { return first }
+        try Task.checkCancellation()
+        let second = try await perform(request, on: larger, scale: factor)
+        return second.isEmpty ? first : second
+    }
+
+    /// Detects the language itself; the languages the user reads come first in the list.
+    static func makeRequest(hint: [LanguageTag]) -> RecognizeTextRequest {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        request.automaticallyDetectsLanguage = true
+        request.minimumTextHeightFraction = 0
+        let supported = request.supportedRecognitionLanguages
+        let known = supported.map { LanguageTag(bcp47: $0.minimalIdentifier) }
+        let wanted = hint.compactMap { LanguageMatcher.variant(of: $0, in: known) }
+        let languages = wanted.compactMap { tag in known.firstIndex(of: tag).map { supported[$0] } }
+        if !languages.isEmpty { request.recognitionLanguages = languages }
+        return request
+    }
+
+    private static func perform(
+        _ request: RecognizeTextRequest, on image: CGImage, scale: CGFloat
+    ) async throws -> [TextLine] {
+        let size = CGSize(width: image.width, height: image.height)
+        return try await request.perform(on: image, orientation: nil).compactMap { observation in
+            guard let best = observation.topCandidates(1).first else { return nil }
+            let box = observation.boundingBox.toImageCoordinates(size, origin: .upperLeft)
+            return TextLine(
+                text: best.string,
+                box: CGRect(
+                    x: box.minX / scale, y: box.minY / scale, width: box.width / scale, height: box.height / scale),
+                confidence: best.confidence,
+                languageHint: observation.recognitionLanguages.first.map { LanguageTag(bcp47: $0.minimalIdentifier) },
+                isVertical: observation.textDirection == .topToBottom,
+                continuesOnNextLine: observation.shouldWrapToNextLine)
+        }
+    }
+}
