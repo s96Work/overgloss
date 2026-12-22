@@ -4,6 +4,8 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); K=$W/spike.keychain-db; S=$here/../signing
+# Also when a build fails: no key and no probe file stays behind.
+trap 'security delete-keychain "$K" 2>/dev/null; rm -rf "$W"; rm -f ~/overgloss-probe.txt' EXIT
 "$S/make-identity.sh" "Overgloss Spike" "$K"
 "$here/build.sh" "$W" "Overgloss Spike" || exit 1
 app=$W/Spike.app; helper=$app/Contents/XPCServices/io.github.overgloss.spike.helper.xpc
@@ -31,5 +33,4 @@ else
   echo "-- what the sandbox refused the helper"
   log show --last 10m --style compact --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "deny" AND eventMessage CONTAINS "helper"' 2>/dev/null | grep -o 'deny.*' | sort | uniq -c | sort -rn | head -15 | cut -c1-200
 fi
-security delete-keychain "$K"
 exit $status

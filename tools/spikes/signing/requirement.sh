@@ -6,6 +6,7 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); cd "$W"
 K=$W/spike.keychain-db
+trap 'security delete-keychain "$K" 2>/dev/null; rm -rf "$W"' EXIT
 "$here/make-identity.sh" "Overgloss Spike A" "$K"
 "$here/make-identity.sh" "Overgloss Spike B" "$K"
 echo "-- identities"; security find-identity -p codesigning "$K"
@@ -57,4 +58,3 @@ for library in "Overgloss Spike A" "Overgloss Spike B" -; do
     echo "library signed by '$library', app options '$options', $(codesign -dv main 2>&1 | grep -o 'flags=[^ ]*'): $(./main 2>&1 | tr '\n' ' ' | grep -oE 'loaded, 42|code signature in.*' | sed -E "s|'/private[^']*'||" | cut -c1-300)"
   done
 done
-security delete-keychain "$K"
