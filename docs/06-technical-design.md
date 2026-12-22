@@ -1,6 +1,6 @@
 # 6. Technical design
 
-Swift here shows intent. **It has not been compiled.** Numbers marked *start value* are first guesses to be tuned against the test set.
+The Swift here shows the main shapes. The code in `Sources/OverglossCore` is the exact version, and parts for later phases have not been compiled. Numbers marked *start value* are first guesses to be tuned against the test set.
 
 ## Core types
 
@@ -13,10 +13,13 @@ struct TextLine: Sendable {
     let confidence: Float
     let languageHint: LanguageTag?  // the Tesseract model used; Vision gives none
     let isVertical: Bool
+    let continuesOnNextLine: Bool?  // Vision's shouldWrapToNextLine; nil when unknown
+    var colors: TextColors?         // read off the picture before grouping
 }
 
 struct TextBlock: Identifiable, Sendable {
     let id: Int
+    let image: Int                  // a selection across two displays has two pictures
     let lines: [TextLine]
     let text: String                // joined, hyphenation repaired
     let box: CGRect
@@ -26,7 +29,7 @@ struct TextBlock: Identifiable, Sendable {
 struct LanguageGuess: Sendable {
     let language: LanguageTag?
     let confidence: Double          // 0...1
-    let origin: Origin              // .user, .appRule, .detector, .context, .unknown
+    let origin: Origin              // .user, .appRule, .script, .detector, .context, .unknown
 }
 
 struct TranslatedBlock: Sendable {
@@ -45,12 +48,12 @@ struct RecognitionBatch: Sendable {
 
 ```swift
 protocol ScreenCapturing: Sendable {
-    func snapshot(_ target: CaptureTarget) async throws -> CapturedImage
-    func frames(_ target: CaptureTarget, maxFPS: Double) -> AsyncThrowingStream<CapturedFrame, Error>
+    func snapshot(_ target: CaptureTarget) async throws -> [CapturedImage]   // one per display
+    // Live mode adds: func frames(_ target:, maxFPS:) -> AsyncThrowingStream<CapturedFrame, Error>
 }
 
 protocol TextRecognizing: Sendable {
-    func supportedLanguages() async -> Set<LanguageTag>
+    func supportedLanguages() async -> [LanguageTag]
     // Vision's lines come first; later batches add or replace lines.
     func recognize(_ image: CapturedImage, hint: [LanguageTag]) -> AsyncThrowingStream<RecognitionBatch, Error>
 }
@@ -58,6 +61,7 @@ protocol TextRecognizing: Sendable {
 protocol TranslationEngine: Sendable {
     var id: EngineID { get }
     var privacy: PrivacyTier { get }              // .onDevice or .cloud(provider)
+    var version: String { get }                   // part of the cache key
     var needsSourceLanguage: Bool { get }         // Apple: true. LLMs: false.
     func support(from: LanguageTag?, to: LanguageTag) async -> PairSupport
     func translate(_ job: TranslationJob) -> AsyncThrowingStream<TranslatedBlock, Error>
@@ -72,6 +76,8 @@ enum Route: Equatable {
 }
 ```
 
+A `CapturedImage` holds a `PixelSource` (a protocol, so Core needs no Apple type) and its place on the screen. A segment that fails alone is left out of an engine's stream; an error thrown by the stream means that everything without a final result failed.
+
 All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-contract)).
 
 ## Concurrency
@@ -79,6 +85,10 @@ All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-c
 - Swift 6 strict concurrency. UI on the main actor. One actor each for the coordinator, cache and llama.cpp context.
 - Each job is one task tree with a generation number. Results from an older generation are dropped, so a slow job can never draw over a newer one.
 - OCR, language detection and grouping run off the main actor.
+- The coordinator sends whole snapshots of the job (`JobSnapshot`), not single changes. The overlay draws the newest one, so a missed or repeated update does no harm.
+- When a later OCR batch changes a block's language, the block gets a new ID. A late result for the old guess then has nowhere to land. The same goes for a block that turns out to need no translation.
+- An engine that sends nothing for 60 seconds (*start value*) is given up. The user sees an error with Try Again instead of an endless wait.
+- A source language the user chose stays chosen for this capture, also after they change the target. They can correct it again.
 
 ## Capture
 
@@ -139,15 +149,21 @@ All numbers are *start values*.
 
 Translating line by line breaks sentences apart and ruins quality, so lines are merged first. Join line B to the block ending in line A when all of these hold (*start values*):
 
-- vertical gap under 0.6 × the median line height
-- line heights within 25% of each other
+- vertical gap under 0.6 × the median line height, or up to 1.0 × when the lines are evenly spaced, not narrow, and the sentence visibly continues
+- line heights within 25% of each other, or letter widths within 12%: a line without tall letters has a flatter box
 - horizontal overlap over 50%, or left edges within one character width
-- similar text colour
-- A does not end a list item, and B does not start with a bullet or number
+- similar text colour. It is read from a piece of the line at full size: shrinking a long line would blend its thin strokes, and black text would look grey beside a short black line
+- B does not start with a bullet or number, and if A belongs to a list item, B is set in under it
+- A had no room for B's first word. If the word would have fitted, the line ended on purpose. This keeps menu items apart. In a stack narrower than about 25 Latin letters, one such line separates all of them
+- they are not a stack of short labels: narrower than about 7 times the line height with fewer than two words a line, or every line starting with a capital. Menus whose items are equally wide look like a paragraph otherwise
 
-Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeTextRequest` never set it in S2; only `RecognizeDocumentsRequest` did, so for now geometry decides. Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
+Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeTextRequest` never set it in S2; only `RecognizeDocumentsRequest` did, so for now geometry decides.
 
-**Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it probably wraps anywhere: join without a space when Apple's word splitter then finds a known word across the break, otherwise with one. This is a *start* rule; the Korean fixtures decide whether it stays.
+Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. When a line ended on purpose, the block is first cut at its widest distance (at least 1.2 times the usual one), and only separated line by line if that doesn't explain it. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first. A short last line without tall letters has a flat box; the missing height does not count as gap.
+
+Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
+
+**Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it may wrap anywhere: join without a space when the next line starts with a particle or verb ending that never stands alone, such as `세요`, `니다` or `에서`, otherwise with one. A break in the middle of a longer word still gets a wrong space. The first idea was to look words up in the Mac's spelling dictionary. That doesn't work: it accepts any Korean syllables as a word. For repairing hyphens in languages with a real dictionary it does work (`WordChecking`).
 
 macOS itself breaks Korean inside words when it wraps a paragraph, and even `RecognizeDocumentsRequest` then joins the halves with a space.
 
@@ -158,16 +174,18 @@ Blocks are skipped when they hold only numbers, a URL, an email, a file path or 
 First match wins, except that rule 4 can overrule rule 3:
 
 1. The user's choice for this capture, or a saved rule for this app.
-2. **Script that settles it**: kana means Japanese, Hangul means Korean (even beside Chinese characters), Thai script means Thai.
-3. **Detector**, for 20 or more letters: `NLLanguageRecognizer` limited to languages the script allows. Accept at 0.80 or more. If the user ticked that language, accept at 0.60.
+2. **Script that settles it**: kana means Japanese, Hangul means Korean (even beside Chinese characters), Thai script means Thai. The same goes for Greek, Georgian, Tamil and other scripts with one common language. Kana or Hangul must be at least a tenth of the text, so that one Korean word doesn't turn an English paragraph into Korean.
+3. **Detector**, for 20 or more letters, or 10 Chinese characters: `NLLanguageRecognizer` limited to languages the script allows. Accept at 0.80 or more. If the user ticked that language, accept at 0.60.
 4. **Ticked languages the detector doesn't know**: it has no Nepali or Assamese, for example. [P] If the user ticked one that uses this script, don't trust rule 3's answer. Take the ticked language if it is the only ticked one in that script; otherwise the source is unknown. Ticked languages never overrule the detector for languages it does know.
 5. **Neighbours**: short blocks take the strongest language of the same script in the capture, weighted by text length.
-6. **Unknown**: send without a source if the engine allows it. Otherwise leave the original in place and offer a manual choice.
+6. **Short text without neighbours**, such as one button: a detector answer of 0.90 or more for at least 6 letters, otherwise the only ticked language that uses this script.
+7. **Unknown**: send without a source if the engine allows it. Otherwise leave the original in place and offer a manual choice.
 
 Then:
 
 - The detector calls Nepali Hindi and Assamese Bengali, at up to 1.00 ([S2](spikes/S2.md#language-detector)). Its confidence is no help there.
-- **Persian and Urdu**: the detector never recognised Persian; it said Urdu or Arabic at 0.99 and more. Decide by letters first (*start rule*): any of `ٹ ڈ ڑ ں ے ہ ھ` means Urdu; otherwise `پ چ ژ گ ی ک` means Persian; neither means Arabic. Other languages of this script are only considered when ticked.
+- **Persian and Urdu**: the detector never recognised Persian; it said Urdu or Arabic at 0.99 and more. Decide by letters first (*start rule*): any of `ٹ ڈ ڑ ں ے ہ ھ` means Urdu; otherwise `پ چ ژ گ ی ک` means Persian; neither means Arabic. A letter counts when it makes up 3% of the text, so that one foreign name doesn't decide. Other languages of this script are only considered when ticked. Labels too short for the detector are decided the same way.
+- **Leftovers**: "OK" or "Wi-Fi" beside recognised text, in the target's script and with no ticked language that uses it, counts as the target language and is left alone. It must not cause a "couldn't tell which language" message.
 - Same language as the target: leave the block alone. Different variants, such as Simplified and Traditional Chinese, count as different.
 - Han characters with no kana are the known hard case: a Japanese label can look Chinese. Rule 5 handles most of these.
 - Map to an installed variant (`en` to `en-GB`) before calling Apple's engine.
@@ -194,9 +212,10 @@ If the source is unknown, skip Apple, which requires it, and use Hy-MT3 when ins
 - One session per language pair, made with `init(installedSource:target:)` and kept for reuse. **A cancelled session is dead**: every later request on it throws [P]. So after cancelling a job, throw the session away and make a new one.
 - `TranslationSession` is not documented as `Sendable`. One actor creates and uses all sessions, and only our own `TranslatedBlock` values leave it. In Swift 6 this compiles as long as the actor calls only `translate(batch:)`; the single `translate(_:)` on a stored session needs `@preconcurrency import Translation`. Make a `LanguageAvailability` inside the function that uses it ([S2](spikes/S2.md#headless-translation)).
 - Without the language pack, `translate` throws `TranslationError.notInstalled` at once. It shows no question and doesn't hang.
-- Packs can be removed later by the user or the system, so handle "not installed" while translating as well as before. On 26.4 and later, pass the user's `highFidelity` or `lowLatency` choice.
+- Packs can be removed later by the user or the system, so handle "not installed" while translating as well as before. On 26.4 and later, pass the user's `highFidelity` or `lowLatency` choice (not done yet: the system's default is used).
+- If a whole batch fails because of one text, the rest are tried one by one. If a placeholder such as `%@`, `{name}` or a URL is lost, the text around it is translated in pieces.
 - Use `translate(batch:)` with the block ID as `clientIdentifier`. Results can arrive out of order.
-- Downloads: a small SwiftUI view inside setup or settings hosts `translationTask` and calls `prepareTranslation()`.
+- Downloads: a small SwiftUI view inside setup or settings hosts `translationTask` and calls `prepareTranslation()`. That call returns at once while the languages are already downloading, and throws when the user closes the progress window although the download goes on. So its outcome says nothing: ask `LanguageAvailability` afterwards, and every 2 seconds while a download runs.
 
 ### Hy-MT3 (local AI)
 
@@ -312,9 +331,9 @@ For each block:
 1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, use a blurred patch with a tint.
 2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1.
 3. **Size**: binary search between 60% and 100% of the original height, never under 9 pt.
-4. **If it still doesn't fit**: grow into free space below, then to the side, never over another block. After that, cut with "…" and show the full text on hover.
+4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover. (The panel must allow tooltips while the app is inactive, which it always is.)
 5. **Direction**: taken from the script, not a language list, so Pashto, Sindhi, Uyghur, Yiddish and others work too. Vertical originals become horizontal unless the target is Chinese or Japanese. Traditional Mongolian is written vertically and is not offered as a target for now.
-6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones.
+6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get 20% more height for Thai, Lao, Khmer, Burmese and Tibetan, and 10% for Vietnamese.
 
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 
@@ -339,7 +358,7 @@ stateDiagram-v2
 
 ## Errors
 
-One enum, `OverglossError`, covers permission, capture, protected content, no text, unsupported pair, missing download, model, memory, network, key, rate limit, refusal and bad response. Each has a user message, a suggested action and a log code. Underlying errors are logged by type only, since their descriptions can contain user text.
+One enum, `OverglossError`, covers permission, capture, protected content, no text, unknown language, unsupported pair, missing download, engine failure and bad response. Model, memory, network, key, rate limit and refusal are added with the features that need them. Each has a user message, a suggested action and a log code. Underlying errors are logged by type only, since their descriptions can contain user text.
 
 ## Third-party code
 
@@ -349,6 +368,7 @@ One enum, `OverglossError`, covers permission, capture, protected content, no te
 | Hy-MT3 weights | Local AI | Apache 2.0 [P] |
 | Tesseract and its models | OCR for other scripts | Apache 2.0 [P] |
 | Leptonica, built without image file codecs | Needed by Tesseract | BSD-style [P] |
-| KeyboardShortcuts | Global shortcuts | MIT [P] |
+
+None of these is in phase 1: it has **no third-party code**. Global shortcuts use a wrapper of about 100 lines around the system's `RegisterEventHotKey`, instead of the KeyboardShortcuts package.
 
 Versions are pinned, with checksums, in `scripts/deps`: llama.cpp 1.2.0, Tesseract 5.5.6, Leptonica 1.87.0. Overgloss itself is MIT, which is compatible with all of these. They keep their own licences: the About window shows each one, including the Apache 2.0 text for Hy-MT3 and Tesseract.

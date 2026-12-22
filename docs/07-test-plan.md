@@ -22,6 +22,10 @@ This is strict for `OverglossCore` and the engine adapters. Drawing and permissi
 
 Hosted CI machines usually cannot grant Screen Recording or approve Apple's language downloads. Those tests run on the developer's own Mac before each merge (`make test-mac`), and capture sits behind a protocol so everything else runs without it.
 
+`scripts/test.sh` runs the tests and fails when they stop half way. `swift test` alone reports success then: a posted mouse event once stopped the main run loop, which ends the process with status 0.
+
+Hosted Mac time is limited while the repository is private, so the Mac job runs on pushes to phase branches that change code, not on every pull request. The core runs on Linux for every pull request.
+
 ## First tests to write, in order
 
 **Coordinates**
@@ -164,7 +168,7 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 ## Privacy checks
 
-- CI fails if network code appears outside the gateway. Search the source for `URLSession`, `URLRequest`, `NWConnection`, `NetworkConnection`, `WKWebView`, `AsyncImage`, `CFNetwork`, `socket(` and `Data(contentsOf:`. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right.
+- CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. A search can always be fooled, so the sandbox without a network right is the real guard. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right.
 - Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. This can't show what macOS itself sends.
 - After a test run, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
 - Copied text is marked for this Mac only.

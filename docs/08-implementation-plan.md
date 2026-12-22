@@ -88,6 +88,33 @@ It exists to meet every Apple framework once, before building structure around g
 
 Apple Translation and llama.cpp tests need downloads a hosted CI machine probably can't approve. They run on your Mac with `make test-mac` before each merge. Don't attach a self-hosted runner to a public repository: it would run strangers' code.
 
+### Status of phase 1
+
+The code for F1 to F9 is written. A phase counts as done when its tests pass and the points below are checked on a real Mac.
+
+**Checked on GitHub's hosted Mac (macOS 26.7)**, by `swift test` and the app's `--self-test`:
+
+- Vision reads our Korean and English interface lines, and eight more languages, within the 2% limit, in light and dark mode.
+- Languages are right for all lines of the test set. Titles, paragraphs, columns, menus and dialogs are grouped as intended.
+- The whole path on a real screen: Korean text in a TextEdit window is captured, read, and covered in place by the overlay. `Esc` closes it. The translations in this test are prepared ones.
+- The app builds, is signed ad hoc, runs in its sandbox without the network right, and reads our sample dialogs there.
+- Every screen of setup, settings and the toolbar draws its text in light and dark mode.
+- The whole app with posted keys and clicks (`LiveTests.swift`): both shortcuts, dragging an area, menus and tooltips in front of the overlay, `⌘C`, `Esc`, and macOS's own question before a download. The CI log holds pictures of every setup step, every settings page and nine kinds of overlay.
+
+**Not checked by anyone yet.** These need a person at a real Mac:
+
+- [ ] A translation by Apple. Hosted Macs have no language packs. `make test-mac` runs the full contract once Korean and English are downloaded
+- [ ] Downloading a language from setup or from the overlay
+- [ ] The Screen Recording question, and what happens when the user says no
+- [ ] The shortcuts and the mouse in a person's hands; the tests post them
+- [ ] Two displays, a Retina display, a full-screen app
+- [ ] VoiceOver
+- [ ] `scripts/make-signing-cert.sh`, and the permission surviving an update ([S1](spikes/S1.md))
+- [ ] A network monitor shows no connections
+- [ ] Text in real app windows, instead of text we drew
+
+**Known limits:** Korean words split in the middle of a longer word get a space. A translation starts where the original started, so a longer word in a button is no longer centred. The app speaks English only.
+
 ## Phase 2a: translate into more languages (L)
 
 *Everything Apple can't translate.* Features F13 and F14.

@@ -179,21 +179,24 @@ The app is open source so that its privacy claims can be tested, not just believ
 ```text
 overgloss/
   docs/
-  App/                    Xcode app target, assets, entitlements
+  Package.swift           everything is a Swift package; there is no Xcode project
+  Resources/              Info.plist, entitlements, icon
+  scripts/                build and sign the app, make the certificate, network check
   Sources/
     OverglossCore/        pure logic, builds on Linux
-    OverglossMac/         capture, OCR, language, overlay
+    OverglossMac/         capture, Vision, language tools, shortcuts, clipboard
+    OverglossApp/         menu bar item, area selector, overlay, setup, settings
     EngineApple/
-    EngineLlama/
+    OverglossTestSupport/ fakes and the engine contract, used by tests only
+    EngineLlama/          phase 2a, like the four below
     OCRTesseract/         Tesseract wrapper
     Helper/               the no-network process hosting both
     Egress/               the only network code: downloads, later cloud
     EngineCloud/          after 1.0
   Tests/
     CoreTests/            fast, run on Linux and macOS
-    MacTests/             need a Mac
+    MacTests/             need a Mac; fixtures are drawn when the tests run
     EngineContractTests/  the same suite run against every engine
-    Fixtures/             screenshots with expected text
   tools/
     spikes/               throwaway experiments
     quality/              Python scripts for accuracy reports
@@ -229,6 +232,15 @@ Five reviewers with different specialities read this plan. These are the decisio
 | D13 | Live mode moves after 1.0 | It adds no language and delayed all outside testing |
 | D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse |
 | D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone |
+
+### Changes made while building phase 1
+
+| # | Decision | Why |
+|---|---|---|
+| D16 | A Swift package and a build script, no Xcode project | The whole build is readable text, and works the same by hand and in CI |
+| D17 | Our own small shortcut wrapper instead of the KeyboardShortcuts package | About 100 lines around a system call. The first version has no third-party code to trust |
+| D18 | The overlay shows the frozen picture under the translations | Menus and tooltips close when a shortcut is used, and videos move on. Without the picture, translations would float over something else |
+| D19 | No network right in the sandbox until a feature needs it | Phase 1 has no network code, so the app can prove it |
 
 ### Changes made after phase 0
 

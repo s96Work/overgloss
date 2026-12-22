@@ -2,7 +2,7 @@
 
 > **Overgloss** (working name) translates whatever is on your screen. Press a shortcut, pick an area, a window or the whole display, and the translation appears on top of the original text. It detects the source language; you choose the target. For scripts Apple can't read, you also tick the languages you read, once.
 
-Status: planning. There is no app code yet, only one OCR experiment. Research date: 22 December 2026.
+Status: phase 1, the first version, is written; see [its status](08-implementation-plan.md#status-of-phase-1). Research date: 22 December 2026.
 
 ## The plan in one page
 
@@ -47,7 +47,7 @@ Status: planning. There is no app code yet, only one OCR experiment. Research da
 - **The name is Overgloss.** A trademark check is still needed before a public launch.
 - **Five independent reviews** of this plan, on macOS feasibility, OCR, scope, privacy and consistency, led to the changes listed in the [decision log](04-architecture.md#changes-made-after-review).
 
-Nothing is waiting on an answer. Phase 0 can start.
+Nothing is waiting on an answer.
 
 ## Words used in these docs
 

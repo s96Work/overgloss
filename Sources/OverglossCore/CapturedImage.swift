@@ -1,0 +1,88 @@
+import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// A small piece of a picture, as plain colour values.
+public struct PixelPatch: Sendable, Equatable {
+    public let width: Int
+    public let height: Int
+    /// Row by row from the top left.
+    public let colors: [PixelColor]
+
+    public init(width: Int, height: Int, colors: [PixelColor]) {
+        precondition(colors.count == width * height, "a patch needs one colour per pixel")
+        self.width = width
+        self.height = height
+        self.colors = colors
+    }
+
+    public subscript(x: Int, y: Int) -> PixelColor { colors[y * width + x] }
+}
+
+/// The pixels of a capture. The macOS adapter wraps a `CGImage`; tests use plain colours.
+public protocol PixelSource: Sendable {
+    /// In pixels.
+    var size: CGSize { get }
+    /// The pixels of `rect`, shrunk so that neither side is longer than `maxSide`.
+    func patch(in rect: CGRect, maxSide: Int) -> PixelPatch?
+    func cropped(to rect: CGRect) -> (any PixelSource)?
+}
+
+/// Where a captured picture came from on the screen.
+public struct ImagePlacement: Sendable, Equatable {
+    public let display: DisplayGeometry
+    /// The top left pixel of the picture on that display.
+    public let origin: CGPoint
+
+    public init(display: DisplayGeometry, origin: CGPoint = .zero) {
+        self.display = display
+        self.origin = origin
+    }
+
+    /// A box in the picture's pixels, as points from the display's top left corner.
+    public func local(_ box: CGRect) -> CGRect {
+        display.local(fromPixels: box.offsetBy(dx: origin.x, dy: origin.y))
+    }
+}
+
+/// One picture to read. Held in memory only.
+public struct CapturedImage: Sendable {
+    public let source: any PixelSource
+    public let placement: ImagePlacement
+
+    public init(source: any PixelSource, placement: ImagePlacement) {
+        self.source = source
+        self.placement = placement
+    }
+
+    public var size: CGSize { source.size }
+
+    /// The part inside `pixels`, still knowing where it was on the screen.
+    public func cropped(to pixels: CGRect) -> CapturedImage? {
+        guard let part = source.cropped(to: pixels) else { return nil }
+        let origin = CGPoint(x: placement.origin.x + pixels.minX, y: placement.origin.y + pixels.minY)
+        return CapturedImage(
+            source: part, placement: ImagePlacement(display: placement.display, origin: origin))
+    }
+
+    /// Protected video and similar content is captured as solid black.
+    public var isSolidBlack: Bool {
+        guard let patch = source.patch(in: CGRect(origin: .zero, size: size), maxSide: 64) else {
+            return false
+        }
+        return patch.colors.allSatisfy { max($0.red, $0.green, $0.blue) < 0.012 }
+    }
+}
+
+/// What to capture.
+public enum CaptureTarget: Sendable, Equatable {
+    case allDisplays
+    case display(UInt32)
+}
+
+public protocol ScreenCapturing: Sendable {
+    /// One picture per display, at the display's native pixels.
+    func snapshot(_ target: CaptureTarget) async throws -> [CapturedImage]
+}

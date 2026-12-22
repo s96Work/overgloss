@@ -1,0 +1,121 @@
+import Foundation
+
+/// A global shortcut, by hardware key code so that it works on every keyboard layout.
+public struct Shortcut: Sendable, Equatable, Hashable, Codable {
+    public struct Modifiers: OptionSet, Sendable, Hashable, Codable {
+        public let rawValue: Int
+        public init(rawValue: Int) { self.rawValue = rawValue }
+
+        public static let control = Modifiers(rawValue: 1)
+        public static let option = Modifiers(rawValue: 2)
+        public static let shift = Modifiers(rawValue: 4)
+        public static let command = Modifiers(rawValue: 8)
+
+        /// In the order macOS writes them.
+        public var symbols: String {
+            (contains(.control) ? "⌃" : "") + (contains(.option) ? "⌥" : "")
+                + (contains(.shift) ? "⇧" : "") + (contains(.command) ? "⌘" : "")
+        }
+    }
+
+    public let keyCode: UInt32
+    public let modifiers: Modifiers
+
+    public init(keyCode: UInt32, modifiers: Modifiers) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+    }
+
+    /// A shortcut that would get in the way of typing is refused.
+    public var isUsable: Bool { !modifiers.isDisjoint(with: [.control, .option, .command]) }
+
+    /// ⌃⌥T
+    public static let translateArea = Shortcut(keyCode: 0x11, modifiers: [.control, .option])
+    /// ⌃⌥F
+    public static let translateDisplay = Shortcut(keyCode: 0x03, modifiers: [.control, .option])
+}
+
+public enum SetupStep: String, Sendable, Codable, CaseIterable {
+    case welcome, target, permission, reads, downloads, shortcuts, tryIt, done
+}
+
+/// Everything the app remembers. Never screen content.
+public struct AppSettings: Sendable, Equatable, Codable {
+    public var target: LanguageTag = .english
+    public var reads: [LanguageTag] = []
+    public var areaShortcut: Shortcut? = .translateArea
+    public var displayShortcut: Shortcut? = .translateDisplay
+    /// Where setup continues after a restart.
+    public var setupStep: SetupStep = .welcome
+
+    public init() {}
+
+    public var preferences: LanguagePreferences { LanguagePreferences(target: target, reads: reads) }
+
+    public init(from decoder: any Decoder) throws {
+        // A missing or unreadable value falls back to its default, so an older or newer
+        // version of the app never loses the rest of the settings.
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = AppSettings()
+        target = (try? values.decode(LanguageTag.self, forKey: .target)) ?? defaults.target
+        reads = (try? values.decode([LanguageTag].self, forKey: .reads)) ?? defaults.reads
+        areaShortcut = Self.shortcut(values, .areaShortcut, defaults.areaShortcut)
+        displayShortcut = Self.shortcut(values, .displayShortcut, defaults.displayShortcut)
+        setupStep = (try? values.decode(SetupStep.self, forKey: .setupStep)) ?? defaults.setupStep
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(target, forKey: .target)
+        try values.encode(reads, forKey: .reads)
+        // Written even when nil, so that "no shortcut" survives.
+        try values.encode(areaShortcut, forKey: .areaShortcut)
+        try values.encode(displayShortcut, forKey: .displayShortcut)
+        try values.encode(setupStep, forKey: .setupStep)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case target, reads, areaShortcut, displayShortcut, setupStep
+    }
+
+    private static func shortcut(
+        _ values: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys, _ fallback: Shortcut?
+    ) -> Shortcut? {
+        guard values.contains(key) else { return fallback }
+        if (try? values.decodeNil(forKey: key)) == true { return nil }
+        guard let value = try? values.decode(Shortcut.self, forKey: key), value.isUsable else { return fallback }
+        return value
+    }
+
+    /// Suggestions for a new user: translate into their first language, and read English
+    /// (or Korean, for an English speaker).
+    public static func suggested(systemLanguages: [String]) -> AppSettings {
+        var settings = AppSettings()
+        let languages = systemLanguages.map { LanguageTag(bcp47: $0) }
+        settings.target = languages.first?.withoutRegion ?? .english
+        let others = languages.dropFirst().map(\.withoutRegion)
+            .filter { !$0.isSameLanguage(as: settings.target) }
+        settings.reads = others.first.map { [$0] }
+            ?? [settings.target.isSameLanguage(as: .english) ? .korean : .english]
+        return settings
+    }
+}
+
+/// Keeps settings in the app's preferences.
+public struct SettingsStore {
+    private let defaults: UserDefaults
+    private static let key = "settings"
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    /// Nil on first launch.
+    public func load() -> AppSettings? {
+        guard let data = defaults.data(forKey: Self.key) else { return nil }
+        return try? JSONDecoder().decode(AppSettings.self, from: data)
+    }
+
+    public func save(_ settings: AppSettings) {
+        guard let data = try? JSONEncoder().encode(settings) else { return }
+        defaults.set(data, forKey: Self.key)
+    }
+}
