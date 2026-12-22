@@ -10,6 +10,9 @@ public struct BlockGrouper: Sendable {
     public struct Rules: Sendable {
         /// Largest gap between two lines of a block, in line heights.
         public var maxGap: CGFloat = 0.6
+        /// Web pages, Korean ones above all, often space their lines wider. Up to this gap, lines still belong
+        /// together when they are evenly spaced and the sentence visibly goes on.
+        public var maxLooseGap: CGFloat = 1.0
         /// Largest gap when the OCR engine says the sentence goes on.
         public var maxGapWhenContinuing: CGFloat = 1.2
         /// Largest difference between two line heights, as a share of the taller one.
@@ -22,9 +25,13 @@ public struct BlockGrouper: Sendable {
         /// Stacks narrower than this many full-width characters (about 25 Latin letters) are
         /// probably menu items or labels, so one line that ended on purpose separates them all.
         public var labelWidth: CGFloat = 14
+        /// Stacks narrower than this (about 12 Latin letters) hold labels, not wrapped text.
+        public var shortLabelWidth: CGFloat = 7
         /// Lines of a paragraph are evenly spaced. A distance this much larger than usual is a break,
         /// for example between a title and its text.
         public var maxPitchRatio: CGFloat = 1.4
+        /// Enough of a difference when the lines also look as if they ended on purpose.
+        public var minPitchRatio: CGFloat = 1.2
 
         public init() {}
     }
@@ -94,6 +101,21 @@ public struct BlockGrouper: Sendable {
             let word = spaceless ? text.prefix(2) : text.prefix { !$0.isWhitespace }
             return (Line.units(word) + 0.3) * em
         }
+
+        /// "…" doesn't count: many menu items end in it.
+        var endsSentence: Bool {
+            let text = line.text.reversed().drop { $0.isWhitespace || "\"'”’»）)」』".contains($0) }
+            guard let last = text.first else { return false }
+            if ".?!。？！؟।".contains(last) { return true }
+            // Korean labels and messages often leave the full stop out.
+            let end = String(text.prefix(2).reversed())
+            return ["니다", "세요", "니까", "까요", "어요", "아요", "해요", "네요", "시오"].contains(end)
+        }
+
+        /// Starts with a capital, in a line that isn't all capitals.
+        var startsCapitalized: Bool {
+            line.text.first { $0.isLetter || $0.isNumber }?.isUppercase == true && line.text.contains(where: \.isLowercase)
+        }
     }
 
     // MARK: - Rules
@@ -121,7 +143,7 @@ public struct BlockGrouper: Sendable {
         let heights = (chain.map(\.rect.height) + [next.rect.height]).sorted()
         let height = heights[heights.count / 2]
         let gap = next.rect.minY - last.rect.maxY
-        guard gap < height * (continues ? rules.maxGapWhenContinuing : rules.maxGap),
+        guard gap < height * (continues ? rules.maxGapWhenContinuing : rules.maxLooseGap),
             next.rect.midY - last.rect.midY > height * 0.5
         else { return nil }
 
@@ -158,40 +180,87 @@ public struct BlockGrouper: Sendable {
     ///
     /// Text wraps when the next word no longer fits. If it would have fitted, the line ended on purpose.
     private func split(_ chains: [[Line]]) -> [[Line]] {
-        chains.flatMap(splitAtWideGaps).flatMap { chain -> [[Line]] in
-            guard chain.count > 1 else { return [chain] }
-            let left = chain.map(\.rect.minX).min() ?? 0, right = chain.map(\.rect.maxX).max() ?? 0
-            let widest = chain.map(\.rect.width).max() ?? 0
-            let ended = zip(chain, chain.dropFirst()).map { line, next -> Bool in
-                if line.line.continuesOnNextLine != nil { return false }
-                let edge = line.isRightToLeft ? line.rect.minX - left : right - line.rect.maxX
-                return min(edge, widest - line.rect.width) > next.firstWordWidth
-            }
-            let ends = ended.count { $0 }
-            let isNarrow = widest < rules.labelWidth * (chain.map(\.em).max() ?? 0)
-            if ends * 2 >= ended.count || (ends > 0 && isNarrow) { return chain.map { [$0] } }
-            var parts: [[Line]] = [[chain[0]]]
-            for (line, startsNew) in zip(chain.dropFirst(), ended) {
-                if startsNew { parts.append([line]) } else { parts[parts.count - 1].append(line) }
-            }
-            return parts
+        chains.flatMap(splitAtWideGaps).flatMap(splitAtLooseGaps).flatMap(splitWhereEnded)
+    }
+
+    private func splitWhereEnded(_ chain: [Line]) -> [[Line]] {
+        guard chain.count > 1 else { return [chain] }
+        let left = chain.map(\.rect.minX).min() ?? 0, right = chain.map(\.rect.maxX).max() ?? 0
+        let widest = chain.map(\.rect.width).max() ?? 0
+        let ended = zip(chain, chain.dropFirst()).map { line, next -> Bool in
+            if line.line.continuesOnNextLine != nil { return false }
+            let edge = line.isRightToLeft ? line.rect.minX - left : right - line.rect.maxX
+            return min(edge, widest - line.rect.width) > next.firstWordWidth
         }
+        let ends = ended.count { $0 }
+        guard ends * 2 >= ended.count || (isNarrow(chain) && (ends > 0 || areLabels(chain))) else {
+            return cut(chain, at: ended)
+        }
+        // A long title over its text makes the text look as if it ended early. If there is a gap
+        // between the two, look at each on its own.
+        let pitches = pitches(chain)
+        if ends > 0, let widestGap = pitches.max(), widestGap > usual(pitches) * rules.minPitchRatio {
+            return cut(chain, at: pitches.map { $0 == widestGap }).flatMap(splitWhereEnded)
+        }
+        return chain.map { [$0] }
+    }
+
+    /// Distances between the middles of lines, because the reader's boxes vary in height.
+    private func pitches(_ chain: [Line]) -> [CGFloat] {
+        zip(chain, chain.dropFirst()).map { $1.rect.midY - $0.rect.midY }
+    }
+
+    private func usual(_ pitches: [CGFloat]) -> CGFloat {
+        pitches.isEmpty ? 0 : pitches.sorted()[(pitches.count - 1) / 2]
+    }
+
+    private func isNarrow(_ chain: [Line], under width: CGFloat? = nil) -> Bool {
+        (chain.map(\.rect.width).max() ?? 0) < (width ?? rules.labelWidth) * (chain.map(\.em).max() ?? 0)
+    }
+
+    /// Menu items, table cells and the like can all be equally wide, so that none of them "ended early".
+    /// Then their words give them away.
+    private func areLabels(_ chain: [Line]) -> Bool {
+        if chain.contains(where: { $0.line.continuesOnNextLine != nil || $0.line.isVertical }) { return false }
+        // One sentence that ends in the last line.
+        if chain.last?.endsSentence == true, !chain.dropLast().contains(where: \.endsSentence) { return false }
+        if isNarrow(chain, under: rules.shortLabelWidth) { return true }
+        let isSpaced = ScriptProfile(chain.map(\.line.text).joined()).dominant?.joinsWithoutSpaces != true
+        let words = chain.reduce(0) { $0 + $1.line.text.split(whereSeparator: \.isWhitespace).count }
+        if isSpaced, words < chain.count * 2 { return true }
+        return chain.dropFirst().allSatisfy(\.startsCapitalized)
+    }
+
+    /// Takes lines apart that are further away than usual, unless they are an evenly spaced paragraph.
+    private func splitAtLooseGaps(_ chain: [Line]) -> [[Line]] {
+        let heights = chain.map(\.rect.height).sorted()
+        let limit = heights[heights.count / 2] * rules.maxGap
+        let usual = usual(pitches(chain))
+        var loose = 0, flowing = 0
+        let breaks = zip(chain, chain.dropFirst()).map { line, next -> Bool in
+            guard line.line.continuesOnNextLine != true, next.rect.minY - line.rect.maxY >= limit else { return false }
+            loose += 1
+            let isEven = next.rect.midY - line.rect.midY <= usual * 1.15
+            if isEven, !line.endsSentence, !next.startsCapitalized { flowing += 1 }
+            return true
+        }
+        if loose == 0 || (flowing * 2 >= loose && !isNarrow(chain)) { return [chain] }
+        return cut(chain, at: breaks)
+    }
+
+    /// `breaks[i]` says whether line `i + 1` starts a new part.
+    private func cut(_ chain: [Line], at breaks: [Bool]) -> [[Line]] {
+        var parts: [[Line]] = [[chain[0]]]
+        for (line, startsNew) in zip(chain.dropFirst(), breaks) {
+            if startsNew { parts.append([line]) } else { parts[parts.count - 1].append(line) }
+        }
+        return parts
     }
 
     private func splitAtWideGaps(_ chain: [Line]) -> [[Line]] {
-        // Between middles, because the reader's boxes vary in height.
-        let pitches = zip(chain, chain.dropFirst()).map { $1.rect.midY - $0.rect.midY }
+        let pitches = pitches(chain)
         guard pitches.count > 1 else { return [chain] }
-        let usual = pitches.sorted()[(pitches.count - 1) / 2]
-        var parts: [[Line]] = [[chain[0]]]
-        for (line, pitch) in zip(chain.dropFirst(), pitches) {
-            if pitch > usual * rules.maxPitchRatio {
-                parts.append([line])
-            } else {
-                parts[parts.count - 1].append(line)
-            }
-        }
-        return parts
+        return cut(chain, at: pitches.map { $0 > usual(pitches) * rules.maxPitchRatio })
     }
 
     /// Whether every line but the last reaches the far edge, to within one character.

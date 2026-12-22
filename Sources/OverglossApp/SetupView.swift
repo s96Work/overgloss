@@ -122,6 +122,14 @@ struct TargetPicker: View {
             ForEach(choices, id: \.self) { Text($0.displayName()).tag($0) }
         }
         .frame(maxWidth: 340)
+        if !model.canTranslateIntoTarget {
+            Label(
+                "This Mac can’t translate into \(model.settings.target.displayName()) yet. Choose another language for now.",
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -266,7 +274,9 @@ private struct TryItStep: View {
             if isRunning { ProgressView().controlSize(.small) }
             if let problem = snapshot?.problem {
                 Text(problem.userMessage)
-                if case .pairNotDownloaded = problem { Text("Go back one step to get it.") }
+                if case .pairNotDownloaded = problem {
+                    Button("Get It…") { model.settings.setupStep = .downloads }
+                }
             } else if snapshot?.phase == .complete {
                 Label("Translated on this Mac", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }

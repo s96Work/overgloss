@@ -11,8 +11,9 @@ final class TranslationController {
     private var flow: Task<Void, Never>?
     private var generation: Int?
     private var again: () -> Void = {}
+    private var startedJobs = 0
 
-    private lazy var overlay = OverlayController(
+    private(set) lazy var overlay = OverlayController(
         actions: OverlayController.Actions(
             retry: { [weak self] in self?.again() },
             download: { [weak self] in self?.download($0) },
@@ -63,6 +64,7 @@ final class TranslationController {
         selector.close()
         overlay.close()
         self.again = again
+        let earlier = startedJobs
         flow = Task {
             do {
                 try await work()
@@ -72,6 +74,9 @@ final class TranslationController {
                 model.log.record(.problem(code: problem.logCode))
                 overlay.open(message: problem)
             }
+            // Nothing was selected, so no new job took the place of an earlier one. `stop` can't always
+            // tell which job that was, and its picture must not stay in memory.
+            if !Task.isCancelled, startedJobs == earlier { await model.coordinator.cancel() }
         }
     }
 
@@ -80,6 +85,7 @@ final class TranslationController {
         overlay.toolbar.sourceChoices = model.sourceChoices
         overlay.toolbar.targetChoices = model.translatable
         overlay.open(images, isWholeDisplay: isWholeDisplay)
+        startedJobs += 1
         await follow(await model.coordinator.start(preferences: model.settings.preferences) { images })
     }
 

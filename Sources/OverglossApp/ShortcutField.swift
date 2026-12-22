@@ -28,7 +28,8 @@ struct ShortcutField: NSViewRepresentable {
         var ended: (Shortcut?, Bool) -> Void = { _, _ in }
         var shortcut: Shortcut?
         var name = ""
-        private var isRecording = false
+        private(set) var isRecording = false
+        private var windowObserver: NSObjectProtocol?
 
         init() {
             super.init(frame: .zero)
@@ -54,16 +55,23 @@ struct ShortcutField: NSViewRepresentable {
             setAccessibilityValue(title)
         }
 
-        @objc private func start() {
-            guard !isRecording, window?.makeFirstResponder(self) == true else { return }
+        @objc func start() {
+            guard !isRecording, let window, window.makeFirstResponder(self) else { return }
             isRecording = true
             began()
             refresh()
+            // Closing the window or going to another app doesn't take the focus away from the button.
+            // The global shortcuts would stay off.
+            windowObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.stop(nil, changed: false) } }
         }
 
         private func stop(_ new: Shortcut?, changed: Bool) {
             guard isRecording else { return }
             isRecording = false
+            if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
+            windowObserver = nil
             ended(new, changed)
             refresh()
         }
@@ -82,6 +90,14 @@ struct ShortcutField: NSViewRepresentable {
         override func resignFirstResponder() -> Bool {
             stop(nil, changed: false)
             return super.resignFirstResponder()
+        }
+
+        /// The step or tab with this button went away.
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            guard newWindow == nil, isRecording else { return }
+            // Not now: SwiftUI is in the middle of an update.
+            DispatchQueue.main.async { self.stop(nil, changed: false) }
         }
 
         private func record(_ event: NSEvent) {

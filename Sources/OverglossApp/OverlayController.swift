@@ -25,7 +25,7 @@ final class OverlayController {
     let toolbar = ToolbarModel()
     private let actions: Actions
     private var screens: [Screenful] = []
-    private var toolbarView: NSHostingView<ToolbarView>?
+    private(set) var toolbarView: ToolbarHost?
     private var snapshot: JobSnapshot?
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
@@ -69,8 +69,9 @@ final class OverlayController {
 
     private func finishOpening() {
         guard let host = screens.first else { return }
-        let view = NSHostingView(rootView: ToolbarView(model: toolbar, perform: { [weak self] in self?.perform($0) }))
+        let view = ToolbarHost(rootView: ToolbarView(model: toolbar, perform: { [weak self] in self?.perform($0) }))
         view.sizingOptions = .intrinsicContentSize
+        view.onResize = { [weak self] in self?.placeToolbar() }
         host.root.addSubview(view)
         toolbarView = view
         placeToolbar()
@@ -130,7 +131,8 @@ final class OverlayController {
             usable = CGRect(
                 x: visible.minX - full.minX, y: full.maxY - visible.maxY, width: visible.width, height: visible.height)
         }
-        view.frame = ToolbarPlacement.frame(size: view.fittingSize, beside: area, in: usable)
+        let frame = ToolbarPlacement.frame(size: view.fittingSize, beside: area, in: usable)
+        if view.frame != frame { view.frame = frame }
     }
 
     private func perform(_ action: ToolbarView.Action) {
@@ -212,6 +214,23 @@ final class OverlayController {
             NotificationCenter.default.removeObserver(observer)
         }
         observers = []
+    }
+}
+
+/// SwiftUI may lay the toolbar out a moment after its text changed, so it says when its size did.
+@MainActor
+final class ToolbarHost: NSHostingView<ToolbarView> {
+    var onResize: () -> Void = {}
+    private var isWaiting = false
+
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        guard !isWaiting else { return }
+        isWaiting = true
+        DispatchQueue.main.async { [weak self] in
+            self?.isWaiting = false
+            self?.onResize()
+        }
     }
 }
 

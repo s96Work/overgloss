@@ -36,16 +36,47 @@ struct LayoutTests {
         #expect(!plan.isCut)
     }
 
-    @Test("a longer one shrinks, but never under 60% or 9 points")
+    @Test("between other text a longer one shrinks, but never under 60% or 9 points")
     func shrinks() throws {
         let box = CGRect(x: 100, y: 100, width: 100, height: 24)
-        let plan = try #require(
-            planner.plan([item(1, "Save the file")], originals: [original(1, box)], canvas: canvas).first)
+        let around = [
+            original(1, box), original(2, CGRect(x: 0, y: 100, width: 95, height: 24)),
+            original(3, CGRect(x: 206, y: 100, width: 90, height: 24)), original(4, CGRect(x: 0, y: 128, width: 300, height: 24)),
+        ]
+        let plan = try #require(planner.plan([item(1, "Save the file")], originals: around, canvas: canvas).first)
         #expect(plan.fontSize < 18 && plan.fontSize >= 14.4)
         let small = CGRect(x: 100, y: 200, width: 40, height: 10)
         let tiny = try #require(
             planner.plan([item(1, "Save the file")], originals: [original(1, small)], canvas: canvas).first)
         #expect(tiny.fontSize == 9)
+    }
+
+    @Test("with free space beside it a label stays on one line at a size like the original")
+    func labelGrowsAside() throws {
+        // A Korean title of 16 points, and its longer English translation.
+        let box = CGRect(x: 100, y: 100, width: 160, height: 18)
+        let text = "Do you want to save the changes?"
+        let plan = try #require(planner.plan([item(1, text)], originals: [original(1, box)], canvas: canvas).first)
+        #expect(plan.frame.height < 24)
+        #expect(plan.frame.width > 200 && plan.frame.width < 250)
+        #expect(plan.fontSize >= 13)
+        // The last item of a menu looks like the ones above it.
+        let menu = (0..<3).map { original($0, CGRect(x: 40, y: 100 + CGFloat($0) * 24, width: 52, height: 14)) }
+        let items = (0..<3).map { item($0, "Save with another name…") }
+        let heights = planner.plan(items, originals: menu, canvas: canvas).map(\.frame.height)
+        #expect(heights.count == 3 && Set(heights.map { Int($0) }).count == 1)
+    }
+
+    @Test("very small text gets a small box, not a bar across the screen")
+    func tinyText() throws {
+        for size in [5.0, 7, 8, 10] {
+            let box = CGRect(x: 400, y: 100, width: 30, height: size)
+            let plan = try #require(
+                planner.plan([item(1, "Settings and more")], originals: [original(1, box)], canvas: canvas).first)
+            #expect(plan.fontSize >= 9)
+            #expect(plan.frame.width < 120)
+            #expect(!plan.isCut)
+        }
     }
 
     @Test("when it still doesn't fit it grows down, but not over the next block")

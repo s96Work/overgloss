@@ -157,7 +157,9 @@ struct PictureTests {
             try await show(SetupView(model: model, close: {}), "setup-\(step.rawValue)-\(isDark)", dark: isDark)
         }
         try await show(SettingsView(model: model, openSetup: {}), "settings-\(isDark)", dark: isDark)
-        HotKeyCenter.shared.removeAll()
+        #expect(model.canTranslateIntoTarget)
+        model.settings.target = LanguageTag(bcp47: "bn")
+        #expect(!model.canTranslateIntoTarget)
     }
 
     @Test("the area selector dims everything but the area")

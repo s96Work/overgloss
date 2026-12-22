@@ -39,7 +39,7 @@ final class AppModel {
         }
     }
 
-    private(set) var isPermitted = ScreenPermission.isGranted
+    private(set) var isPermitted: Bool
     /// Languages Apple can translate on this Mac, by name. Empty until asked for.
     private(set) var translatable: [LanguageTag] = []
     /// Languages Vision can read on this Mac.
@@ -51,13 +51,20 @@ final class AppModel {
     @ObservationIgnored let coordinator: TranslationCoordinator
     @ObservationIgnored let capture: any ScreenCapturing = ScreenCaptureService()
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void) = ({}, {})
-    @ObservationIgnored private let engine: AppleEngine
+    @ObservationIgnored private let engine: any TranslationEngine
+    @ObservationIgnored private let checkPermission: () -> Bool
     @ObservationIgnored private let recognizer: VisionTextRecognizer
     @ObservationIgnored private let store: SettingsStore
 
-    init(store: SettingsStore = SettingsStore()) {
-        let engine = AppleEngine(), recognizer = VisionTextRecognizer(), log = DiagnosticsLog()
+    /// Tests pass another engine or permission.
+    init(
+        store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(),
+        checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
+    ) {
+        let recognizer = VisionTextRecognizer(), log = DiagnosticsLog()
         self.engine = engine
+        self.checkPermission = checkPermission
+        isPermitted = checkPermission()
         self.recognizer = recognizer
         self.log = log
         self.store = store
@@ -87,6 +94,11 @@ final class AppModel {
         }
     }
 
+    /// False when macOS has no such target, for example because it is the Mac's own language.
+    var canTranslateIntoTarget: Bool {
+        translatable.isEmpty || translatable.contains { $0.isSameLanguage(as: settings.target) }
+    }
+
     func setReads(_ language: LanguageTag, _ isOn: Bool) {
         settings.reads.removeAll { $0.isSameLanguage(as: language) }
         if isOn { settings.reads.append(language) }
@@ -94,7 +106,7 @@ final class AppModel {
 
     /// Looks again at everything the user can change outside the app.
     func refresh() async {
-        isPermitted = ScreenPermission.isGranted
+        isPermitted = checkPermission()
         if translatable.isEmpty { translatable = Self.tidy(await AppleEngine.supportedLanguages()) }
         if readable.isEmpty { readable = Self.tidy(await recognizer.supportedLanguages()) }
         for pair in neededPairs { support[pair] = await engine.support(from: pair.source, to: pair.target) }

@@ -85,6 +85,26 @@ struct LanguageTests {
         }
     }
 
+    @Test("a short label in Arabic letters is told apart in the same way, helped by the user's list", arguments: [
+        ("ذخیره تغییرات", [], "fa"), ("ذخیره تغییرات", ["fa"], "fa"), ("محفوظ کریں", [], "ur"), ("تصویر حذف", ["ur"], "ur"),
+        ("لغو", ["fa"], "fa"), ("لغو", [], nil), ("حفظ التغييرات", [], "ar"), ("تصویر حذف", ["ar"], "fa"),
+    ] as [(String, [String], String?)])
+    func shortArabicLetters(text: String, reads: [String], expected: String?) {
+        let sure = FakeDetector(knows: ["ar", "fa", "ur"], answers: [("", "ur", 0.99), (" ", "ur", 0.99)])
+        let result = LanguageResolver(detector: sure).resolve(
+            [block(0, text)], preferences: LanguagePreferences(target: .english, reads: reads.map(tag)))
+        #expect(result[0].source.language == expected.map(tag))
+    }
+
+    @Test("12: OK or Wi-Fi beside Korean is left alone when the target is English")
+    func leftoverInTargetScript() {
+        #expect(resolve(["OK", "확인", "Wi-Fi"], reads: ["ko"]).map(\.language) == [.english, .korean, .english])
+        // Alone, or with a ticked language that could be meant, nobody can tell.
+        #expect(resolve(["OK"], reads: ["ko"])[0].language == nil)
+        #expect(resolve(["OK", "확인"], reads: ["de", "fr"])[0].language == nil)
+        #expect(resolve(["OK", "확인"], target: "ja")[0].language == nil)
+    }
+
     @Test("15: en resolves to the installed en-GB")
     func variants() {
         #expect(LanguageMatcher.variant(of: tag("en"), in: [tag("en-GB"), tag("ko")]) == tag("en-GB"))

@@ -285,6 +285,84 @@ struct GroupingTests {
         #expect(result == ["تعذر حفظ الملف لأن القرص ممتلئ"])
     }
 
+    // MARK: - Found by attacking the rules
+
+    /// Lines as Vision boxes them: letters about half as wide as they are high, Korean ones almost as wide.
+    private func typeset(
+        _ lines: [String], y: CGFloat = 0, size: CGFloat = 26, spacing: CGFloat, center: CGFloat? = nil
+    ) -> [TextLine] {
+        lines.enumerated().map { index, text in
+            let width = text.reduce(0) { sum, letter -> CGFloat in
+                sum + ((letter.unicodeScalars.first?.value ?? 0) >= 0x1100 ? 0.92 : letter == " " ? 0.27 : 0.52)
+            } * size
+            return line(
+                text, x: center.map { $0 - width / 2 } ?? 0, y: y + CGFloat(index) * size * spacing, width: width,
+                height: size * 1.1)
+        }
+    }
+
+    @Test("4: a paragraph with wide line spacing is still one block", arguments: [1.2, 1.5, 1.8, 2.0])
+    func wideSpacing(spacing: Double) async {
+        for paragraph in [
+            [
+                "오버글로스는 화면에 보이는 글자를 읽어서 바로 번역해 주는", "프로그램입니다. 모든 작업은 이 기기에서 이루어지며 어떤 내용도",
+                "밖으로 보내지 않습니다. 처음 사용할 때에는 언어 파일을 한 번", "내려받아야 합니다.",
+            ],
+            ["nothing is ever sent anywhere else. The first time you use", "a language, some files have to be downloaded once."],
+        ] {
+            #expect(await texts(typeset(paragraph, spacing: spacing)) == [paragraph.joined(separator: " ")])
+        }
+    }
+
+    @Test("4: with that much room between them, separate sentences stay separate")
+    func wideSpacingOfMessages() async {
+        for messages in [
+            ["Your changes to the file were not saved", "Try again in a few minutes from now"],
+            ["변경한 내용이 저장되지 않았습니다", "잠시 후에 다시 한 번 시도하세요", "인터넷에 연결되어 있지 않습니다"],
+        ] {
+            #expect(await texts(typeset(messages, spacing: 1.9)) == messages)
+        }
+    }
+
+    @Test("menu items of the same width stay separate", arguments: [
+        ["Undo", "Redo", "Find", "Copy"], ["실행 취소", "다시 실행", "잘라내기", "복사", "붙여넣기", "모두 선택"],
+        ["개인정보", "알림설정", "언어설정", "화면설정"], ["Show Previous Tab", "Show Next Tab", "Show Tab Bar"],
+        ["通知設定", "表示設定", "言語設定"],
+    ])
+    func evenMenu(items: [String]) async {
+        #expect(await texts(typeset(items, spacing: 1.6)) == items)
+    }
+
+    @Test("5: the cells of a table stay separate")
+    func table() async {
+        var cells: [TextLine] = []
+        for (row, words) in [["Name", "Size", "Date"], ["Budget", "12 MB", "Sunday"], ["Letter", "3 MB", "Monday"]].enumerated() {
+            for (column, word) in words.enumerated() {
+                cells.append(line(word, x: CGFloat(column) * 260, y: CGFloat(row) * 32, width: CGFloat(word.count) * 12))
+            }
+        }
+        #expect(await texts(cells) == ["Name", "Size", "Date", "Budget", "12 MB", "Sunday", "Letter", "3 MB", "Monday"])
+    }
+
+    @Test("6: a title over two lines, wider than the text below it", arguments: [nil, 300])
+    func longTitle(center: Double?) async {
+        let middle = center.map { CGFloat($0) }
+        let result = await texts(
+            typeset(["Are you sure you want to permanently", "delete “Holiday pictures”?"], size: 30, spacing: 1.25, center: middle)
+                + typeset(["You can’t undo this action, and the", "files will be gone for everyone."], y: 90, spacing: 1.25, center: middle))
+        #expect(result == [
+            "Are you sure you want to permanently delete “Holiday pictures”?",
+            "You can’t undo this action, and the files will be gone for everyone.",
+        ])
+    }
+
+    @Test("a narrow column or a speech bubble is still a sentence")
+    func narrowText() async {
+        #expect(await texts(typeset(["정말로 이 폴더를 완전히", "삭제하시겠습니까?"], spacing: 1.3, center: 300)).count == 1)
+        #expect(await texts(typeset(["some text that wraps", "over a few lines."], spacing: 1.3)).count == 1)
+        #expect(await texts(typeset(["NEVER GO", "IN THERE", "AGAIN!"], spacing: 1.2, center: 100)).count == 1)
+    }
+
     @Test("blocks come in reading order, numbered from zero, and blank lines are dropped")
     func order() async {
         let blocks = await BlockGrouper().group([
