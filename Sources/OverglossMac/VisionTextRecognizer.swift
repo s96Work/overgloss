@@ -69,7 +69,6 @@ public struct VisionTextRecognizer: TextRecognizing {
                 box: CGRect(
                     x: box.minX / scale, y: box.minY / scale, width: box.width / scale, height: box.height / scale),
                 confidence: best.confidence,
-                languageHint: observation.recognitionLanguages.first.map { LanguageTag(bcp47: $0.minimalIdentifier) },
                 isVertical: isVertical,
                 continuesOnNextLine: observation.shouldWrapToNextLine)
         }

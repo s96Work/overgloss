@@ -78,6 +78,6 @@ jobs:
         if: always()
         with:
           name: pictures
-          # Drawn from our own text only.
+          # Our own views and our own test text only.
           path: dist/pictures
           retention-days: 7

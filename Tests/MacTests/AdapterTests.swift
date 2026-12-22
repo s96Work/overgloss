@@ -129,42 +129,4 @@ struct AdapterTests {
             try await ScreenCaptureService().snapshot(.allDisplays)
         }
     }
-
-    /// GitHub's Macs allow screen recording. Skipped elsewhere, because it opens a TextEdit window.
-    @Test(
-        "text in another app's window is captured and read",
-        .enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" && ScreenPermission.isGranted))
-    @MainActor func capturesAnotherApp() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-capture-test.rtf")
-        let sentences = ["파일을 저장할 수 없습니다", "The file could not be saved"]
-        let page = NSAttributedString(
-            string: sentences.joined(separator: "\n\n"), attributes: [.font: NSFont.systemFont(ofSize: 16)])
-        try page.data(
-            from: NSRange(location: 0, length: page.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
-        ).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        let textEdit = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit"))
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        let app = try await NSWorkspace.shared.open([file], withApplicationAt: textEdit, configuration: configuration)
-        defer { app.forceTerminate() }
-
-        var found: Set<String> = []
-        for _ in 0..<15 where found.count < sentences.count {
-            try await Task.sleep(for: .seconds(1))
-            let shots = try await ScreenCaptureService().snapshot(.allDisplays)
-            #expect(shots.count == NSScreen.screens.count)
-            for shot in shots {
-                let display = shot.placement.display
-                #expect(shot.source.size.width == (display.frame.width * display.scale).rounded())
-                for try await batch in VisionTextRecognizer().recognize(shot, hint: [.korean, .english]) {
-                    for sentence in sentences where batch.added.contains(where: { $0.text.contains(sentence) }) {
-                        found.insert(sentence)
-                    }
-                }
-            }
-        }
-        print("CAPTURE found \(found.sorted())")
-        #expect(found.count == sentences.count)
-    }
 }

@@ -13,11 +13,10 @@ struct LanguageTests {
     ])
 
     private func resolve(
-        _ texts: [String], reads: [String] = [], target: String = "en", choice: String? = nil,
-        hint: String? = nil
+        _ texts: [String], reads: [String] = [], target: String = "en", choice: String? = nil
     ) -> [LanguageGuess] {
         LanguageResolver(detector: detector).resolve(
-            texts.enumerated().map { block($0.offset, $0.element, hint: hint) },
+            texts.enumerated().map { block($0.offset, $0.element) },
             preferences: LanguagePreferences(target: tag(target), reads: reads.map(tag)),
             userChoice: choice.map(tag)
         ).map(\.source)
@@ -72,6 +71,20 @@ struct LanguageTests {
         #expect(guesses.allSatisfy { $0.language == tag("it") && $0.origin == .user })
     }
 
+    @Test("Persian, Urdu and Arabic are told apart by their letters, whatever the detector says")
+    func arabicLetters() {
+        let sure = FakeDetector(knows: ["ar", "fa", "ur"], answers: [(" ", "ur", 0.99)])
+        let resolver = LanguageResolver(detector: sure)
+        for (text, language) in [
+            ("تغییرات خود را پیش از بستن پنجره ذخیره کنید", "fa"), ("ونڈو بند کرنے سے پہلے تبدیلیاں محفوظ کریں", "ur"),
+            ("احفظ التغييرات قبل إغلاق هذه النافذة من فضلك", "ar"),
+            ("احفظ التغييرات في تطبيق پ قبل إغلاق هذه النافذة وإعادة تشغيل الجهاز", "ar"),
+        ] {
+            let result = resolver.resolve([block(0, text)], preferences: LanguagePreferences(target: .english))
+            #expect(result[0].source.language == tag(language))
+        }
+    }
+
     @Test("15: en resolves to the installed en-GB")
     func variants() {
         #expect(LanguageMatcher.variant(of: tag("en"), in: [tag("en-GB"), tag("ko")]) == tag("en-GB"))
@@ -101,7 +114,6 @@ struct LanguageTests {
         let text = "This is maybe an English sentence"
         #expect(resolve([text])[0] == .unknown)
         #expect(resolve([text], reads: ["en"])[0].language == .english)
-        #expect(resolve([text], hint: "en-US")[0].language == .english)
     }
 
     @Test("a lone short label takes the only ticked language that fits, or a very sure answer")

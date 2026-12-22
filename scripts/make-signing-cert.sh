@@ -50,9 +50,6 @@ printf '%s' "$password" > "$work/password"
   -out "$work/backup.p12" -passout "file:$work/password"
 security import "$work/backup.p12" -k "$keychain" -P "$password" -T /usr/bin/codesign >/dev/null
 
-# Lets codesign accept a certificate that no authority has signed. macOS asks for your password.
-security add-trusted-cert -r trustRoot -p codeSign -k "$keychain" "$work/certificate.pem"
-
 cp "$work/backup.p12" "$backup"
 echo
 echo "Done. \"$name\" is in your keychain and valid until:"

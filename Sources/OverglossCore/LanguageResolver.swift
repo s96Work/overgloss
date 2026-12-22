@@ -39,13 +39,15 @@ public struct LanguageResolver: Sendable {
         public var minLetters = 20
         public var minHanCharacters = 10
         public var acceptAlone = 0.80
-        /// Enough when the OCR engine or the user's own list agrees.
+        /// Enough for a language the user ticked.
         public var acceptWithSupport = 0.60
         /// For short text with no useful neighbours.
         public var minLettersForShortText = 6
         public var acceptShortText = 0.90
         /// How much of a text has to be in a script for that script to settle the language.
         public var settlingShare = 0.10
+        /// The same for the letters only Urdu or Persian use.
+        public var arabicLetterShare = 0.03
 
         public init() {}
     }
@@ -114,9 +116,13 @@ public struct LanguageResolver: Sendable {
 
         // Rule 3
         let enough = script == .han ? rules.minHanCharacters : rules.minLetters
-        guard profile.letters >= enough, let best = detect(block.text, script) else { return .open }
-        let hinted = block.lines.contains { $0.languageHint?.isSameLanguage(as: best.language) == true }
-        let supported = hinted || ticked.contains { $0.isSameLanguage(as: best.language) }
+        guard profile.letters >= enough else { return .open }
+        if script == .arabic {
+            let language = languageOfArabicLetters(block.text)
+            return .settled(LanguageGuess(language: language, confidence: 0.8, origin: .script))
+        }
+        guard let best = detect(block.text, script) else { return .open }
+        let supported = ticked.contains { $0.isSameLanguage(as: best.language) }
         guard best.confidence >= (supported ? rules.acceptWithSupport : rules.acceptAlone) else { return .open }
         return .settled(
             LanguageGuess(language: best.language, confidence: best.confidence, origin: .detector))
@@ -129,6 +135,19 @@ public struct LanguageResolver: Sendable {
             if profile.share(script) >= rules.settlingShare { return script.onlyLanguage }
         }
         return profile.dominant?.onlyLanguage
+    }
+
+    /// Apple's detector never recognises Persian: it says Urdu or Arabic, and is sure of it. Letters tell
+    /// them apart. A small share is needed, so that one foreign name doesn't decide.
+    private func languageOfArabicLetters(_ text: String) -> LanguageTag {
+        var urdu = 0.0, persian = 0.0, all = 0.0
+        for scalar in text.unicodeScalars where TextScript(letter: scalar) == .arabic {
+            all += 1
+            if "ٹڈڑںےہھ".unicodeScalars.contains(scalar) { urdu += 1 }
+            if "پچژگیک".unicodeScalars.contains(scalar) { persian += 1 }
+        }
+        if urdu >= all * rules.arabicLetterShare { return LanguageTag(bcp47: "ur") }
+        return LanguageTag(bcp47: persian >= all * rules.arabicLetterShare ? "fa" : "ar")
     }
 
     private func isKnownToDetector(_ language: LanguageTag) -> Bool {
