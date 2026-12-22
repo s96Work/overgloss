@@ -47,7 +47,7 @@ public final class LlamaEngine: TranslationEngine {
             log.record(.modelSpeed(id: model.id, tokensPerSecond: speed))
             return speed
         } catch let failure as HelperFailure {
-            throw Self.error(for: failure, model)
+            throw error(for: failure, model)
         }
     }
 
@@ -80,14 +80,14 @@ public final class LlamaEngine: TranslationEngine {
             }
         } catch let failure as HelperFailure {
             try Task.checkCancellation()
-            throw Self.error(for: failure, model)
+            throw error(for: failure, model)
         }
     }
 
-    private static func error(for failure: HelperFailure, _ model: AIModel) -> any Error {
+    private func error(for failure: HelperFailure, _ model: AIModel) -> any Error {
         switch failure {
         case .cancelled: CancellationError()
-        case .lowMemory: OverglossError.lowMemory(canUseSmallerModel: model != ModelCatalog.small)
+        case .lowMemory: OverglossError.lowMemory(canUseSmallerModel: shelf.hasSmaller(than: model))
         default: OverglossError.engineFailed
         }
     }

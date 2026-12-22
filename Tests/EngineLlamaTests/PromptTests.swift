@@ -27,7 +27,7 @@ struct ModelCatalogTests {
         #expect(ModelCatalog.all.map(\.bytes) == ModelCatalog.all.map(\.bytes).sorted())
     }
 
-    @Test("20: the small model is suggested first, the 7B only with enough memory and speed")
+    @Test("the small model is suggested first, the 7B only with enough memory and speed")
     func suggestions() {
         let small = ModelCatalog.small.id, medium = ModelCatalog.medium.id
         #expect(ModelAdvisor(memory: 64).suggestion(installed: []) == ModelCatalog.small)
@@ -74,7 +74,7 @@ struct PromptTests {
         #expect(Set(HyLanguages.targets.map(\.withoutRegion)).count == 99, "each stands for one line in the list")
     }
 
-    @Test("16: pairs")
+    @Test("18: pairs")
     func pairs() {
         #expect(HyLanguages.canTranslate(from: .english, to: tag("bn")))
         #expect(HyLanguages.canTranslate(from: nil, to: tag("bn")))

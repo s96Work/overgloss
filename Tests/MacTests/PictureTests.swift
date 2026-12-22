@@ -123,7 +123,8 @@ struct PictureTests {
         #expect(done.contains("On-device"))
         for problem in [
             OverglossError.permissionMissing, .noText, .pairNotDownloaded(from: .korean, to: .english), .unknownSource,
-            .alreadyInTarget(.english),
+            .alreadyInTarget(.english), .aiModelMissing(from: .english, to: LanguageTag(bcp47: "bn"), bytes: 1_908_528_448),
+            .lowMemory(canUseSmallerModel: true),
         ] {
             model.show(problem)
             let seen = try await show(
@@ -158,8 +159,10 @@ struct PictureTests {
         }
         try await show(SettingsView(model: model, openSetup: {}), "settings-\(isDark)", dark: isDark)
         #expect(model.canTranslateIntoTarget)
+        #expect(!model.needsAI)
         model.settings.target = LanguageTag(bcp47: "bn")
-        #expect(!model.canTranslateIntoTarget)
+        #expect(model.canTranslateIntoTarget)
+        #expect(model.needsAI)
     }
 
     @Test("the area selector dims everything but the area")

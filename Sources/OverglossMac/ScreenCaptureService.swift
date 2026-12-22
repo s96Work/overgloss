@@ -36,10 +36,13 @@ public struct ScreenCaptureService: ScreenCapturing {
             configuration.showsCursor = false
             configuration.captureResolution = .best
             configuration.colorSpaceName = CGColorSpace.sRGB
+            // Looked up right before the picture, so that both show the same moment.
+            let windows = WindowList.frames(on: display.displayID, scale: scale)
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
             let geometry = DisplayGeometry(id: display.displayID, frame: frame, scale: scale)
             images.append(
-                CapturedImage(source: CGImagePixels(image), placement: ImagePlacement(display: geometry)))
+                CapturedImage(
+                    source: CGImagePixels(image), placement: ImagePlacement(display: geometry), windows: windows))
         }
         guard !images.isEmpty else { throw OverglossError.captureFailed }
         return images

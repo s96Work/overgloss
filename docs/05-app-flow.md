@@ -23,6 +23,7 @@ flowchart TD
 
 - **Downloads depend on both the target and the languages read.** Someone who reads only English but translates into Bengali still needs the AI model.
 - Reading and translating are checked separately. A language may need Apple's pack, a small reading model, the AI model, or a mix.
+- Setup shows the AI model's row when Apple lacks the target or a language the user reads, or when the user prefers the AI. The size stands beside the button.
 - Large downloads continue in the background, and setup can finish without them. The sample then uses a language that is ready, or waits and offers itself when the download ends.
 - Setup asks once whether the app may check for new versions. *Not in phase 1, which has no network code; the question comes with the check in phase 4.*
 - *Continue without: system picker only* comes with window capture in phase 3. Until then, someone who skips the permission can finish setup and try the sample.
@@ -37,7 +38,7 @@ flowchart TD
 1. Press the shortcut (suggested `⌃⌥T`, changeable). The screen freezes and dims.
 2. Drag over the text. `Esc` cancels. `Return` takes the whole display. With the keyboard, an arrow key places an area, arrows move it, `⇧` with arrows resizes it (add `⌥` for single points) and `Return` translates it. `Space` switches to picking a window (phase 3).
 3. Blocks show a light shimmer, then the translation, in reading order.
-4. A small toolbar shows: *Japanese to English · On-device*, copy (`⌘C`, or `⇧⌘C` for the original), change language, close. The side panel joins it in phase 3.
+4. A small toolbar shows: *Japanese to English*, *Hy-MT3 · On-device* (the engine's name), copy (`⌘C`, or `⇧⌘C` for the original), change language, close. The side panel joins it in phase 3.
 5. Close with `Esc`, a click outside, or by scrolling or switching apps or Spaces. After translating a whole display, any click outside the toolbar closes it.
 
 The overlay keeps the frozen picture under the translations. A menu that was open when the shortcut was pressed has closed by then, and the translations would otherwise float over something else.
@@ -46,13 +47,15 @@ The overlay keeps the frozen picture under the translations. A menu that was ope
 
 A second shortcut (suggested `⌃⌥F`) skips the selection. It uses the display under the pointer.
 
+The local AI writes word by word, and the overlay shows the words as they come.
+
 ### Read the original again
 
 Hold `⌥` to hide the translation. Release to bring it back. The side panel shows both at once.
 
 ### Wrong language detected
 
-Click the source language in the toolbar and choose another. Only the affected blocks are translated again. The choice lasts for this capture unless "Always for this app" is ticked (phase 3).
+Open the languages menu in the toolbar. *Translate from* sets one language for everything, or goes back to *Detect Automatically*. *Korean is wrong* changes only the blocks taken for Korean. Only the affected blocks are translated again. The choice lasts for this capture unless "Always for this app" is ticked (phase 3).
 
 ### Live mode (after 1.0)
 
@@ -98,13 +101,15 @@ A new shortcut press in any state cancels the current job and starts again.
 | Already in the target language | "This is already in English." | Change target |
 | Language pack missing | "Japanese isn't downloaded yet." | Download; *Use local AI now* if it is ready |
 | Apple lacks the language, AI model installed | None: the local AI is used and the toolbar says so | |
-| Apple lacks the language, AI model missing | "Bengali needs the AI model (1.9 GB)." The size shown is that of the model suggested for this Mac | Download |
+| Apple lacks the language, AI model missing | "English to Bengali needs the AI model (1.9 GB)." | Download: a window with the progress. The translation follows by itself |
 | Script not recognised | "Overgloss couldn't read this text." | Choose language |
 | Reading model missing | "Bengali needs a small reading model (11 MB)." | Download |
 | Low memory, a smaller model exists | "Not enough free memory for this AI model." | Use the smaller model |
-| Low memory, already the smallest | "Close some apps and try again." | Retry; Apple too, if it supports the pair |
-| Not enough disk space | "The AI model needs 5.2 GB. You have 3.1 GB free." | Use the smaller model, or free up space |
-| Download interrupted | "Download paused at 40%." | Resume |
+| Low memory, already the smallest | "Not enough free memory. Close some apps and try again." | Try again |
+| Not enough disk space | "The AI model needs 5.1 GB. You have 3.1 GB free." | Try again |
+| Download interrupted | "Download paused at 40%", and "The download was interrupted. Check your connection, then resume." | Resume, or delete |
+| Downloaded file is wrong | "The downloaded file was damaged and has been deleted. Try again." | Try again |
+| The AI crashed, or its answer failed the checks twice | "The translation failed." for those blocks; the rest is shown | Try again |
 | No engine can read this language | "Overgloss can translate into this language but can't read it yet." | None |
 | Cloud: offline | "You're offline." | Translate on this Mac |
 | Cloud: key rejected | "Your Claude key was rejected." | Open Settings |
@@ -126,7 +131,7 @@ Rows marked *Cloud* apply only if cloud engines are added after 1.0. Every cloud
 |---|---|
 | General | Start at login, new-version check, app language |
 | Languages | Target, languages I read, support level of each, downloads, per-app choices |
-| Engines | Automatic (Apple, or local AI where Apple lacks the pair) or AI for everything; model download, size, remove |
+| Engines | Automatic (Apple, or local AI where Apple lacks the pair) or AI for everything. For each model: download, pause, resume, remove, size, speed on this Mac, and which one is used |
 | Overlay | In place or side panel, font size limits, opacity, peek key |
 | Shortcuts | Area, display, window |
 | Privacy | What stays on the Mac, clear everything; cloud controls after 1.0 |

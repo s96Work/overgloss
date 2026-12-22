@@ -158,7 +158,7 @@ struct ModelHostTests {
         let results = await (running, waiting)
         #expect(results.0 == .failure(.lowMemory) && results.1 == .failure(.lowMemory))
         #expect(ContinuousClock.now - start < .milliseconds(800))
-        #expect(host.health.modelID == nil)
+        #expect(await host.waitUntilEmpty())
     }
 
     @Test("a model that can't be opened says so, and names memory when that is short")

@@ -168,8 +168,9 @@ private struct AboutSettings: View {
     }
 
     private var licences: String {
-        let file = Bundle.main.url(forResource: "ThirdParty", withExtension: "txt")
-        return file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "Not included in this build."
+        let file = Bundle.main.path(forResource: "ThirdParty", ofType: "txt")
+        let data = file.flatMap { FileManager.default.contents(atPath: $0) }
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? "Not included in this build."
     }
 
     private var report: String {

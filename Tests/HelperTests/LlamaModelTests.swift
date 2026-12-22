@@ -17,7 +17,7 @@ struct LlamaModelTests {
         let handle = try FileHandle(forReadingFrom: file)
         // The model outlives the handle and the file's name, as in the helper.
         defer { try? handle.close() }
-        return try LlamaModel(handle, ModelSpec(id: "tiny", contextTokens: 1024, useGPU: false))
+        return try LlamaModel(handle, ModelSpec(id: "tiny", contextTokens: 1024, useGPU: false), threads: 1)
     }
 
     private func request(_ text: String, tokens: Int = 40, seed: UInt32 = 1, before: String = TinyModel.controlToken) -> GenerateRequest {
@@ -89,7 +89,7 @@ struct LlamaModelTests {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-\(UUID().uuidString).gguf")
         try TinyModel.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
-        let host = ModelHost { try LlamaModel($0, $1) }
+        let host = ModelHost { try LlamaModel($0, $1, threads: 1) }
         let handle = try FileHandle(forReadingFrom: file)
         let loaded = await withCheckedContinuation { done in
             host.load(handle, ModelSpec(id: "tiny", contextTokens: 512, useGPU: false)) { done.resume(returning: $0) }

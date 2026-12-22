@@ -258,7 +258,7 @@ extension ScreenTests {
         try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-permission-missing")
         refused.settings.target = LanguageTag(bcp47: "bn")
         refused.settings.setupStep = .target
-        try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-target-unsupported")
+        try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-target-ai")
         refused.settings.setupStep = .downloads
         refused.settings.target = .english
         await refused.refresh()

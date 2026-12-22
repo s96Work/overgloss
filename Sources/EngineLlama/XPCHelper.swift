@@ -30,13 +30,16 @@ public final class XPCHelper: HelperConnection, @unchecked Sendable {
             new.exportedInterface = NSXPCInterface(with: HelperClientProtocol.self)
             new.exportedObject = inbox
             // An interrupted connection starts the helper again by itself. An invalid one is gone for good.
-            new.invalidationHandler = { [weak self, weak new] in
-                self?.lock.withLock { if self?.connection === new { self?.connection = nil } }
-            }
+            let id = ObjectIdentifier(new)
+            new.invalidationHandler = { [weak self] in self?.forget(id) }
             new.resume()
             connection = new
             return new
         }
+    }
+
+    private func forget(_ id: ObjectIdentifier) {
+        lock.withLock { if connection.map(ObjectIdentifier.init) == id { connection = nil } }
     }
 
     /// Whichever comes first, the answer or the news that the helper is gone.

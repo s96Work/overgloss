@@ -51,8 +51,8 @@ final class AppWindows {
         }
     }
 
-    private func showDownload(
-        _ title: String, _ finished: @escaping (Bool) -> Void, _ content: (@escaping (Bool) -> Void) -> some View
+    private func showDownload<Content: View>(
+        _ title: String, _ finished: @escaping (Bool) -> Void, _ content: (@escaping (Bool) -> Void) -> Content
     ) {
         download?.close()
         downloadFinished = finished

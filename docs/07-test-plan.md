@@ -22,6 +22,10 @@ This is strict for `OverglossCore` and the engine adapters. Drawing and permissi
 
 Hosted CI machines usually cannot grant Screen Recording or approve Apple's language downloads. Those tests run on the developer's own Mac before each merge (`make test-mac`), and capture sits behind a protocol so everything else runs without it.
 
+The local AI is tested in three steps. The rules around it run everywhere, with a scripted helper. llama.cpp itself runs with a tiny model that the test makes. The real 1.8B runs on Linux in the *Local AI* workflow (contract suite and printed samples), and inside the built app on the hosted Mac: `scripts/test-local-ai.sh` downloads it with the app's own downloader, puts a dialog on the screen, and translates it. To run it yourself: `scripts/deps/build-llama.sh`, `scripts/fetch-model.sh models`, then `OVERGLOSS_MODEL=models/Hy-MT3-1.8B-Q8_0.gguf swift test --no-parallel --filter RealModel`.
+
+`[no mac]` in a commit message keeps a push to a phase branch from using a Mac.
+
 Hosted Mac time is limited while the repository is private, so the Mac job runs on pushes to phase branches that change code, not on every pull request. The core runs on Linux for every pull request.
 
 ## First tests to write, in order
@@ -166,7 +170,7 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 ## Privacy checks
 
-- CI fails if network code appears outside the gateway. Search the source for `URLSession`, `URLRequest`, `NWConnection`, `NetworkConnection`, `WKWebView`, `AsyncImage`, `CFNetwork`, `socket(` and `Data(contentsOf:`. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right.
+- CI fails if network code appears outside the gateway. Search the source for `URLSession`, `URLRequest`, `NWConnection`, `NetworkConnection`, `WKWebView`, `AsyncImage`, `CFNetwork`, `socket(` and `Data(contentsOf:`. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-local-ai.sh` also asks macOS, while the helper runs, whether it may connect.
 - Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. This can't show what macOS itself sends.
 - After a test run, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
 - Copied text is marked for this Mac only.

@@ -19,7 +19,7 @@ struct ScriptedContractTests {
         #expect(await contract.keepsPlaceholders(in: ["Delete %@ now?", "Hello {name}", "See https://example.com/a?b=c."]) == [])
     }
     @Test func hostileText() async { #expect(await contract.translatesHostileText() == []) }
-    @Test("16: a pair it can't do") func unsupported() async {
+    @Test("18: a pair it can’t do") func unsupported() async {
         #expect(await contract.reportsUnsupportedPair(from: .english, to: tag("tlh")) == [])
     }
 }
@@ -144,6 +144,12 @@ struct LlamaEngineTests {
     func failures() async throws {
         let memory = TestBench(ScriptedHelper(loadFailure: .lowMemory))
         await #expect(throws: OverglossError.lowMemory(canUseSmallerModel: false)) { try await memory.run("Save") }
+        for hasSmall in [false, true] {
+            var files = [ModelCatalog.medium.id: URL(fileURLWithPath: "/dev/null")]
+            if hasSmall { files[ModelCatalog.small.id] = URL(fileURLWithPath: "/dev/null") }
+            memory.shelf.update(files: files, chosen: ModelCatalog.medium.id, speeds: [:])
+            await #expect(throws: OverglossError.lowMemory(canUseSmallerModel: hasSmall)) { try await memory.run("Save") }
+        }
         let broken = TestBench(ScriptedHelper(loadFailure: .loadFailed))
         await #expect(throws: OverglossError.engineFailed) { try await broken.run("Save") }
     }

@@ -8,9 +8,9 @@ public final class LlamaModel: NativeModel {
     private let contextTokens: Int
 
     /// Reads the file through the open handle. The model stays usable after the handle is closed.
-    public init(_ file: FileHandle, _ spec: ModelSpec) throws {
+    public init(_ file: FileHandle, _ spec: ModelSpec, threads: Int32? = nil) throws {
         let options = og_open_options(
-            context_tokens: Int32(spec.contextTokens), threads: Self.threads, use_gpu: spec.useGPU)
+            context_tokens: Int32(spec.contextTokens), threads: threads ?? Self.fastCores, use_gpu: spec.useGPU)
         guard let native = og_llama_open(file.fileDescriptor, options) else { throw HelperFailure.loadFailed }
         self.native = native
         contextTokens = spec.contextTokens
@@ -23,7 +23,7 @@ public final class LlamaModel: NativeModel {
     public func countTokens(_ text: String) -> Int { Int(og_llama_count(native, text)) }
 
     /// The fast cores only: waiting for a slow one makes every token slower.
-    private static var threads: Int32 {
+    private static var fastCores: Int32 {
         #if canImport(Darwin)
         var count: Int32 = 0, size = MemoryLayout<Int32>.size
         if sysctlbyname("hw.perflevel0.physicalcpu", &count, &size, nil, 0) == 0, count > 0 { return count }

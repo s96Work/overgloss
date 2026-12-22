@@ -31,7 +31,7 @@ public struct AIModel: Sendable, Equatable, Identifiable {
 
 public enum ModelCatalog {
     public static let small = AIModel(
-        id: "hy-mt3-1.8b-q8@0296962", name: "Hy-MT3 1.8B", summary: "Small and fast",
+        id: "hy-mt3-1.8b-q8@0296962", name: "Hy-MT3 1.8B", summary: "Small and fast, less accurate",
         address: address("Hy-MT3-1.8B-GGUF", "02969629feae5b30a9c084179517a5de188f8862", "Hy-MT3-1.8B-Q8_0.gguf"),
         bytes: 1_908_528_448, sha256: "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8",
         licence: "Apache 2.0", minimumMemory: 8,
@@ -39,7 +39,7 @@ public enum ModelCatalog {
         sampling: common)
 
     public static let medium = AIModel(
-        id: "hy-mt3-7b-q4@4447cb3", name: "Hy-MT3 7B", summary: "Better translations, slower",
+        id: "hy-mt3-7b-q4@4447cb3", name: "Hy-MT3 7B", summary: "Much more accurate, slower",
         address: address("Hy-MT3-7B-GGUF", "4447cb3fa166b0a9b7219fe942a7fa979ac46423", "Hy-MT3-7B-Q4_K_M.gguf"),
         bytes: 5_145_531_232, sha256: "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
         licence: "Apache 2.0", minimumMemory: 16,
@@ -136,5 +136,9 @@ public final class ModelShelf: @unchecked Sendable {
     }
 
     public var inUse: AIModel? { lock.withLock { advisor.modelInUse(installed: Set(files.keys), chosen: chosen) } }
+    /// The small model is here, and something larger is in use.
+    func hasSmaller(than model: AIModel) -> Bool {
+        lock.withLock { model != ModelCatalog.small && files[ModelCatalog.small.id] != nil }
+    }
     func file(of model: AIModel) -> URL? { lock.withLock { files[model.id] } }
 }

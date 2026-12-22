@@ -1,6 +1,6 @@
 name: CI
-# No build cache: there are no third-party packages, and a fresh checkout makes SwiftPM
-# rebuild our own code anyway.
+# Our own code isn't cached: a fresh checkout makes SwiftPM rebuild it anyway. llama.cpp and the
+# AI model are, because they only change with their pinned versions.
 on:
   push:
     branches: [main, "phase-*/**"]
@@ -58,13 +58,19 @@ jobs:
     needs: changes
     if: always() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true')
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - run: swift --version
       - run: scripts/check-network.sh
+      - uses: actions/cache@v4
+        with:
+          path: .build/deps/llama
+          key: llama-mac-${{ hashFiles('scripts/deps/**') }}
+      - name: Build llama.cpp
+        run: scripts/deps/build-llama.sh
       - name: Build
         run: swift build --build-tests
       - name: Test
@@ -77,6 +83,16 @@ jobs:
       - name: Run the app's self-test inside its sandbox
         if: ${{ !cancelled() }}
         run: dist/Overgloss.app/Contents/MacOS/Overgloss --self-test
+      # Without the cached model the app downloads it itself, so clear the cache to test that again.
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: models
+          key: mac-hy-mt3-1.8b-q8-0296962
+      - name: Translate a dialog on the screen with the real local AI
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: scripts/test-local-ai.sh models
       - name: Print small versions of the test pictures
         if: always()
         # For reviewers who can't reach the artifact. These are pictures of our own views and test text.
