@@ -86,7 +86,9 @@ All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-c
 - Each job is one task tree with a generation number. Results from an older generation are dropped, so a slow job can never draw over a newer one.
 - OCR, language detection and grouping run off the main actor.
 - The coordinator sends whole snapshots of the job (`JobSnapshot`), not single changes. The overlay draws the newest one, so a missed or repeated update does no harm.
-- When a later OCR batch changes a block's language, the block gets a new ID. A late result for the old guess then has nowhere to land.
+- When a later OCR batch changes a block's language, the block gets a new ID. A late result for the old guess then has nowhere to land. The same goes for a block that turns out to need no translation.
+- An engine that sends nothing for 60 seconds (*start value*) is given up. The user sees an error with Try Again instead of an endless wait.
+- A source language the user chose stays chosen for this capture, also after they change the target. They can correct it again.
 
 ## Capture
 
@@ -147,16 +149,17 @@ All numbers are *start values*.
 
 Translating line by line breaks sentences apart and ruins quality, so lines are merged first. Join line B to the block ending in line A when all of these hold (*start values*):
 
-- vertical gap under 0.6 × the median line height
+- vertical gap under 0.6 × the median line height, or up to 1.0 × when the lines are evenly spaced, not narrow, and the sentence visibly continues
 - line heights within 25% of each other, or letter widths within 12%: a line without tall letters has a flatter box
 - horizontal overlap over 50%, or left edges within one character width
 - similar text colour
 - B does not start with a bullet or number, and if A belongs to a list item, B is set in under it
 - A had no room for B's first word. If the word would have fitted, the line ended on purpose. This keeps menu items apart. In a stack narrower than about 25 Latin letters, one such line separates all of them
+- they are not a stack of short labels: narrower than about 7 times the line height with fewer than two words a line, or every line starting with a capital. Menus whose items are equally wide look like a paragraph otherwise
 
 Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeTextRequest` never set it in S2; only `RecognizeDocumentsRequest` did, so for now geometry decides.
 
-Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first.
+Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. When a line ended on purpose, the block is first cut at its widest distance (at least 1.2 times the usual one), and only separated line by line if that doesn't explain it. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first.
 
 Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
 
@@ -181,7 +184,8 @@ First match wins, except that rule 4 can overrule rule 3:
 Then:
 
 - The detector calls Nepali Hindi and Assamese Bengali, at up to 1.00 ([S2](spikes/S2.md#language-detector)). Its confidence is no help there.
-- **Persian and Urdu**: the detector never recognised Persian; it said Urdu or Arabic at 0.99 and more. Decide by letters first (*start rule*): any of `ٹ ڈ ڑ ں ے ہ ھ` means Urdu; otherwise `پ چ ژ گ ی ک` means Persian; neither means Arabic. A letter counts when it makes up 3% of the text, so that one foreign name doesn't decide. Other languages of this script are only considered when ticked.
+- **Persian and Urdu**: the detector never recognised Persian; it said Urdu or Arabic at 0.99 and more. Decide by letters first (*start rule*): any of `ٹ ڈ ڑ ں ے ہ ھ` means Urdu; otherwise `پ چ ژ گ ی ک` means Persian; neither means Arabic. A letter counts when it makes up 3% of the text, so that one foreign name doesn't decide. Other languages of this script are only considered when ticked. Labels too short for the detector are decided the same way.
+- **Leftovers**: "OK" or "Wi-Fi" beside recognised text, in the target's script and with no ticked language that uses it, counts as the target language and is left alone. It must not cause a "couldn't tell which language" message.
 - Same language as the target: leave the block alone. Different variants, such as Simplified and Traditional Chinese, count as different.
 - Han characters with no kana are the known hard case: a Japanese label can look Chinese. Rule 5 handles most of these.
 - Map to an installed variant (`en` to `en-GB`) before calling Apple's engine.
@@ -211,7 +215,7 @@ If the source is unknown, skip Apple, which requires it, and use Hy-MT3 when ins
 - Packs can be removed later by the user or the system, so handle "not installed" while translating as well as before. On 26.4 and later, pass the user's `highFidelity` or `lowLatency` choice (not done yet: the system's default is used).
 - If a whole batch fails because of one text, the rest are tried one by one. If a placeholder such as `%@`, `{name}` or a URL is lost, the text around it is translated in pieces.
 - Use `translate(batch:)` with the block ID as `clientIdentifier`. Results can arrive out of order.
-- Downloads: a small SwiftUI view inside setup or settings hosts `translationTask` and calls `prepareTranslation()`.
+- Downloads: a small SwiftUI view inside setup or settings hosts `translationTask` and calls `prepareTranslation()`. That call returns at once while the languages are already downloading, and throws when the user closes the progress window although the download goes on. So its outcome says nothing: ask `LanguageAvailability` afterwards, and every 2 seconds while a download runs.
 
 ### Hy-MT3 (local AI)
 
@@ -327,7 +331,7 @@ For each block:
 1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, use a blurred patch with a tint.
 2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1.
 3. **Size**: binary search between 60% and 100% of the original height, never under 9 pt.
-4. **If it still doesn't fit**: grow into free space below, then to the side, never over another block. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover.
+4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover. (The panel must allow tooltips while the app is inactive, which it always is.)
 5. **Direction**: taken from the script, not a language list, so Pashto, Sindhi, Uyghur, Yiddish and others work too. Vertical originals become horizontal unless the target is Chinese or Japanese. Traditional Mongolian is written vertically and is not offered as a target for now.
 6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get 20% more height for Thai, Lao, Khmer, Burmese and Tibetan, and 10% for Vietnamese.
 

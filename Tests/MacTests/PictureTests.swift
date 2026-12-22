@@ -7,10 +7,29 @@ import Testing
 @testable import OverglossApp
 @testable import OverglossMac
 
-/// Draws our own views with our own text. Set OVERGLOSS_PICTURES to a folder to keep the pictures.
-@Suite("Pictures", .serialized)
+/// Tests that show windows or post keys and clicks. One at a time, or a click meant for one lands in another.
+@Suite("Windows", .serialized)
 @MainActor
-struct PictureTests {
+enum WindowTests {
+    /// Draws our own views with our own text. Set OVERGLOSS_PICTURES to a folder to keep the pictures.
+    @Suite("Pictures", .serialized)
+    @MainActor
+    struct PictureTests {}
+
+    /// The whole path on a real screen: another app's window, capture, Vision, grouping, languages, and the
+    /// overlay on top. Only the translations are prepared, because hosted Macs have no Apple languages.
+    ///
+    /// It opens TextEdit, posts keys and clicks and takes screenshots, so it runs only on GitHub's Macs,
+    /// where nobody is watching and screen recording is allowed.
+    @Suite(
+        "On a real screen", .serialized,
+        .enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" && ScreenPermission.isGranted))
+    @MainActor
+    struct ScreenTests {}
+}
+
+@MainActor
+extension WindowTests.PictureTests {
     private static let folder = ProcessInfo.processInfo.environment["OVERGLOSS_PICTURES"]
 
     private func save(_ view: NSView, _ name: String, dark: Bool = false) throws -> NSBitmapImageRep {

@@ -10,7 +10,8 @@ final class OverlayPanel: NSPanel {
     init(screen: NSScreen, content: NSView) {
         super.init(
             contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        level = .screenSaver
+        // Above the menu bar, the Dock and full-screen apps, but below menus. Ours have to open in front of it.
+        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear

@@ -6,16 +6,8 @@ import Testing
 @testable import OverglossApp
 @testable import OverglossMac
 
-/// The whole path on a real screen: another app's window, capture, Vision, grouping, languages, and the
-/// overlay on top. Only the translations are prepared, because hosted Macs have no Apple languages.
-///
-/// It opens TextEdit and takes screenshots, so it runs only on GitHub's Macs, where nobody is watching
-/// and screen recording is allowed.
-@Suite(
-    "On a real screen", .serialized,
-    .enabled(if: ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" && ScreenPermission.isGranted))
 @MainActor
-struct ScreenTests {
+extension WindowTests.ScreenTests {
     static let answers = [
         "파일을 저장할 수 없습니다": "The file could not be saved",
         "비밀번호를 다시 입력하세요": "Enter your password again",
@@ -85,7 +77,7 @@ struct ScreenTests {
 
     @Test("Korean in another app's window is captured, read and covered in place, and Escape closes it")
     func wholePath() async throws {
-        _ = NSApplication.shared
+        TestApp.run()
         let display = try #require(NSScreen.screens.first?.displayNumber)
         let (textEdit, file) = try await openTextEdit()
         defer {

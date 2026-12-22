@@ -7,23 +7,39 @@ import Testing
 @testable import OverglossApp
 @testable import OverglossMac
 
+/// Runs the app's event loop for the rest of the test run. Without it, a posted key or click stops the outer
+/// run loop, and Swift then ends the process with status 0 in the middle of the tests.
+@MainActor
+enum TestApp {
+    private static let start: Void = {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        // Not from a task or the main queue: the queue would be blocked for as long as the app runs.
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { NSApp.run() }
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+    }()
+
+    static func run() { _ = start }
+}
+
 /// The app as a user meets it: real shortcuts, a real mouse and real windows. Runs where `ScreenTests` runs.
-extension ScreenTests {
+@MainActor
+extension WindowTests.ScreenTests {
     // MARK: - Keys, mouse and events
 
-    /// Handles what waits in the event queue, as `NSApplication.run` would.
-    private func drain() {
-        while let event = NSApp.nextEvent(
-            matching: .any, until: Date(timeIntervalSinceNow: 0.01), inMode: .default, dequeue: true)
-        { NSApp.sendEvent(event) }
-    }
+    /// The app's own event loop runs meanwhile, also while a menu is open.
+    private func pump(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
-    private func pump(_ seconds: Double) async {
-        let end = Date(timeIntervalSinceNow: seconds)
-        while Date() < end {
-            drain()
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+    /// A plain page behind everything we photograph, so that no picture shows the machine's desktop.
+    private func makeBackdrop(isDark: Bool = false) throws -> NSWindow {
+        let screen = try #require(NSScreen.screens.first)
+        let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
+        window.backgroundColor = NSColor(white: isDark ? 0.25 : 0.8, alpha: 1)
+        window.orderFrontRegardless()
+        return window
     }
 
     @discardableResult
@@ -113,17 +129,15 @@ extension ScreenTests {
         }
     }
 
-    /// What a timer saw while a menu was open.
-    @MainActor
-    private final class Seen { var windows: [(level: Int, frame: CGRect)] = [] }
-
     // MARK: - The whole app
 
     @Test("shortcut, drag, translation, menus, Escape: with real keys and a real mouse")
     func everydayUse() async throws {
         print("LIVE may post events: \(CGPreflightPostEventAccess())")
         guard CGPreflightPostEventAccess() else { return }
-        NSApp.setActivationPolicy(.accessory)
+        TestApp.run()
+        let backdrop = try makeBackdrop()
+        defer { backdrop.close() }
         let display = try #require(NSScreen.screens.first?.displayNumber)
         let (textEdit, file) = try await openTextEdit()
         defer {
@@ -146,7 +160,7 @@ extension ScreenTests {
         let shortcut: CGEventFlags = [.maskControl, .maskAlternate]
 
         press(0x11, shortcut)
-        let isSelecting = await wait { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
+        let isSelecting = await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
         try #require(isSelecting, "the shortcut did nothing")
         mouse(.mouseMoved, area.origin)
         mouse(.leftMouseDown, area.origin)
@@ -155,11 +169,12 @@ extension ScreenTests {
         await pump(0.2)
         mouse(.leftMouseDragged, CGPoint(x: area.maxX, y: area.maxY))
         await pump(0.4)
-        try photograph(CGRect(x: 0, y: 0, width: max(area.maxX + 260, 800), height: area.maxY + 120), "live-selecting")
+        // The selector shows what it captured, so keep to TextEdit's window here.
+        try photograph(area.insetBy(dx: -14, dy: -24), "live-selecting")
         mouse(.leftMouseUp, CGPoint(x: area.maxX, y: area.maxY))
 
         let toolbar = controller.overlay.toolbar
-        #expect(await wait { !self.overlayPanels.isEmpty && !toolbar.isWorking && toolbar.canCopy })
+        #expect(await wait(20) { !self.overlayPanels.isEmpty && !toolbar.isWorking && toolbar.canCopy })
         await pump(0.5)
         #expect(toolbar.problem == nil)
         let bar = try #require(controller.overlay.toolbarView)
@@ -167,32 +182,32 @@ extension ScreenTests {
         let around = area.union(bar.frame).insetBy(dx: -40, dy: -40)
         try photograph(around, "live-translated")
 
-        // Menus and tooltips have to be in front of the overlay.
-        for (name, down, up, point) in [
-            ("live-context-menu", CGEventType.rightMouseDown, CGEventType.rightMouseUp, CGPoint(x: area.minX + 60, y: area.minY + 20)),
-            ("live-language-menu", .leftMouseDown, .leftMouseUp, CGPoint(x: bar.frame.maxX - 49, y: bar.frame.midY)),
-        ] {
-            let seen = Seen()
-            // The menu runs its own event loop until it closes.
-            let timer = Timer(timeInterval: 1.2, repeats: false) { _ in
-                MainActor.assumeIsolated {
-                    seen.windows = self.ownWindows()
-                    try? self.photograph(around.insetBy(dx: -160, dy: -160), name)
-                    self.press(53)
-                }
+        // Menus have to be in front of the overlay. The language button is found by trying: its place depends
+        // on the font.
+        let distances: [CGFloat] = [48, 56, 64, 40]
+        let buttons = distances.map { CGPoint(x: bar.frame.maxX - $0, y: bar.frame.midY) }
+        let targets: [(name: String, isRight: Bool, points: [CGPoint])] = [
+            ("live-context-menu", true, [CGPoint(x: area.minX + 60, y: area.minY + 20)]),
+            ("live-language-menu", false, buttons),
+        ]
+        for (name, isRight, points) in targets {
+            var menu: Int?, windows: [(level: Int, frame: CGRect)] = []
+            for point in points where menu == nil {
+                mouse(.mouseMoved, point)
+                mouse(isRight ? .rightMouseDown : .leftMouseDown, point)
+                mouse(isRight ? .rightMouseUp : .leftMouseUp, point)
+                await pump(1)
+                windows = ownWindows()
+                menu = windows.firstIndex { $0.frame.width < 600 && $0.level >= NSWindow.Level.popUpMenu.rawValue }
             }
-            RunLoop.main.add(timer, forMode: .common)
-            mouse(.mouseMoved, point)
-            mouse(down, point)
-            mouse(up, point)
-            await pump(2)
-            let windows = seen.windows
             print("LIVE \(name) windows, front first: \(windows.map { "\($0.level) \($0.frame.rounded)" })")
-            let menu = windows.firstIndex { $0.frame.width < 600 }
-            let overlay = windows.firstIndex { $0.frame.width >= 600 }
+            try photograph(around.insetBy(dx: -160, dy: -160), name)
+            let overlay = windows.firstIndex { $0.level == NSWindow.Level.popUpMenu.rawValue - 1 }
             #expect(menu != nil && overlay != nil)
             if let menu, let overlay { #expect(menu < overlay, "\(name) is behind the overlay") }
-            #expect(controller.overlay.isVisible)
+            if menu != nil { press(53) }
+            await pump(0.7)
+            #expect(controller.overlay.isVisible, "closing a menu closed the overlay")
         }
         for offset in 0..<5 {
             mouse(.mouseMoved, CGPoint(x: bar.frame.maxX - 22 + CGFloat(offset), y: bar.frame.midY))
@@ -210,14 +225,14 @@ extension ScreenTests {
 
         // The whole display; a click anywhere closes it.
         press(0x03, shortcut)
-        #expect(await wait { !self.overlayPanels.isEmpty && toolbar.canCopy && !toolbar.isWorking })
+        #expect(await wait(30) { !self.overlayPanels.isEmpty && toolbar.canCopy && !toolbar.isWorking })
         mouse(.leftMouseDown, CGPoint(x: 5, y: 400))
         mouse(.leftMouseUp, CGPoint(x: 5, y: 400))
         #expect(await wait(3) { self.overlayPanels.isEmpty })
 
         // An impatient user, who then gives up.
         for _ in 0..<4 { press(0x11, shortcut) }
-        #expect(await wait { self.overlayPanels.contains { $0.contentView is AreaSelectionView } })
+        #expect(await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } })
         await pump(1)
         #expect(overlayPanels.count == NSScreen.screens.count)
         press(53)
@@ -230,6 +245,7 @@ extension ScreenTests {
 
     @Test("every step of setup and every page of settings", arguments: [false, true])
     func realWindows(isDark: Bool) async throws {
+        TestApp.run()
         NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
         defer { NSApp.appearance = nil }
         let look = isDark ? "dark" : "light"
@@ -272,6 +288,9 @@ extension ScreenTests {
 
     @Test("asking macOS for a language that isn't there")
     func realDownload() async throws {
+        TestApp.run()
+        let backdrop = try makeBackdrop()
+        defer { backdrop.close() }
         var answers: [Bool] = []
         let model = try await makeModel(nil)
         let windows = AppWindows(model: model)
@@ -331,8 +350,13 @@ extension ScreenTests {
 
     @Test("overlays on a page: translated, very long, right to left, and each kind of problem", arguments: [false, true])
     func overlays(isDark: Bool) async throws {
+        TestApp.run()
         NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-        defer { NSApp.appearance = nil }
+        let backdrop = try makeBackdrop(isDark: isDark)
+        defer {
+            backdrop.close()
+            NSApp.appearance = nil
+        }
         let screen = try #require(NSScreen.screens.first), id = try #require(screen.displayNumber)
         let article = Self.article(isDark: isDark)
         let arabic = [
@@ -363,8 +387,15 @@ extension ScreenTests {
         let origin = CGPoint(x: 120, y: 80)
         for scene in scenes {
             let geometry = DisplayGeometry(id: id, frame: screen.frame, scale: 2)
+            let drawn = scene.page.image()
+            let page = NSImageView(
+                frame: CGRect(
+                    x: origin.x, y: screen.frame.height - origin.y - scene.page.size.height,
+                    width: scene.page.size.width, height: scene.page.size.height))
+            page.image = NSImage(cgImage: try #require(drawn.source as? CGImagePixels).image, size: scene.page.size)
+            backdrop.contentView?.subviews = [page]
             let image = CapturedImage(
-                source: scene.page.image().source,
+                source: drawn.source,
                 placement: ImagePlacement(display: geometry, origin: CGPoint(x: origin.x * 2, y: origin.y * 2)))
             overlay.toolbar.sourceChoices = model.sourceChoices
             overlay.toolbar.targetChoices = model.translatable
@@ -386,8 +417,14 @@ extension ScreenTests {
             #expect(abs(bar.frame.width - bar.fittingSize.width) < 1 && abs(bar.frame.height - bar.fittingSize.height) < 1)
             print("OVERLAY \(scene.name): \(last?.blocks.map { "\($0.block.lines.count):\($0.block.text.prefix(12))" } ?? [])")
             if scene.name == "article" {
-                #expect(last?.blocks.count == 17)
+                let blocks = last?.blocks ?? []
                 #expect(last?.problem == nil)
+                // Four menu items, a title and nine cells stay apart; only the paragraph has several lines.
+                #expect(blocks.filter { $0.block.lines.count > 1 }.map(\.block.lines.count) == [4])
+                let answers = Set(blocks.compactMap(\.translation))
+                for expected in ["Privacy", "Display settings", "Name", "Before you get started"] {
+                    #expect(answers.contains(expected))
+                }
             }
             try photograph(
                 CGRect(origin: origin, size: scene.page.size).union(bar.frame).insetBy(dx: -20, dy: -20),
