@@ -1,0 +1,24 @@
+name: Spikes
+# Mac minutes are limited on private repositories, so this runs only when asked
+# to, or when a spike changes on its own branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["phase-0/**"]
+    paths: ["tools/spikes/**", ".github/workflows/spikes.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: spikes-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  platform:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          xcodebuild -version; swift --version; sysctl -n machdep.cpu.brand_string hw.memsize
+          xcrun swiftc -parse-as-library -version >/dev/null 2>&1 || true
+          xcrun swiftc -swift-version 6 -target arm64-apple-macos26.0 tools/spikes/platform-report/main.swift -o report
+          ./report
