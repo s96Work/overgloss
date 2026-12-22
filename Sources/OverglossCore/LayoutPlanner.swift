@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// Measures text the way it will be drawn, with the font's own line height.
 public protocol TextMeasuring {
     /// The size of `text` wrapped to `width`. The result is wider than `width` when a single

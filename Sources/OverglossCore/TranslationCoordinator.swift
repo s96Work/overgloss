@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// Runs one job at a time, from picture to translations.
 ///
 /// Every job has a generation number. Starting a job ends the one before it, and anything

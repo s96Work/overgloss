@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// A small piece of a picture, as plain colour values.
 public struct PixelPatch: Sendable, Equatable {
     public let width: Int

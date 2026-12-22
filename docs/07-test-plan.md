@@ -22,6 +22,8 @@ This is strict for `OverglossCore` and the engine adapters. Drawing and permissi
 
 Hosted CI machines usually cannot grant Screen Recording or approve Apple's language downloads. Those tests run on the developer's own Mac before each merge (`make test-mac`), and capture sits behind a protocol so everything else runs without it.
 
+Hosted Mac time is limited while the repository is private, so the Mac job runs on pushes to phase branches that change code, not on every pull request. The core runs on Linux for every pull request.
+
 ## First tests to write, in order
 
 **Coordinates**

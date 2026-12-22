@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// One display: where it sits among the others, and how many pixels a point has.
 ///
 /// macOS places displays in points with the origin at the bottom left of the main display.

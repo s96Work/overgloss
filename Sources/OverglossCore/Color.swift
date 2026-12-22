@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// A colour with parts from 0 to 1, in sRGB.
 public struct RGBColor: Sendable, Equatable, Hashable {
     public var red: Double

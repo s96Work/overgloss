@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// One line as the OCR engine returned it.
 public struct TextLine: Sendable, Equatable {
     public let text: String

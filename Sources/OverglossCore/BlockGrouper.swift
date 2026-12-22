@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// Turns OCR lines into paragraphs, labels and columns, so that whole sentences get translated.
 public struct BlockGrouper: Sendable {
     /// All start values, to be tuned against the fixtures.

@@ -1,4 +1,8 @@
 import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import OverglossCore
 import OverglossTestSupport
 

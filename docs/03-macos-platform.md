@@ -9,7 +9,7 @@
 | Detect language | Vision, plus NaturalLanguage `NLLanguageRecognizer` | No |
 | Translate | Translation framework; llama.cpp | No |
 | Draw over other apps | AppKit `NSPanel` | No |
-| Global shortcut | `KeyboardShortcuts` library, wrapping the system hot-key API | No |
+| Global shortcut | The system hot-key API, `RegisterEventHotKey`, through a small wrapper of our own | No |
 | Start at login | `SMAppService.mainApp` | No [T] |
 | Tell the user about a new version | One request to our release feed | No |
 | Automatic updates | Sparkle | **In practice yes**: see below |
@@ -50,7 +50,7 @@ The only permission we ask for. It is also the biggest source of friction.
 | macOS 27.3 beta 2 | A developer reports the request shows no prompt and does not list the app (FB25646769). [S] Always offer the Settings button and "add with +" instructions |
 | Periodic re-approval | macOS asks people from time to time whether an app should keep access, reportedly monthly. [S] We cannot suppress it, so we explain it in setup |
 | macOS 27 "bypass the window picker" panel | May appear on full-screen capture; the grant stays. [S][T] |
-| User refuses | Fallback: Apple's own `SCContentSharingPicker`, where the user hands us one window or display [T] |
+| User refuses | Setup and the overlay explain how to allow it. A fallback with Apple's own `SCContentSharingPicker`, where the user hands us one window or display [T], comes with window capture in phase 3 |
 
 **Not needed: Accessibility.** Shortcuts use the hot-key API. Watching scrolls and clicks to dismiss the overlay uses mouse monitors, which do not need it. [T] Watching *keys* in other apps would need it [P], so `Esc` and hold-`⌥` work only while our own panel receives keys.
 
@@ -113,14 +113,14 @@ For the public: it costs trust. A screen-reading app that macOS warns about is a
 
 ### Release steps
 
-1. Create the certificate once in Keychain Access: *Certificate Assistant*, *Create a Certificate*, type *Code Signing*. Tick *Let me override defaults* and set the validity to at least 3,650 days. Back it up offline and write down the expiry date.
-2. Build a release, then sign it by hand with that identity and the hardened runtime.
+1. Create the certificate once with `scripts/make-signing-cert.sh`. It is valid for 20 years. Move the backup it makes to an offline disk and write down the expiry date. By hand it is Keychain Access, *Certificate Assistant*, *Create a Certificate*, type *Code Signing*, *Let me override defaults*, with a validity of at least 3,650 days.
+2. Build and sign on your own Mac: `OVERGLOSS_IDENTITY="Overgloss Signing" scripts/build-app.sh`. The script turns on the hardened runtime and the sandbox.
 3. Package as a DMG. Publish SHA-256 checksums with the release.
 4. Test the DMG by **downloading it in a browser** on a second Mac. A local copy skips Gatekeeper and hides problems.
 
 ## Security settings
 
-- **App Sandbox on**, with outgoing network as the only extra right, so the app cannot read the user's files.
+- **App Sandbox on**, so the app cannot read the user's files. Outgoing network is the only extra right it will ever have. Phase 1 has no network code, so it leaves that right out too; phase 2a adds it with the downloader.
 - **A helper process (XPC service) with no network right** runs llama.cpp and Tesseract. Both are C and C++ code reading whatever is on screen, so a bug there must not be able to send anything out. It receives raw pixels or text, never image files.
 - Both are to be proven with our signing setup in spike S5.
 - **Hardened runtime on.**

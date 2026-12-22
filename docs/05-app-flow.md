@@ -24,7 +24,8 @@ flowchart TD
 - **Downloads depend on both the target and the languages read.** Someone who reads only English but translates into Bengali still needs the AI model.
 - Reading and translating are checked separately. A language may need Apple's pack, a small reading model, the AI model, or a mix.
 - Large downloads continue in the background, and setup can finish without them. The sample then uses a language that is ready, or waits and offers itself when the download ends.
-- Setup asks once whether the app may check for new versions.
+- Setup asks once whether the app may check for new versions. *Not in phase 1, which has no network code; the question comes with the check in phase 4.*
+- *Continue without: system picker only* comes with window capture in phase 3. Until then, someone who skips the permission can finish setup and try the sample.
 - Every step can be skipped and reopened from Settings.
 - macOS may ask to quit and reopen the app after permission is granted. Setup resumes at the same step.
 - The sample image makes the first success independent of what is on screen.
@@ -34,10 +35,12 @@ flowchart TD
 ### Translate an area
 
 1. Press the shortcut (suggested `⌃⌥T`, changeable). The screen freezes and dims.
-2. Drag over the text. `Esc` cancels. `Space` switches to picking a window. `Return` takes the whole display.
+2. Drag over the text. `Esc` cancels. `Return` takes the whole display. With the keyboard, an arrow key places an area, arrows move it, `⇧` with arrows resizes it (add `⌥` for single points) and `Return` translates it. `Space` switches to picking a window (phase 3).
 3. Blocks show a light shimmer, then the translation, in reading order.
-4. A small toolbar shows: *Japanese to English · On-device*, copy, side panel, change language, close.
-5. Close with `Esc`, a click outside, or by scrolling or switching apps.
+4. A small toolbar shows: *Japanese to English · On-device*, copy (`⌘C`, or `⇧⌘C` for the original), change language, close. The side panel joins it in phase 3.
+5. Close with `Esc`, a click outside, or by scrolling or switching apps or Spaces. After translating a whole display, any click outside the toolbar closes it.
+
+The overlay keeps the frozen picture under the translations. A menu that was open when the shortcut was pressed has closed by then, and the translations would otherwise float over something else.
 
 ### Translate the display
 

@@ -1,4 +1,8 @@
 import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import OverglossCore
 
 /// An engine whose behaviour a test decides. It "translates" by writing the target in front.

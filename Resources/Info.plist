@@ -36,7 +36,5 @@
 	<string>MIT licence</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
-	<key>NSScreenCaptureUsageDescription</key>
-	<string>Overgloss reads the text in the area you choose and translates it on this Mac.</string>
 </dict>
 </plist>

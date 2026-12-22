@@ -179,21 +179,24 @@ The app is open source so that its privacy claims can be tested, not just believ
 ```text
 overgloss/
   docs/
-  App/                    Xcode app target, assets, entitlements
+  Package.swift           everything is a Swift package; there is no Xcode project
+  Resources/              Info.plist, entitlements, icon
+  scripts/                build and sign the app, make the certificate, network check
   Sources/
     OverglossCore/        pure logic, builds on Linux
-    OverglossMac/         capture, OCR, language, overlay
+    OverglossMac/         capture, Vision, language tools, shortcuts, clipboard
+    OverglossApp/         menu bar item, area selector, overlay, setup, settings
     EngineApple/
-    EngineLlama/
+    OverglossTestSupport/ fakes and the engine contract, used by tests only
+    EngineLlama/          phase 2a, like the four below
     OCRTesseract/         Tesseract wrapper
     Helper/               the no-network process hosting both
     Egress/               the only network code: downloads, later cloud
     EngineCloud/          after 1.0
   Tests/
     CoreTests/            fast, run on Linux and macOS
-    MacTests/             need a Mac
+    MacTests/             need a Mac; fixtures are drawn when the tests run
     EngineContractTests/  the same suite run against every engine
-    Fixtures/             screenshots with expected text
   tools/
     spikes/               throwaway experiments
     quality/              Python scripts for accuracy reports
