@@ -1,0 +1,176 @@
+# 8. Implementation plan
+
+Phases are ordered so the riskiest unknowns are settled first and each phase leaves something usable. Sizes are relative (S, M, L). There are no dates, because they depend on who builds it and how much time they have.
+
+```mermaid
+flowchart LR
+    P0[0 Spikes] --> P1a[1a Walking skeleton]
+    P1a --> P1b[1b First version: Apple]
+    P1b --> PreK([Preview: Korean testers])
+    PreK --> P2a[2a Translate into more languages]
+    P2a --> Pre([Preview: more languages])
+    Pre --> P2b[2b Read more scripts]
+    P2b --> P3[3 Better overlay]
+    P3 --> P4[4 Release 1.0]
+    P4 --> P5[5 Live mode]
+    P5 --> P6[6 Later]
+```
+
+**The smallest useful version is 1b**, because Korean comes first and Apple should handle all of it. Languages Apple lacks, such as Bengali, start working in 2a (translating into them) and 2b (reading them).
+
+## Phase 0: spikes (M)
+
+Small throwaway programs. Each answers one question. They don't all have to finish before phase 1 starts; the second column shows what each one blocks.
+
+| Spike | Blocks | Question | Passes if | If it fails |
+|---|---|---|---|---|
+| **S1** | 1b | Does the permission survive an update signed with the same self-signed certificate? | On a Mac that has never seen the certificate (a virtual one is fine), using builds downloaded in a browser: install v1, grant, install v2, still granted. `codesign -d -r -` shows the same requirement for both | Users re-grant per update, or join the Developer Program |
+| **S2** | 1b | What do Vision and Translation really support? | Language tables printed from the APIs on each macOS version we have. In a Swift 6 app: headless translation works, and still works after a job is cancelled. Vision reads one image holding several languages. **Korean first**: Vision reads 30 real Korean interface lines, with English and numbers, at 2% error or less; and a Korean speaker rates at least 24 of 30 Apple translations usable in each direction (*start value*) | Update these docs. If Korean reading fails, move Tesseract up into 1b; if Korean translation is poor, move Hy-MT3 up |
+| **S3** | 1b, 5 | Can an overlay sit over full-screen apps and receive keys? For live mode: pass clicks and stay out of our own capture? | `Esc` and hold-`⌥` work without Accessibility; shown on two displays | Close with the mouse only; use the side panel |
+| **S4** | 2a | Is Hy-MT3 good and fast enough? | A fluent speaker rates at least 24 of 30 interface strings usable (*start value*) in Bengali and in one more language Apple lacks. On a named base chip, with the model loaded, first words appear within 2.5 s. S4 also **sets** three limits from what it measures: cold start, a 60-block screen, and the speed below which the app suggests the 1.8B | Try TranslateGemma or the 30B; ship only languages that pass; make the 1.8B the default if the 7B is too slow |
+| **S5** | 2a | Do our parts run together under our signature? | Sandbox, hardened runtime, statically linked llama.cpp using the GPU inside a helper process with no network access, reading a model file the app downloaded | Run in the app's own process and record the risk; drop the sandbox last |
+| **S6a** | 2b | Does Tesseract hold up on real Mac text? | Screenshots of real windows through command-line Tesseract, for Bengali, Hindi, Tamil, Hebrew, and Persian or Urdu. Includes English, digits and dark mode. For 3 of the 5: at most 2% error on plain lines, 5% on lines with English, and every number right (using the Marathi model for Hindi numbers) | Try PaddleOCR-VL; ship failing languages as Beta |
+| **S6b** | 2b | Can we tell what Vision missed? | The whole [reading process](06-technical-design.md#reading-text), using Vision's own rectangles, finds 95% of unread lines, mixed lines included. 50 lines × 3 models take under 2 s (*start value*) | Let the user mark the language of an area by hand |
+
+S6a has a head start from a [first run on Linux](09-language-support.md#what-we-measured). S4 can begin the same way, with llama.cpp's command-line tool and a Python script; neither needs Swift.
+
+**Done when** each spike has a one-paragraph result in `docs/spikes/`, and the decision log is updated.
+
+### Testing with one Mac
+
+The plan assumes one 16 GB Mac. What it can't cover:
+
+| Need | Answer |
+|---|---|
+| A clean Mac for S1, install and Gatekeeper tests | A macOS virtual machine on the same Mac, reset before each test [T] |
+| A second macOS version | Another virtual machine. Screen capture and Apple Translation may behave differently there [T], so confirm important results on real hardware |
+| An 8 GB Mac, and other chips | Volunteers, using the previews. Until then the 1.8B on 8 GB is marked untested |
+| A second display | Any monitor or TV. If there is none, a volunteer |
+
+## Phase 1a: walking skeleton (S)
+
+One fixed shortcut, capture the display, Vision, Apple Translation with a language pack already installed, plain text in a panel. No settings, no tests, no polish.
+
+**Done when** a Korean dialog is translated into English on your own Mac.
+
+It exists to meet every Apple framework once, before building structure around guesses.
+
+## Phase 1b: first version (L)
+
+*Translate an area or display, drawn in place.* Features F1 to F9. The skeleton is replaced piece by piece, so the app works after every step.
+
+1. Swift package, `PRIVACY.md`, `SECURITY.md`, signing script, hosted CI for the core, the build and Vision fixtures.
+2. `ui` and `doc` fixtures for the languages Vision reads, Korean first.
+3. Core types and coordinate conversion (tests 1 to 3).
+4. Capture adapter, menu bar item, shortcuts, area selector.
+5. Vision adapter and block grouping (tests 4 to 9).
+6. Language resolver (tests 10 to 15).
+7. Engine protocol, contract suite, Apple engine and language downloads.
+8. Coordinator (tests 21 to 23).
+9. Layout planner and overlay, simple version, including right-to-left text and measured line heights: Arabic, Hebrew and Hindi are Apple languages.
+10. Setup flow and error messages.
+
+**Done when** someone given a DMG and a one-page install note can finish setup and translate a Korean dialog into English, and an English one into Korean, without help; the phase 1 reading and language gates pass; a network monitor shows no connections from the app.
+
+**Then share a preview** with a few Korean speakers.
+
+Apple Translation and llama.cpp tests need downloads a hosted CI machine probably can't approve. They run on your Mac with `make test-mac` before each merge. Don't attach a self-hosted runner to a public repository: it would run strangers' code.
+
+## Phase 2a: translate into more languages (L)
+
+*Everything Apple can't translate.* Features F13 and F14.
+
+1. Egress gateway and model downloads: list, resume, disk-space check, checksum, removal.
+2. Helper process with llama.cpp: loading, unloading, cancelling, partial text.
+3. Prompts, output checks and the contract suite.
+4. Automatic choice between Apple and Hy-MT3 (tests 16 to 20).
+5. Setup and settings for languages that need the AI model; manual source override.
+6. Check line heights for Bengali, Khmer, Burmese and Urdu.
+
+**Done when** an English dialog appears in Bengali with the network off, within the limit S4 set, and the contract suite passes.
+
+**Then share a preview** with 5 to 10 people who speak these languages. Fluent testers are the scarcest thing this project needs, so find them early.
+
+## Phase 2b: read more scripts (L)
+
+*Everything Apple can't read.* Feature F19.
+
+1. Tesseract in the helper process, with its model downloads.
+2. OCR router (tests 24 to 30).
+3. "Languages I read" in setup and settings, with support levels.
+4. `scripts` fixtures and the first report per language.
+
+**Done when** a Bengali dialog containing English and numbers is read and translated with the network off; and 10 languages Apple lacks each have a recorded error rate, a number check and a 30-item speaker rating with hard failures counted, whatever level results.
+
+## Phase 3: better overlay (M)
+
+Features F10 to F12.
+
+1. Window capture.
+2. Colour matching, text fitting, vertical text.
+3. Side panel, peek key, per-app rules (including "Always for this app").
+4. Overlay snapshot tests and the accessibility pass.
+
+**Done when**, across all fixtures, no translated boxes overlap, no text is under 9 pt, and contrast is at least 4.5:1.
+
+## Phase 4: release 1.0 (M)
+
+1. Signed DMG and own Homebrew tap. Releases are signed by hand; the certificate is never in CI.
+2. "New version available" check, if the user agreed to it. It opens the download page.
+3. *Report a problem*: helps the user find the macOS crash report and shows its contents before anything is shared.
+4. Install guide with pictures of the Gatekeeper steps.
+5. Check `PRIVACY.md` against the [architecture](04-architecture.md#privacy-boundary), and publish the ["check it yourself"](04-architecture.md#privacy-anyone-can-check) steps.
+6. Beta with 10 to 20 people across several languages.
+7. **Decide again on the Developer Program**, using what the beta shows about install problems.
+
+**Done when** the manual checklist passes on two macOS versions, and testers report no unresolved crash or privacy bug over 14 days of use.
+
+## Phase 5: live mode (L)
+
+Feature F18. It adds no language, and a free app already does it, so it waits until after 1.0.
+
+1. Frame stream, change detection, settling.
+2. Near-match cache and flicker control.
+3. Click-through overlay and controls.
+4. Battery and heat measurements.
+
+**Done when**, over a 10-minute clip with subtitles, no block is redrawn while its source text is unchanged, the overlay never translates itself, and CPU use while nothing changes is under 3% (*target*).
+
+## Phase 6: later
+
+- Better reading for scripts still at Beta.
+- Automatic updates with Sparkle, once there is a Developer ID.
+- Cloud engines with the user's own key, blocklist and redaction (F15, F17). Only if users ask.
+- Glossary (F16), local history (F20), read aloud (F21).
+- Windows, reusing the core's rules, prompts and fixtures.
+
+## Risks
+
+| Risk | Likelihood | Impact | Response |
+|---|---|---|---|
+| Builder is new to Swift and AppKit | High | High | Skeleton first; keep logic in the pure core |
+| Hy-MT3 is weak on less common languages | Medium | High | S4 and per-language checks; support levels; engines are swappable |
+| The 7B is too slow on a base 16 GB Mac | High | High | S4; choose the model by measured speed; show partial text |
+| Tesseract does much worse on real screens | Medium | High | S6a before building on it; PaddleOCR-VL as backup |
+| Many languages, few fluent testers | High | Medium | Preview after 2a; honest support levels |
+| Self-signed updates lose permission | Medium | High | S1 first; the Developer Program is the way out |
+| Signing certificate expires | Certain if left at the default | High | Create it with 10 years or more and note the date |
+| People abandon setup at the Gatekeeper warning | High for the public | High | Clear guide; notarize before a wide launch |
+| A macOS update changes capture prompts | Medium | High | Test each beta; keep the system-picker fallback |
+| Translated text does not fit | High | Medium | Fitting rules, side panel |
+| Free rivals already do most of this | High | Medium | Lead with language coverage |
+
+## Definition of done for any task
+
+- Tests written first where the test plan asks for it, and all pass.
+- No new network use outside the gateway, no user text in logs.
+- Docs updated when behaviour or a decision changes.
+- Works in light and dark mode, and from the keyboard.
+
+## First week
+
+1. Try SwiftyCrow on Korean apps and write down what it does poorly.
+2. Install Xcode and get a signed, empty menu bar app running.
+3. Run the Korean part of **S2**: does Vision read it, and are Apple's translations good enough? Everything in phase 1 rests on this.
+4. Run **S1**, with a virtual Mac as the clean machine.
+5. If time allows, start **S4** from the command line, with Korean for comparison and one language Apple lacks.

@@ -1,0 +1,237 @@
+# 4. Architecture
+
+## Principles
+
+1. **Private by structure.** Translating makes no network request, because the network code is not in its path and the helper process has no network right.
+2. **A pure core with thin adapters.** Logic has no Apple imports, so it can be tested without a Mac and reused elsewhere.
+3. **Swappable engines.** OCR and translation sit behind protocols.
+4. **Show something early.** Blocks appear as they are translated.
+
+## Components
+
+```mermaid
+flowchart TB
+    subgraph UI["App layer: SwiftUI and AppKit"]
+        Menu[Menu bar and shortcuts]
+        Select[Area selector]
+        Overlay[Overlay and side panel]
+        Settings[Settings and setup]
+    end
+    subgraph Core["OverglossCore: pure Swift, no Apple UI or OS imports"]
+        Coord[Translation coordinator]
+        Group[Block grouper]
+        Lang[Language resolver]
+        Cache[Translation cache]
+        Route[Engine router and privacy policy]
+        Fit[Layout planner]
+    end
+    subgraph Mac["OverglossMac: adapters"]
+        Cap[ScreenCaptureKit]
+        OCR[OCR router: Vision, then Tesseract]
+        NL[Language identifier]
+    end
+    subgraph Engines["Translation engines"]
+        Apple[Apple Translation]
+    end
+    subgraph Helper["Helper process: no network"]
+        Llama[Hy-MT3 through llama.cpp]
+        Tess[Tesseract]
+    end
+    Down[Downloader and version check]
+    Gate[Egress gateway: the only network code]
+    Net((Internet))
+
+    Menu --> Coord
+    Select --> Coord
+    Settings --> Route
+    Coord --> Cap
+    Coord --> OCR
+    Coord --> Group
+    Coord --> Lang
+    Lang --> NL
+    Coord --> Cache
+    Coord --> Route
+    Coord --> Fit
+    Fit --> Overlay
+    Route --> Apple
+    Route --> Llama
+    OCR --> Tess
+    Settings --> Down
+    Down --> Gate
+    Gate --> Net
+```
+
+Cloud engines, if added after 1.0, would join the translation engines and use the same gateway. The coordinator depends on protocols; the arrows to adapters show who is called at run time, not an import.
+
+| Component | Responsibility | Must not |
+|---|---|---|
+| Coordinator | Runs one job from capture to overlay; cancels it when a new one starts | Know which engine is used |
+| Block grouper | Turns OCR lines into paragraphs, labels and columns | Call OCR |
+| Language resolver | Picks a source language per block | Translate |
+| Cache | Avoids translating the same text twice; in memory only | Write to disk |
+| OCR router | Reads with Vision, then Tesseract where Vision failed or can't be trusted | Run models that no ticked language needs |
+| Engine router | Apple if it supports the pair, else the local AI | Move to a less private tier |
+| Layout planner | Works out font size, colour and box for each translation | Draw |
+| Egress gateway | Every HTTP request, against a fixed host list | Be bypassed (enforced in CI) |
+
+## One translation, start to finish
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant App
+    participant Capture
+    participant OCR
+    participant Core
+    participant Engine
+    participant Overlay
+    User->>App: Shortcut
+    App->>Capture: Freeze all displays
+    Capture-->>App: Images
+    App->>User: Selection layer
+    User->>App: Drags an area
+    App->>OCR: Cropped image, native pixels
+    OCR-->>Core: Vision's lines, boxes, languages
+    Core->>Core: Group, detect language, check cache
+    Core->>Overlay: Placeholders on each block
+    Core->>Engine: Blocks grouped by language
+    loop As results arrive
+        Engine-->>Core: Block ID and translation
+        Core->>Overlay: Draw this block
+    end
+    opt A ticked language needs Tesseract
+        OCR-->>Core: Second batch, new and replaced lines
+        Core->>Engine: Only the blocks that changed
+        Engine-->>Core: Translations
+        Core->>Overlay: Redraw those blocks
+    end
+    User->>Overlay: Esc, click outside or scroll
+    Overlay->>Core: Discard images and text
+```
+
+## Privacy boundary
+
+```mermaid
+flowchart LR
+    subgraph Local["Stays on the Mac, always"]
+        Shot[Screenshot] --> Text[Recognised text]
+        Text --> AppleT[Apple Translation]
+        Text --> HyT[Hy-MT3]
+    end
+    Text -. "only in cloud mode, after blocklist and redaction" .-> CloudT[Chosen provider]
+```
+
+| Data | Where it lives | How long |
+|---|---|---|
+| Screenshot | Memory | Until OCR ends, or the overlay closes if the background is reused |
+| Text and translations | Memory | Until the overlay closes; the cache is cleared on quit |
+| Copied text | Clipboard, marked for this Mac only so it is not sent to the user's other devices | Until something else is copied. Clipboard managers can see it |
+| Settings | App preferences | Until changed |
+| API keys (after 1.0) | Keychain | Until removed |
+| History | Nowhere by default | If switched on: local, with an expiry the user sets |
+| Diagnostics | Local log: timings, counts and error codes, **never content** | 7 days |
+
+macOS may move any memory to its swap file. We can't prevent that.
+
+### Network requests the app can ever make
+
+| Request | When |
+|---|---|
+| Model download (AI or Tesseract) | User clicks Download; file verified by SHA-256 |
+| New-version check | Only if the user agrees during setup |
+| Chosen cloud provider (after 1.0) | Cloud mode is on and the user translates |
+
+Apple's language downloads are made by macOS, not by us. Apple may also collect our bundle ID and the language pair, never the text. [P]
+
+### Threats considered
+
+| Threat | Defence |
+|---|---|
+| Screen text contains instructions for the local AI | No tools. Screen text can never become a control token. Background text comes only from the same window. Output length is limited and drawn as plain text. **What remains**: a hostile page could make its own translation misleading |
+| Crafted text or a bad model file exploits Tesseract or llama.cpp | Helper process with no network and no file access beyond its models; raw pixels only; pinned versions, updated when advisories appear |
+| Secrets on screen sent to the cloud (after 1.0) | Off by default, app blocklist, redaction of keys, card numbers and emails, clear cloud badge |
+| Tampered model file | Pinned address and checksum |
+| Fake new version | Certificate kept offline, releases signed by hand. The app never installs anything itself |
+| API key leaks through logs (after 1.0) | A key type that prints as `<redacted>`, plus a test |
+| Another app reads our overlay | Not preventable: anything with screen permission sees the screen |
+
+## Privacy anyone can check
+
+The app is open source so that its privacy claims can be tested, not just believed.
+
+| What we publish | What it lets people check |
+|---|---|
+| All source code, and the exact commit of each release | What the app does |
+| Build steps that need only Xcode and a free certificate | They can run their own copy, and skip the Gatekeeper warning |
+| `PRIVACY.md`: every request the app can make, and what is stored | Our promise, in plain words |
+| The CI check that finds network code outside one folder | The promise is enforced |
+| "Check it yourself" steps with a network monitor and Wi-Fi off | Translating works with no connection |
+| `SECURITY.md` | How to report a problem privately |
+| Exact versions, addresses and checksums of every model and library | Nothing was swapped |
+
+- No analytics and no crash uploads, ever. Users may choose to attach a report themselves.
+- We don't promise that a self-built copy matches the released one byte for byte, because signatures differ.
+- Issue templates warn people **not to post screenshots of private content**.
+- The signing certificate is never in the repository, its secrets or CI.
+
+## Repository layout
+
+```text
+overgloss/
+  docs/
+  App/                    Xcode app target, assets, entitlements
+  Sources/
+    OverglossCore/        pure logic, builds on Linux
+    OverglossMac/         capture, OCR, language, overlay
+    EngineApple/
+    EngineLlama/
+    OCRTesseract/         Tesseract wrapper
+    Helper/               the no-network process hosting both
+    Egress/               the only network code: downloads, later cloud
+    EngineCloud/          after 1.0
+  Tests/
+    CoreTests/            fast, run on Linux and macOS
+    MacTests/             need a Mac
+    EngineContractTests/  the same suite run against every engine
+    Fixtures/             screenshots with expected text
+  tools/
+    spikes/               throwaway experiments
+    quality/              Python scripts for accuracy reports
+```
+
+## Decision log
+
+| # | Decision | Alternatives | Why | Revisit if |
+|---|---|---|---|---|
+| D1 | Native Swift app | Tauri or Electron with Vue | See below | Windows becomes the priority |
+| D2 | macOS 26 or later | macOS 15 with a hidden SwiftUI view | Headless translation removes a fragile workaround | Many users are on macOS 15 |
+| D3 | Apple silicon only | Universal build | Local AI needs it; halves the testing | Real demand from Intel users |
+| D4 | OCR first, then translate text | Send the image to a vision model | Private, faster, gives exact positions, any engine works | Vision models give reliable positions locally |
+| D5 | Apple Translation as default | Local AI as default | Owner's decision. No large download | Tests show a large quality gap |
+| D5a | Hy-MT3 automatically where Apple lacks the pair | Ask every time | Both are on-device, so privacy does not change | Users find mixed engines confusing |
+| D5b | Tesseract where Vision can't read | PaddleOCR-VL, cloud vision | Small, and 17 of 20 languages passed on plain text | S6 fails on real windows |
+| D6 | Hy-MT3 as the local AI | TranslateGemma, Hy-MT2 | Licence, 102 languages | Phase 0 results disagree |
+| D6a | 7B where measured speed allows, otherwise 1.8B | Choose by memory alone | The 7B is far better, but may be too slow on a base chip | S4 results |
+| D7 | llama.cpp, linked statically | Its ready-made XCFramework, Ollama, MLX | One install; a self-signed app is not expected to load the XCFramework | MLX gains support and is much faster |
+| D8 | No server. Cloud engines wait until after 1.0, with the user's own keys | Our own proxy; cloud in 1.0 | We never see user text; on-device meets the goal | Users ask for cloud quality |
+| D8a | MIT licence | Apache 2.0, GPL-3.0 | Short, well known, compatible with our dependencies. Unlike Apache 2.0 it has no explicit patent grant; unlike GPL it allows closed copies | Closed copies become a problem |
+| D9 | Never fall back to a less private engine | Silent fallback | A surprise upload breaks trust | Never |
+
+### Changes made after review
+
+Five reviewers with different specialities read this plan. These are the decisions their findings changed.
+
+| # | Decision | Why |
+|---|---|---|
+| D10 | No automatic updates before a Developer ID | Sparkle needs library checks turned off, an extra sandbox exception and its own network code, and by default a leaked certificate alone could push an update |
+| D11 | llama.cpp and Tesseract run in a helper process with no network | They are C and C++ code reading untrusted pixels, in an app that can see the screen |
+| D12 | Phase 2 is split: translate into more languages first, then read more scripts | The first half is smaller and useful alone; testers can start sooner |
+| D13 | Live mode moves after 1.0 | It adds no language and delayed all outside testing |
+| D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse |
+| D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone |
+
+### D1: why not Vue and Tauri, given your stack?
+
+It is a fair question, since a Vue interface would be faster for you to write. But nearly all the difficult work here (capture, OCR, translation, click-through overlays) is macOS API work. With Tauri you would still write that in Swift, then add a bridge and a web view on top. The remaining UI is one menu, one settings window and a setup flow.
+
+Pick Tauri instead if Windows must ship soon after macOS, or if you would rather not maintain SwiftUI. Core, adapters and engines keep the same boundaries either way.
