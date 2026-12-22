@@ -25,7 +25,7 @@ func block(_ id: Int, _ text: String, hint: String? = nil) -> TextBlock {
 
 let retina = DisplayGeometry(id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900), scale: 2)
 
-func picture(width: CGFloat = 800, height: CGFloat = 600, color: RGBColor = .white) -> CapturedImage {
+func picture(width: CGFloat = 800, height: CGFloat = 600, color: PixelColor = .white) -> CapturedImage {
     CapturedImage(
         source: FakePixels(width: width, height: height, color: color),
         placement: ImagePlacement(display: retina))

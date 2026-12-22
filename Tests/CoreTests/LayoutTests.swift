@@ -147,10 +147,10 @@ struct LayoutTests {
     }
 
     @Test("text is always readable on its background", arguments: [
-        TextColors(text: RGBColor(red: 0.6, green: 0.6, blue: 0.6), background: .white),
-        TextColors(text: RGBColor(red: 0.3, green: 0.3, blue: 0.3), background: .black),
-        TextColors(text: RGBColor(red: 0.5, green: 0.5, blue: 0.5), background: RGBColor(red: 0.5, green: 0.5, blue: 0.5)),
-        TextColors(text: RGBColor(red: 1, green: 1, blue: 0), background: RGBColor(red: 0.2, green: 0.7, blue: 0.3)),
+        TextColors(text: PixelColor(red: 0.6, green: 0.6, blue: 0.6), background: .white),
+        TextColors(text: PixelColor(red: 0.3, green: 0.3, blue: 0.3), background: .black),
+        TextColors(text: PixelColor(red: 0.5, green: 0.5, blue: 0.5), background: PixelColor(red: 0.5, green: 0.5, blue: 0.5)),
+        TextColors(text: PixelColor(red: 1, green: 1, blue: 0), background: PixelColor(red: 0.2, green: 0.7, blue: 0.3)),
     ])
     func contrast(colors: TextColors) throws {
         let box = original(1, CGRect(x: 0, y: 0, width: 400, height: 30), colors: colors)
@@ -161,7 +161,7 @@ struct LayoutTests {
 
     @Test("colours are read off the picture")
     func sampling() throws {
-        let blue = RGBColor(red: 0, green: 0.2, blue: 0.9), cream = RGBColor(red: 1, green: 0.97, blue: 0.9)
+        let blue = PixelColor(red: 0, green: 0.2, blue: 0.9), cream = PixelColor(red: 1, green: 0.97, blue: 0.9)
         let strokes = stride(from: CGFloat(110), to: 200, by: 9).map { (CGRect(x: $0, y: 52, width: 3, height: 16), blue) }
         let source = FakePixels(width: 400, height: 200, color: cream, patches: strokes)
         let colors = try #require(ColorSampler.colors(of: CGRect(x: 105, y: 50, width: 100, height: 20), in: source))

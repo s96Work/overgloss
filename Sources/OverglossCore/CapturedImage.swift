@@ -9,16 +9,16 @@ public struct PixelPatch: Sendable, Equatable {
     public let width: Int
     public let height: Int
     /// Row by row from the top left.
-    public let colors: [RGBColor]
+    public let colors: [PixelColor]
 
-    public init(width: Int, height: Int, colors: [RGBColor]) {
+    public init(width: Int, height: Int, colors: [PixelColor]) {
         precondition(colors.count == width * height, "a patch needs one colour per pixel")
         self.width = width
         self.height = height
         self.colors = colors
     }
 
-    public subscript(x: Int, y: Int) -> RGBColor { colors[y * width + x] }
+    public subscript(x: Int, y: Int) -> PixelColor { colors[y * width + x] }
 }
 
 /// The pixels of a capture. The macOS adapter wraps a `CGImage`; tests use plain colours.

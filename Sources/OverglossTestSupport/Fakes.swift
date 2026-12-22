@@ -146,10 +146,10 @@ public struct FakeWords: WordChecking {
 /// A picture of one colour, with rectangles of other colours on it.
 public struct FakePixels: PixelSource {
     public let size: CGSize
-    private let base: RGBColor
-    private let patches: [(rect: CGRect, color: RGBColor)]
+    private let base: PixelColor
+    private let patches: [(rect: CGRect, color: PixelColor)]
 
-    public init(width: CGFloat, height: CGFloat, color: RGBColor = .white, patches: [(CGRect, RGBColor)] = []) {
+    public init(width: CGFloat, height: CGFloat, color: PixelColor = .white, patches: [(CGRect, PixelColor)] = []) {
         size = CGSize(width: width, height: height)
         base = color
         self.patches = patches.map { ($0.0, $0.1) }
@@ -160,7 +160,7 @@ public struct FakePixels: PixelSource {
         guard !area.isNull, area.width >= 1, area.height >= 1 else { return nil }
         let shrink = max(1, max(area.width, area.height) / CGFloat(maxSide))
         let width = max(1, Int(area.width / shrink)), height = max(1, Int(area.height / shrink))
-        var colors: [RGBColor] = []
+        var colors: [PixelColor] = []
         for y in 0..<height {
             for x in 0..<width {
                 let point = CGPoint(

@@ -64,7 +64,7 @@ struct GroupingTests {
 
     @Test("6: a heading in another colour stays separate")
     func coloredHeading() async {
-        let blue = TextColors(text: RGBColor(red: 0, green: 0.3, blue: 1), background: .white)
+        let blue = TextColors(text: PixelColor(red: 0, green: 0.3, blue: 1), background: .white)
         let black = TextColors(text: .black, background: .white)
         let result = await texts([
             line("Read the whole release note here", y: 0, width: 320, colors: blue),

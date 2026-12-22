@@ -176,7 +176,7 @@ final class BlockView: FlippedView {
 }
 
 extension NSColor {
-    convenience init(_ color: RGBColor) {
+    convenience init(_ color: PixelColor) {
         self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
     }
 }

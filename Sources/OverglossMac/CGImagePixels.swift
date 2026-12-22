@@ -26,13 +26,13 @@ public struct CGImagePixels: PixelSource, @unchecked Sendable {  // CGImage is i
         context.draw(part, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let data = context.data else { return nil }
         let bytes = data.assumingMemoryBound(to: UInt8.self)
-        var colors: [RGBColor] = []
+        var colors: [PixelColor] = []
         colors.reserveCapacity(width * height)
         for y in 0..<height {
             for x in 0..<width {
                 let pixel = bytes + y * context.bytesPerRow + x * 4
                 colors.append(
-                    RGBColor(red: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255, blue: Double(pixel[2]) / 255))
+                    PixelColor(red: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255, blue: Double(pixel[2]) / 255))
             }
         }
         return PixelPatch(width: width, height: height, colors: colors)

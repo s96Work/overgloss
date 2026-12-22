@@ -10,6 +10,7 @@ final class AppWindows {
     private var settings: NSWindow?
     private var download: NSWindow?
     private var downloadClosed: NSObjectProtocol?
+    private var downloadFinished: ((Bool) -> Void)?
 
     init(model: AppModel) { self.model = model }
 
@@ -39,24 +40,27 @@ final class AppWindows {
     /// or said no.
     func showDownload(_ pair: LanguagePair, finished: @escaping (Bool) -> Void) {
         download?.close()
-        var finished: ((Bool) -> Void)? = finished
+        downloadFinished = finished
         let window = make("Download Languages", DownloadWindowView(pair: pair) { [weak self] isDone in
-            finished?(isDone)
-            finished = nil
+            self?.finishDownload(isDone)
             self?.download?.close()
         })
         downloadClosed = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                finished?(false)
-                finished = nil
-                if let token = self?.downloadClosed { NotificationCenter.default.removeObserver(token) }
-                self?.downloadClosed = nil
-            }
+            MainActor.assumeIsolated { self?.finishDownload(false) }
         }
         download = window
         present(window)
+    }
+
+    /// Only the first answer counts: closing the window after a download isn't a "no".
+    private func finishDownload(_ isDone: Bool) {
+        if let token = downloadClosed { NotificationCenter.default.removeObserver(token) }
+        downloadClosed = nil
+        let finished = downloadFinished
+        downloadFinished = nil
+        finished?(isDone)
     }
 
     private func make(_ title: String, _ content: some View) -> NSWindow {

@@ -82,7 +82,7 @@ struct GeometryTests {
     @Test("solid black is recognised as protected content")
     func solidBlack() {
         #expect(picture(color: .black).isSolidBlack)
-        #expect(!picture(color: RGBColor(red: 0.05, green: 0.05, blue: 0.05)).isSolidBlack)
+        #expect(!picture(color: PixelColor(red: 0.05, green: 0.05, blue: 0.05)).isSolidBlack)
     }
 
     @Test("small text is enlarged before reading, unless the picture would get too big")
