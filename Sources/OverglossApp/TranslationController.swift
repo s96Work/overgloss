@@ -94,6 +94,7 @@ final class TranslationController {
     /// The same text with another target or source, without a new capture.
     private func translateAgain(correction: SourceCorrection?) {
         flow?.cancel()
+        generation = nil
         flow = Task {
             await follow(
                 await model.coordinator.translateAgain(preferences: model.settings.preferences, correction: correction))
@@ -118,10 +119,15 @@ final class TranslationController {
 
     /// Forgets the picture and the text as soon as the overlay is gone.
     private func stop() {
-        flow?.cancel()
-        let closing = generation
+        let ending = flow, closing = generation
+        ending?.cancel()
+        flow = nil
         generation = nil
-        guard let closing else { return }
-        Task { await model.coordinator.cancel(generation: closing) }
+        Task {
+            if let closing { await model.coordinator.cancel(generation: closing) }
+            // Closed before the job's first news arrived, so its number wasn't known yet.
+            await ending?.value
+            if flow == nil { await model.coordinator.cancel() }
+        }
     }
 }

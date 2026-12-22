@@ -233,6 +233,15 @@ Five reviewers with different specialities read this plan. These are the decisio
 | D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse |
 | D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone |
 
+### Changes made while building phase 1
+
+| # | Decision | Why |
+|---|---|---|
+| D16 | A Swift package and a build script, no Xcode project | The whole build is readable text, and works the same by hand and in CI |
+| D17 | Our own small shortcut wrapper instead of the KeyboardShortcuts package | About 100 lines around a system call. The first version has no third-party code to trust |
+| D18 | The overlay shows the frozen picture under the translations | Menus and tooltips close when a shortcut is used, and videos move on. Without the picture, translations would float over something else |
+| D19 | No network right in the sandbox until a feature needs it | Phase 1 has no network code, so the app can prove it |
+
 ### D1: why not Vue and Tauri, given your stack?
 
 It is a fair question, since a Vue interface would be faster for you to write. But nearly all the difficult work here (capture, OCR, translation, click-through overlays) is macOS API work. With Tauri you would still write that in Swift, then add a bridge and a web view on top. The remaining UI is one menu, one settings window and a setup flow.
