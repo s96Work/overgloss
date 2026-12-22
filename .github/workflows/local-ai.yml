@@ -1,0 +1,46 @@
+name: Local AI
+# Runs the real Hy-MT3 1.8B through our prompts and checks, on Linux, where minutes are cheap.
+on:
+  push:
+    branches: ["phase-*/**"]
+    paths:
+      - "Sources/EngineLlama/**"
+      - "Sources/HelperCore/**"
+      - "Sources/LlamaNative/**"
+      - "Sources/LlamaRuntime/**"
+      - "Tests/EngineLlamaTests/**"
+      - "Tests/HelperTests/**"
+      - "scripts/deps/**"
+      - ".github/workflows/local-ai.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-ai-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  model:
+    name: Real model on Linux
+    runs-on: ubuntu-24.04
+    container: swift:6.2
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: apt-get update -qq && apt-get install -yqq cmake ninja-build curl zstd > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: .build/deps/llama
+          key: llama-linux-${{ hashFiles('scripts/deps/**') }}
+      - name: Build llama.cpp
+        run: test -f .build/deps/llama/lib/libllama-all.a || scripts/deps/build-llama.sh
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: hy-mt3-1.8b-q8-0296962
+      - name: Fetch the model
+        run: scripts/fetch-model.sh models
+      - run: swift test --filter 'HelperTests|EngineLlamaTests' --skip RealModel
+      - name: The real model
+        env:
+          OVERGLOSS_MODEL: ${{ github.workspace }}/models/Hy-MT3-1.8B-Q8_0.gguf
+        run: swift test --skip-build --no-parallel --filter RealModel

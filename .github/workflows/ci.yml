@@ -44,6 +44,8 @@ jobs:
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE="$(git merge-base origin/main HEAD)"
           files="$(git diff --name-only "$BEFORE" HEAD)"
           echo "$files"
+          # "[no mac]" in the last commit message saves the minutes while work is going on.
+          if git log -1 --format=%B | grep -qF '[no mac]'; then files=""; fi
           if echo "$files" | grep -qE '\.swift$|^scripts/|^Resources/|^\.github/workflows/ci\.yml$'; then
             echo "mac=true" >> "$GITHUB_OUTPUT"
           else
