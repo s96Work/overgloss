@@ -1,0 +1,137 @@
+# 5. App flow
+
+## First run
+
+```mermaid
+flowchart TD
+    A[Open app] --> B[Welcome: what it does, what stays on your Mac]
+    B --> C[Choose target language]
+    C --> D[Explain Screen Recording, then request it]
+    D --> E{Granted?}
+    E -- Yes --> G[Pick languages you often read]
+    E -- No --> F[Show Settings button and steps]
+    F --> R[Check again when the app regains focus]
+    R --> E
+    F --> P[Continue without: system picker only]
+    P --> G
+    G --> H[Download what those languages need, with sizes shown]
+    H --> I[Set the shortcut]
+    I --> U[Ask about checking for new versions]
+    U --> J[Try it on a sample image]
+    J --> K[Done: lives in the menu bar]
+```
+
+- **Downloads depend on both the target and the languages read.** Someone who reads only English but translates into Bengali still needs the AI model.
+- Reading and translating are checked separately. A language may need Apple's pack, a small reading model, the AI model, or a mix.
+- Large downloads continue in the background, and setup can finish without them. The sample then uses a language that is ready, or waits and offers itself when the download ends.
+- Setup asks once whether the app may check for new versions.
+- Every step can be skipped and reopened from Settings.
+- macOS may ask to quit and reopen the app after permission is granted. Setup resumes at the same step.
+- The sample image makes the first success independent of what is on screen.
+
+## Everyday use
+
+### Translate an area
+
+1. Press the shortcut (suggested `⌃⌥T`, changeable). The screen freezes and dims.
+2. Drag over the text. `Esc` cancels. `Space` switches to picking a window. `Return` takes the whole display.
+3. Blocks show a light shimmer, then the translation, in reading order.
+4. A small toolbar shows: *Japanese to English · On-device*, copy, side panel, change language, close.
+5. Close with `Esc`, a click outside, or by scrolling or switching apps.
+
+### Translate the display
+
+A second shortcut (suggested `⌃⌥F`) skips the selection. It uses the display under the pointer.
+
+### Read the original again
+
+Hold `⌥` to hide the translation. Release to bring it back. The side panel shows both at once.
+
+### Wrong language detected
+
+Click the source language in the toolbar and choose another. Only the affected blocks are translated again. The choice lasts for this capture unless "Always for this app" is ticked (phase 3).
+
+### Live mode (after 1.0)
+
+1. Choose *Live area* in the menu, then drag over subtitles or a chat.
+2. A thin border marks the area. Clicks go through to the app below.
+3. New text is translated once it stops changing.
+4. The badge pauses and resumes; the close button stops it. Live mode also pauses when the display sleeps or the screen locks.
+
+## States of one job
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Capturing: any shortcut
+    Capturing --> Selecting: area shortcut
+    Capturing --> Recognising: display shortcut
+    Selecting --> Idle: Esc
+    Selecting --> Recognising: area chosen
+    Recognising --> Translating: text found
+    Recognising --> Empty: no text
+    Translating --> Showing: first block ready
+    Showing --> Complete: all blocks done
+    Translating --> Failed: engine error
+    Showing --> Partial: some blocks failed
+    Capturing --> Failed: capture error
+    Complete --> Idle: dismissed
+    Partial --> Idle: dismissed
+    Empty --> Idle: dismissed
+    Failed --> Idle: dismissed
+    Partial --> Translating: retry
+    Failed --> Capturing: retry
+```
+
+A new shortcut press in any state cancels the current job and starts again.
+
+## When something goes wrong
+
+| Situation | Message | Action offered |
+|---|---|---|
+| No permission | "Overgloss needs Screen Recording to read this area." | Open Settings |
+| No text found | "No text found here." | Try again |
+| All black | "This content is protected and can't be captured." | None |
+| Already in the target language | "This is already in English." | Change target |
+| Language pack missing | "Japanese isn't downloaded yet." | Download; *Use local AI now* if it is ready |
+| Apple lacks the language, AI model installed | None: the local AI is used and the toolbar says so | |
+| Apple lacks the language, AI model missing | "Bengali needs the AI model (1.9 GB)." The size shown is that of the model suggested for this Mac | Download |
+| Script not recognised | "Overgloss couldn't read this text." | Choose language |
+| Reading model missing | "Bengali needs a small reading model (11 MB)." | Download |
+| Low memory, a smaller model exists | "Not enough free memory for this AI model." | Use the smaller model |
+| Low memory, already the smallest | "Close some apps and try again." | Retry; Apple too, if it supports the pair |
+| Not enough disk space | "The AI model needs 5.2 GB. You have 3.1 GB free." | Use the smaller model, or free up space |
+| Download interrupted | "Download paused at 40%." | Resume |
+| No engine can read this language | "Overgloss can translate into this language but can't read it yet." | None |
+| Cloud: offline | "You're offline." | Translate on this Mac |
+| Cloud: key rejected | "Your Claude key was rejected." | Open Settings |
+| Cloud: rate limit | "Too many requests. Try again in 20 s." | Translate on this Mac |
+| Cloud: declined | "The provider declined this text." | Translate on this Mac |
+
+Rows marked *Cloud* apply only if cloud engines are added after 1.0. Every cloud failure offers the Mac's own engine. None of them switches to another provider.
+
+## Turning on a cloud engine (after 1.0)
+
+1. Settings, Engines, *Cloud (your own key)*. A panel states what is sent (recognised text), what is not (screenshots), how long the provider keeps it, and links to its policy.
+2. Paste a key. The app sends one fixed test sentence, never screen content.
+3. The menu bar icon and toolbar show a **cloud badge** for as long as a cloud engine is active.
+4. Password managers and Messages start on the blocklist. A capture that includes a blocklisted app stays on the Mac.
+
+## Settings
+
+| Section | Contents |
+|---|---|
+| General | Start at login, new-version check, app language |
+| Languages | Target, languages I read, support level of each, downloads, per-app choices |
+| Engines | Automatic (Apple, or local AI where Apple lacks the pair) or AI for everything; model download, size, remove |
+| Overlay | In place or side panel, font size limits, opacity, peek key |
+| Shortcuts | Area, display, window |
+| Privacy | What stays on the Mac, clear everything; cloud controls after 1.0 |
+| About | Version, licences, copy diagnostics (shown before copying) |
+
+## Accessibility
+
+- Overlay text can be read by VoiceOver, block by block in reading order.
+- Contrast of at least 4.5:1 is enforced when picking overlay colours.
+- Reduce Motion replaces the shimmer with a static tint.
+- Every action works from the keyboard; area selection also takes arrow keys.

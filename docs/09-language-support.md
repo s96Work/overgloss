@@ -1,0 +1,123 @@
+# 9. Language support
+
+**Goal: Apple Translation wherever it works, and as many other languages as possible, all on the Mac.**
+
+A language needs two things: something that can **read** it off the screen, and something that can **translate** it. Translating *into* a language needs only the second.
+
+## Who does what
+
+| Step | First choice | When that doesn't cover the language |
+|---|---|---|
+| Read the text | Apple Vision | Tesseract, one small model per language |
+| Translate | Apple Translation | Hy-MT3, the local AI model |
+
+These are two separate questions with two separate lists. Hebrew, for example, is on Apple's translation list, but Vision does not appear to read it. It needs a reading model and no AI model.
+
+Both fallbacks run on the Mac, so using them never changes what leaves it. Neither is downloaded until the user picks a language that needs it.
+
+## Coverage
+
+| Group | Count | Which |
+|---|---|---|
+| **Apple translates it** | 25 languages on macOS 27 | Arabic, Chinese (Simplified), Danish, Dutch, English, Finnish, French, German, Hebrew, Hindi, Indonesian, Italian, Japanese, Korean, Malay, Norwegian, Polish, Portuguese, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian, Vietnamese |
+| **The local AI translates it** | 102 languages and variants | The 25 above, plus Bengali, Urdu, Tamil, Telugu, Marathi, Gujarati, Punjabi, Kannada, Malayalam, Odia, Assamese, Nepali, Sinhala, Persian, Greek, Czech, Romanian, Hungarian, Bulgarian, Khmer, Lao, Burmese, Filipino, Swahili, Amharic, Traditional Chinese and more |
+| **A Tesseract model exists to read it** | 94 of those 102 | No dedicated model for Traditional Mongolian, Arabic-script Kazakh, Waray, Turkmen, Somali, Malagasy, Bashkir and Central Kurdish. Script-wide models may cover some; untested |
+
+- Apple's 25 come from its macOS 27 feature page, "System-Wide Translation". [P] We assume the developer API matches, and that macOS 26 has fewer. [T]
+- **Bengali is not on Apple's list.** [P] Traditional Chinese is listed for iOS but not for macOS. [P]
+- Hy-MT3's 102 come from its own model card. [P] A listed language is not a promise of quality. The maker publishes no score for Bengali alone; it is averaged into a 33-language figure.
+- "A model exists" is not "it reads well". We have measured 20 languages so far, below.
+
+## What we measured
+
+Tesseract 5.3.4 on Linux. Real interface strings (GTK and GNOME Files translations), drawn as black text on white in Noto fonts at 26 px, a typical size on a Retina display. Numbers are the share of characters read wrongly, and our gate is 2%.
+
+- **Plain**: 150 lines per language with no English and no digits. The range is a 95% interval.
+- **With English**: 40 lines that contain English words or digits, read with the language's model alone, then with the English model added.
+
+| Language | Plain | With English: alone | With English: + English model |
+|---|---|---|---|
+| Tamil | 0.0 (0.0 to 0.0) | 20.5 | 2.8 |
+| Gujarati | 0.0 (0.0 to 0.1) | 26.6 | 1.4 |
+| Georgian | 0.0 (0.0 to 0.0) | 19.4 | 2.4 |
+| Hindi | 0.1 (0.0 to 0.4) | 20.4 | 1.8 |
+| Sinhala | 0.1 (0.0 to 0.2) | 21.8 | 2.1 |
+| Punjabi | 0.2 (0.1 to 0.5) | 18.6 | 2.4 |
+| Hebrew | 0.2 (0.0 to 0.3) | 23.4 | 17.4 |
+| Marathi | 0.3 (0.1 to 0.5) | 24.4 | 1.4 |
+| Nepali | 0.3 (0.1 to 0.5) | 19.1 | 2.0 |
+| Kannada | 0.3 (0.1 to 0.5) | 22.9 | 6.2 |
+| Amharic | 0.6 (0.4 to 1.0) | too few lines | too few lines |
+| Assamese | 0.8 (0.5 to 1.3) | 28.5 | 2.1 |
+| Malayalam | 1.2 (0.8 to 1.5) | 22.7 | 3.2 |
+| Burmese | 1.2 (0.8 to 1.7) | 23.2 | 5.5 |
+| Telugu | 1.3 (0.8 to 1.7) | 16.4 | 4.4 |
+| **Bengali** (large model) | **1.4 (0.6 to 2.2)** | 3.5 | 3.5 |
+| Khmer | 1.5 (1.0 to 1.9) | 28.8 | 1.6 |
+| Greek | 2.1 (1.7 to 2.5) | 24.5 | 3.8 |
+| Persian | 2.3 (1.8 to 3.0) | 26.6 | 17.8 |
+| Odia | 6.9 (5.7 to 8.0) | 29.5 | 10.3 |
+
+What this tells us:
+
+1. **On plain text, 17 of 20 are under 2%.** Greek and Persian are just over. Odia fails clearly.
+2. **English inside a line is the real problem.** One model alone misreads about 16% to 30% of such a line. Adding the English model brings most languages down to between 1% and 6%, but not Hebrew, Persian or Odia.
+3. **Don't add English to every line.** It makes plain text worse in several languages: Hindi goes from 0.1 to 1.7, Persian from 2.3 to 6.7. Add it only when the line contains Latin letters or digits.
+4. **Bengali needs the large model** (11 MB), plus the English model beside it. The large model loads English by itself, which is why its two columns match.
+5. **Some models change numbers.** We added "27.3 (1,540)" to 40 lines per language. Seventeen languages got 39 or 40 right. Hindi got 0, Amharic 0 and Burmese 2. For Hindi, the Marathi model reads the same script and got all 40 right with 0.6% errors. The English model helps Amharic (37) and partly Burmese (24).
+6. **Retry blank lines in raw-line mode.** Tesseract sometimes returns nothing for a perfectly clear line. This retry took Punjabi from 8.5% to 0.2%, and it is included in the table.
+7. **Small text works if enlarged.** At 13 px, doubled in size first, 16 of 20 are under 2%. Khmer (2.8) joins Greek, Persian and Odia above it.
+8. **It can tell scripts apart.** The most confident of 18 models had the right script on 115 of 120 lines. It cannot tell apart languages that share a script.
+
+**Limits.** Synthetic, one font family, not on a Mac. The mixed lines lean towards developer text such as "GtkPageSetup", which is harder than most. Only seven languages were tried with the large model. Spike S6 repeats this with macOS fonts and real windows. The script is [`tools/spikes/ocr_scripts.py`](../tools/spikes/ocr_scripts.py).
+
+## Reading a script Apple can't
+
+1. During setup the user ticks **languages I read**. Each one Vision doesn't support downloads its Tesseract model (about 0.4 to 15 MB), plus the English model once (4 MB). Hindi also brings the Marathi model, for its numbers.
+2. Vision reads the image first, and its results are shown straight away.
+3. These areas then go to Tesseract, one line at a time:
+   - text areas Vision could not read, or read only in part
+   - lines in a script that a ticked language shares with one Vision knows, such as Urdu with Arabic, because Vision may read them confidently and wrongly
+4. Each line is read by the models for the ticked languages. The most confident wins, if it passes a minimum. Its text **replaces** Vision's for that line, unless the user also reads the language Vision found; then the language detector picks between the two.
+5. If none passes, the original stays visible and the overlay offers *Choose language*.
+
+If no extra language is ticked, Tesseract never runs. The cheap check for unread text still does, so step 5 works for someone who skipped setup.
+
+The exact rules are in the [technical design](06-technical-design.md#reading-text).
+
+**Same script, different language.** The guess matters, because it also picks the engine: Marathi mistaken for Hindi would go to Apple as Hindi. Apple's language detector has no Nepali or Assamese at all. [P] So a ticked language the detector doesn't know is taken into account, and when languages can't be told apart, the source is treated as unknown and Hy-MT3, which does not need it, translates.
+
+## Choosing the translator
+
+| Situation | Engine |
+|---|---|
+| Apple supports the pair | **Apple**. If its pack is missing, offer that download, with *Use local AI now* beside it when that is ready |
+| Apple doesn't, and the AI model is installed | Hy-MT3, automatically |
+| Apple doesn't, and it isn't installed | Offer the download, stating its size |
+| User prefers AI for everything | Hy-MT3 for all pairs |
+
+The toolbar names the engine used. One capture can use both, block by block.
+
+## Support levels shown to users
+
+| Level | Meaning |
+|---|---|
+| **Full** | Passed every gate for reading and translation |
+| **Beta** | Measured, but a gate failed |
+| **Untested** | Should work; nobody has checked |
+| **Target only** | Can be translated into, not read from the screen |
+
+The gates are in the [test plan](07-test-plan.md#language-levels). Every language starts at Untested.
+
+## Adding a language
+
+1. Confirm Hy-MT3 or Apple translates it, and that Vision or Tesseract reads it.
+2. Add its fixtures and run the reading gates.
+3. Have a fluent speaker rate 30 translations.
+4. Set its level.
+
+## Sources
+
+- [macOS 27 feature availability](https://www.apple.com/macos/feature-availability/), [iOS 27 feature availability](https://www.apple.com/ios/feature-availability/), [Apple's detector languages](https://developer.apple.com/documentation/naturallanguage/nllanguage)
+- [Hy-MT3 model card](https://github.com/Tencent-Hunyuan/Hy-MT3), [paper](https://arxiv.org/abs/2611.27673)
+- Tesseract models: [fast](https://github.com/tesseract-ocr/tessdata_fast), [best](https://github.com/tesseract-ocr/tessdata_best)
