@@ -39,6 +39,19 @@ nonisolated func describe(_ seen: RecognizedTextObservation) -> String {
     return "\(seen.recognitionLanguages.map(\.minimalIdentifier)) \(direction), \(wraps)"
 }
 
+/// The same with the request made for documents.
+nonisolated func readDocument(_ image: CGImage) async throws -> [Found] {
+    var request = RecognizeDocumentsRequest()
+    request.textRecognitionOptions.automaticallyDetectLanguage = true
+    request.textRecognitionOptions.recognitionLanguages = ["ko-KR", "en-US"].map { Locale.Language(identifier: $0) }
+    let size = CGSize(width: image.width, height: image.height)
+    return try await request.perform(on: image).flatMap { $0.document.text.lines }.compactMap { seen in
+        guard let best = seen.topCandidates(1).first else { return nil }
+        return Found(text: best.string, confidence: best.confidence,
+                     box: seen.boundingBox.toImageCoordinates(size, origin: .upperLeft), language: describe(seen))
+    }
+}
+
 /// Text found on one row, left to right.
 nonisolated func text(on row: CGRect, in found: [Found]) -> String {
     found.filter { row.minY - row.height / 2 < $0.box.midY && $0.box.midY < row.maxY + row.height / 2 }
@@ -74,6 +87,16 @@ nonisolated func rectangles(_ image: CGImage, scaledBy factor: CGFloat = 1, char
             let page = draw(lines, scale: look.scale, dark: look.dark)
             let image = look.enlarge > 1 ? enlarged(page.image, by: look.enlarge) : page.image
             let rows = page.rows.map { $0.applying(.init(scaleX: CGFloat(look.enlarge), y: CGFloat(look.enlarge))) }
+            let begin = ContinuousClock.now
+            let lined = try await readDocument(image)
+            let spent = ContinuousClock.now - begin
+            var document = Score()
+            for (line, row) in zip(koreanLines, rows) {
+                let got = text(on: row, in: lined)
+                document.add(expected: line.text, got: got)
+                if normal(got) != normal(line.text) { print("     document request: '\(line.text)' -> '\(got)'") }
+            }
+            print("[\(look.name)] [document request] \(document.text), \(lined.count) pieces, \(spent)")
             for setup in setups {
                 let start = ContinuousClock.now
                 let found = try await read(image, setup)
@@ -155,7 +178,9 @@ nonisolated func rectangles(_ image: CGImage, scaledBy factor: CGFloat = 1, char
             let plain = try await rectangles(page.image)
             let characters = try await rectangles(page.image, characters: true)
             let double = try await rectangles(enlarged(page.image, by: 2), scaledBy: 2)
+            let triple = try await rectangles(enlarged(page.image, by: 3), scaledBy: 3)
             let low = try await rectangles(small.image)
+            let missed = zip(texts, page.rows).filter { covered([$0.1], by: plain + double + triple) == 0 }.map(\.0)
             let text = try await read(page.image, setups[0]).map(\.box)
             var alone = 0
             for i in texts.indices {
@@ -169,8 +194,9 @@ nonisolated func rectangles(_ image: CGImage, scaledBy factor: CGFloat = 1, char
             let found = try await documents.perform(on: page.image).flatMap { $0.document.text.lines }
                 .map { $0.boundingBox.toImageCoordinates(size, origin: .upperLeft) }
             print("[\(code)] of \(texts.count): rectangles \(covered(page.rows, by: plain)), with character boxes \(covered(page.rows, by: characters)), "
-                + "enlarged 2x \(covered(page.rows, by: double)), at 1x \(covered(small.rows, by: low)), each line alone \(alone), "
+                + "enlarged 2x \(covered(page.rows, by: double)), enlarged 3x \(covered(page.rows, by: triple)), at 1x \(covered(small.rows, by: low)), each line alone \(alone), "
                 + "text request's boxes \(covered(page.rows, by: text)), both \(covered(page.rows, by: plain + text)), documents request \(covered(page.rows, by: found))")
+            if !missed.isEmpty { print("     no rectangle at any size: \(missed)") }
         }
 
         print("== wrapped paragraphs: does Vision say that a line goes on?")

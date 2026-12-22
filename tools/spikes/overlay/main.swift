@@ -1,7 +1,8 @@
 // Spike S3, the part a hosted Mac can check. Its image already allows Screen
 // Recording. Two processes: a full-screen app in blue, and our overlay in green.
 //   overlay fullscreen SECONDS    an ordinary app that goes full screen
-//   overlay                       the overlay and the checks
+//   overlay                       the overlay and the checks, after a wait that
+//                                 lets the other app start and take the focus
 import AppKit
 import ScreenCaptureKit
 
@@ -56,6 +57,9 @@ if CommandLine.arguments.count > 2 {
 }
 
 @MainActor func check() async {
+    try? await Task.sleep(for: .seconds(8))
+    let before = NSWorkspace.shared.frontmostApplication
+    print("before: our app active \(app.isActive), front app is ours \(before?.processIdentifier == getpid())")
     print("displays \(NSScreen.screens.count), Screen Recording \(CGPreflightScreenCaptureAccess()), Accessibility \(AXIsProcessTrusted())")
     let screen = NSScreen.main!.frame
     let panel = Panel(contentRect: screen.insetBy(dx: screen.width / 4, dy: screen.height / 4),
@@ -73,7 +77,7 @@ if CommandLine.arguments.count > 2 {
             print("level \(name), our app excluded: seen \(try await middle(excludingUs: true))")
         } catch { print("capture failed: \(error)") }
     }
-    print("panel is key \(panel.isKeyWindow), our app active \(app.isActive), front app \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")")
+    print("panel is key \(panel.isKeyWindow), our app active \(app.isActive), front app unchanged \(NSWorkspace.shared.frontmostApplication?.processIdentifier == before?.processIdentifier)")
     // Typing is simulated, which needs a right that this image grants. A person's
     // keys would arrive the same way, but only a real Mac can prove that.
     for (key, flags) in [(CGKeyCode(53), CGEventFlags()), (58, .maskAlternate)] {

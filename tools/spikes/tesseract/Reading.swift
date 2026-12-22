@@ -3,7 +3,7 @@
 import AppKit
 
 let models = URL(filePath: CommandLine.arguments[1])
-nonisolated(unsafe) let files: [String: NSData] = Dictionary(uniqueKeysWithValues: ["ben", "hin", "mar", "tam", "heb", "urd", "eng"].map {
+nonisolated(unsafe) let files: [String: NSData] = Dictionary(uniqueKeysWithValues: ["ben", "hin", "mar", "tam", "heb", "urd", "eng", "hinbest", "urdbest"].map {
     ($0, NSData(contentsOf: models.appending(path: "\($0).traineddata"))!)
 })
 
@@ -42,7 +42,20 @@ let looks: [(name: String, scale: CGFloat, dark: Bool, enlarge: Bool, invert: Bo
                 print("\(look.name): plain \(plain.text)")
                 print("\(look.name): mixed \(mixed.text)")
                 print("\(look.name): mixed without the English model \(alone.text)")
-                if script.code == "hi" { print("\(look.name): mixed, Marathi model \(marathi.text)") }
+                if ["hi", "ur"].contains(script.code) {
+                var plain = Score(), mixed = Score()
+                for line in script.lines {
+                    let page = draw([line.text], scale: look.scale, dark: look.dark)
+                    let image = look.enlarge ? enlarged(page.image, by: 2) : page.image
+                    let english = hasLatinOrDigits(line.text)
+                    let got = read(image, script.model + "best" + (english ? "+eng" : ""), invert: look.invert).0
+                    if english { mixed.add(expected: line.text, got: got) } else { plain.add(expected: line.text, got: got) }
+                    if look.name == "2x light", normal(got) != normal(line.text) { print("   large model: wanted '\(line.text)' got '\(got)'") }
+                }
+                print("\(look.name): plain, large model \(plain.text)")
+                print("\(look.name): mixed, large model \(mixed.text)")
+            }
+            if script.code == "hi" { print("\(look.name): mixed, Marathi model \(marathi.text)") }
             }
         }
         let sample = otherScripts.flatMap { [$0.lines[0].text, $0.lines[14].text] }

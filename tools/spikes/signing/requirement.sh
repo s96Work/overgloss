@@ -54,7 +54,7 @@ for library in "Overgloss Spike A" "Overgloss Spike B" -; do
   codesign --force --sign "$library" libanswer.dylib 2>/dev/null
   for options in "" "--options runtime" "--options runtime,library" "--options runtime --entitlements lv.plist"; do
     codesign --force $options --sign "Overgloss Spike A" main 2>/dev/null
-    echo "library signed by '$library', app options '$options', $(codesign -dv main 2>&1 | grep -o 'flags=[^ ]*'): $(./main 2>&1 | tr '\n' ' ' | cut -c1-420)"
+    echo "library signed by '$library', app options '$options', $(codesign -dv main 2>&1 | grep -o 'flags=[^ ]*'): $(./main 2>&1 | tr '\n' ' ' | grep -oE 'loaded, 42|code signature in.*' | sed -E "s|'/private[^']*'||" | cut -c1-300)"
   done
 done
 security delete-keychain "$K"
