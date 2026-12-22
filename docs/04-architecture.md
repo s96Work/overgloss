@@ -214,6 +214,7 @@ overgloss/
 | D6a | 7B where measured speed allows, otherwise 1.8B | Choose by memory alone | The 7B is far better, but may be too slow on a base chip | S4 results |
 | D7 | llama.cpp, linked statically | Its ready-made XCFramework, Ollama, MLX | One install; a self-signed app is not expected to load the XCFramework | MLX gains support and is much faster |
 | D8 | No server. Cloud engines wait until after 1.0, with the user's own keys | Our own proxy; cloud in 1.0 | We never see user text; on-device meets the goal | Users ask for cloud quality |
+| D8a | MIT licence | Apache 2.0, GPL-3.0 | Short, well known, compatible with our dependencies. Unlike Apache 2.0 it has no explicit patent grant; unlike GPL it allows closed copies | Closed copies become a problem |
 | D9 | Never fall back to a less private engine | Silent fallback | A surprise upload breaks trust | Never |
 
 ### Changes made after review

@@ -333,4 +333,4 @@ One enum, `OverglossError`, covers permission, capture, protected content, no te
 | Leptonica, built without image file codecs | Needed by Tesseract | BSD-style [P] |
 | KeyboardShortcuts | Global shortcuts | MIT [P] |
 
-Versions are pinned. Licences appear in the About window.
+Versions are pinned. Overgloss itself is MIT, which is compatible with all of these. They keep their own licences: the About window shows each one, including the Apache 2.0 text for Hy-MT3 and Tesseract.

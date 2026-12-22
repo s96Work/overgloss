@@ -59,7 +59,7 @@ It exists to meet every Apple framework once, before building structure around g
 
 *Translate an area or display, drawn in place.* Features F1 to F9. The skeleton is replaced piece by piece, so the app works after every step.
 
-1. Swift package, Apache 2.0 licence, `PRIVACY.md`, `SECURITY.md`, signing script, hosted CI for the core, the build and Vision fixtures.
+1. Swift package, `PRIVACY.md`, `SECURITY.md`, signing script, hosted CI for the core, the build and Vision fixtures.
 2. `ui` and `doc` fixtures for the languages Vision reads, Korean first.
 3. Core types and coordinate conversion (tests 1 to 3).
 4. Capture adapter, menu bar item, shortcuts, area selector.

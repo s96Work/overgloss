@@ -40,7 +40,7 @@ Status: planning. There is no app code yet, only one OCR experiment. Research da
 
 - **Korean is the first language**, tested with English in both directions. Apple translates it, so phase 1b is already useful without the AI model.
 - **Apple Translation is the default engine, and we support as many more languages as we can.** Extra languages moved from the last phase to phase 2, and cloud engines moved out of 1.0.
-- **Open source, because of privacy.** An app that reads the screen should let anyone check what it does. Licence: Apache 2.0. What we publish so people can check is in the [architecture](04-architecture.md#privacy-anyone-can-check).
+- **Open source, because of privacy.** An app that reads the screen should let anyone check what it does. Licence: [MIT](../LICENSE). What we publish so people can check is in the [architecture](04-architecture.md#privacy-anyone-can-check).
 - **macOS 26 or later on Apple silicon.**
 - **Testing assumes one Mac with 16 GB of memory.** Checks that need other hardware use a virtual Mac or a volunteer ([details](08-implementation-plan.md#testing-with-one-mac)).
 - **The name is Overgloss.** A trademark check is still needed before a public launch.
