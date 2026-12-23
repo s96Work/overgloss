@@ -229,6 +229,15 @@ struct LiveModeTests {
             #expect(live.merge(second, in: all, of: moving(2)) == .init())
             #expect(live.lines == first)
         }
+        // One of the pieces is misread as well: the other one isn't a line of its own.
+        var doubtful = LiveText()
+        _ = doubtful.merge([TextLine(text: "I have the silver rings", box: CGRect(x: 40, y: 40, width: 230, height: 20))], in: all, of: moving(1))
+        let misread = [
+            TextLine(text: "I", box: CGRect(x: 40, y: 40, width: 10, height: 20)),
+            TextLine(text: "have the silver ringx", box: CGRect(x: 48, y: 40, width: 222, height: 20)),
+        ]
+        #expect(!doubtful.merge(misread, in: all, of: moving(2)).hasChanged)
+        #expect(doubtful.lines.map(\.text) == ["I have the silver rings"])
         // Another number in one of the pieces is news all the same.
         var live = LiveText()
         _ = live.merge([TextLine(text: "Room 12 is free", box: CGRect(x: 40, y: 40, width: 150, height: 20))], in: all, of: moving(1))

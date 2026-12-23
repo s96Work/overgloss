@@ -95,17 +95,19 @@ struct LiveText {
         }
         old.removeAll { entry in steady.contains { $0.line.box == entry.line.box } }
 
-        // A line that is read in pieces this time, or was the last time, and says the same.
-        for (index, entry) in old.enumerated().reversed() {
+        // A line that is read in pieces this time is one line all the same, for everything that follows.
+        for entry in old {
             let pieces = open.filter { Self.isOver($0.box, entry.line.box) }
-            guard pieces.count > 1, Self.isSame(pieces, as: entry.line) else { continue }
+            guard pieces.count > 1, let whole = Self.joined(pieces, like: entry.line) else { continue }
             open.removeAll { pieces.contains($0) }
-            old.remove(at: index)
-            steady.append(entry.with(mask: InkMask(of: entry.line.box, colors: pieces[0].colors, in: plane) ?? entry.mask))
+            open.append(whole)
         }
+        // And one that was in pieces before stays so when it says the same.
         for line in open {
             let pieces = old.filter { Self.isOver($0.line.box, line.box) }
-            guard pieces.count > 1, Self.isSame(pieces.map(\.line), as: line) else { continue }
+            guard pieces.count > 1, let whole = Self.joined(pieces.map(\.line), like: line),
+                TextLikeness.of(whole.text, line.text) == .same
+            else { continue }
             old.removeAll { entry in pieces.contains { $0.line.box == entry.line.box } }
             steady += pieces.map { $0.with(mask: InkMask(of: $0.line.box, colors: line.colors, in: plane) ?? $0.mask) }
         }
@@ -277,11 +279,19 @@ struct LiveText {
     /// More than the few pixels that the boxes of two lines below each other can share.
     private static func isOver(_ a: CGRect, _ b: CGRect) -> Bool { a.intersection(b).area > 0.25 * min(a.area, b.area) }
 
-    /// These lie side by side where `line` is, and say the same together.
-    private static func isSame(_ pieces: [TextLine], as line: TextLine) -> Bool {
+    /// One line made of these, if they lie side by side where `line` is and say about the same together.
+    private static func joined(_ pieces: [TextLine], like line: TextLine) -> TextLine? {
         let sorted = pieces.sorted { line.isVertical ? $0.box.minY < $1.box.minY : $0.box.minX < $1.box.minX }
         let box = sorted.dropFirst().reduce(sorted[0].box) { $0.union($1.box) }
-        return isInPlace(box, line.box) && TextLikeness.of(sorted.map(\.text).joined(separator: " "), line.text) == .same
+        let text = sorted.map(\.text).joined(separator: " ")
+        switch TextLikeness.of(text, line.text) {
+        case .same, .close: break
+        case .otherNumbers, .different: return nil
+        }
+        guard isInPlace(box, line.box) else { return nil }
+        return TextLine(
+            text: text, box: box, confidence: sorted[0].confidence, languageHint: sorted[0].languageHint, isVertical: line.isVertical,
+            colors: sorted[0].colors)
     }
 
     private static func isAtEdge(_ box: CGRect, of plane: LumaPlane) -> Bool {

@@ -50,7 +50,7 @@ final class LiveController {
         self.translation = translation
         self.capture = capture
         model.languagesChanged = { [weak self] in self?.useSettings() }
-        model.cleared = { [weak self] in self?.stop() }
+        model.cleared = { [weak self] in await self?.stop()?.value }
         translation.willStart = { [weak self] in self?.stopChoosing() }
     }
 
@@ -129,10 +129,11 @@ final class LiveController {
         changed()
     }
 
-    /// Forgets the picture and the text at once.
-    func stop() {
+    /// Forgets the picture and the text at once. The result ends when really nothing is left.
+    @discardableResult
+    func stop() -> Task<Void, Never>? {
         stopChoosing()
-        guard let session else { return }
+        guard let session else { return nil }
         self.session = nil
         observers.forEach { $0.0.removeObserver($0.1) }
         observers = []
@@ -149,11 +150,11 @@ final class LiveController {
         latest = nil
         pauses = []
         failure = nil
-        Task {
+        changed()
+        return Task {
             await ending?.value
             await session.close()
         }
-        changed()
     }
 
     /// A one-shot translation takes the place of an open selector. A running area goes on.
@@ -219,7 +220,10 @@ final class LiveController {
     /// The capture ended by itself.
     private func ended(with problem: OverglossError) {
         // The user stopped it in the menu bar.
-        guard problem != .cancelled else { return stop() }
+        guard problem != .cancelled else {
+            stop()
+            return
+        }
         model.log.record(.problem(code: problem.logCode))
         // A display that goes to sleep can end the capture before macOS tells us why.
         if pauses.isEmpty { failure = problem }

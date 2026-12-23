@@ -443,6 +443,16 @@ extension WindowTests.ScreenTests {
         #expect(!live.isRunning && live.canvas == nil)
         #expect(await wait(3) { film.open == 0 })
 
+        // "Forget Now" stops it and empties the memory of translations, so the same text is translated anew.
+        live.follow(region)
+        #expect(await wait(10) { plan().count == 1 })
+        before = await jobs()
+        model.clearEverything()
+        #expect(await wait(3) { !live.isRunning && film.open == 0 })
+        await pump(0.5)
+        live.follow(region)
+        #expect(await waitForJob(after: before))
+
         // "Stop sharing" in the menu bar ends it.
         live.follow(region)
         #expect(await wait(10) { film.open == 1 })

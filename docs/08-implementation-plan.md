@@ -246,7 +246,16 @@ Feature F18. It was planned for after 1.0 and is now part of it, so it comes bef
 
 The code for F18 is written. The "done when" line holds in the simulated clip and on the hosted Mac, with the limits below.
 
-**Checked in a simulated clip of ten minutes** (test 42, on Linux and on a Mac): 178 subtitles and 126 chat messages, read by a stand-in that misreads about one line in twelve. Nothing was drawn twice while its text was the same, and nothing of ours was translated. Half of the subtitles were covered within 0.75 s, not counting the time a real reader and engine need.
+**Checked in a simulated clip of ten minutes** (test 42, on Linux and on a Mac): 178 subtitles, 126 chat messages, and the same chat with its lines close together, read by a stand-in that misreads about one line in twelve. Nothing was drawn twice while its text was the same, and nothing of ours was translated. Half of the subtitles were covered within 0.75 s, not counting the time a real reader and engine need.
+
+**Checked once more by somebody else**, with other made-up clips, which are not in the repository: ten minutes each, some with a new subtitle every one to two seconds, one to three lines, three kinds of background.
+
+| | Reader without mistakes | One line in twelve misread | More than one in four |
+|---|---|---|---|
+| Subtitles drawn again, six clips | 0 of 2,262 | 2 of 2,259 | 12 of 2,187 |
+| Old numbers left on the screen, four clips. This reader never gets a digit wrong | 0 | 0 | 0 |
+
+The 2, and about half of the 12, are lines that were missed at first, so that the sentence became a longer one. The others are letters corrected over a moving picture. In a chat with its lines close together, almost half of the messages were drawn again before blocks were kept steady. Twelve simulated hours took no more than 50 MB and grew no list.
 
 **Checked on GitHub's hosted Mac (one display at 1x)**, over the changing subtitles of another program:
 
@@ -277,7 +286,10 @@ The helper with the local AI takes another 119% while subtitles change, because 
 **Known limits:**
 
 - Short subtitles can be missed: up to 3 of 178 in the simulation, more on a slow Mac or while the AI model loads.
-- A line that was misread while it faded in over a bright moving picture can be corrected once, and is then drawn again. In ten simulated clips with other mistakes that happened to 1 subtitle of 1,780. With a reader that misreads one line in four it happens a few times in ten minutes.
+- A line keeps the words of its first reading while its letters stay, so that nothing flickers. If that reading was wrong in a letter, it stays wrong, except over a moving picture, where it can be corrected once and is then drawn again. A wrong number is corrected by the next reading.
+- Text that is read while it fades in keeps the paler colour it had then. It is still easy to read.
+- Two chat messages that come within 2 seconds of each other and stand close together can be taken for one. They then stay one.
+- Text that scrolls all the time, such as the credits of a film, is followed only every half to one and a half seconds, and what comes in at the edge may be drawn twice.
 - When the reader misses one line of two at first, the sentence is drawn again once both are found. A long translation that had grown over a free place is laid out again when text appears there.
 - Over a video, a ticked language that needs Tesseract makes every reading slower. How much isn't measured.
 - The area stays where it is when its window moves. There is one area at a time.

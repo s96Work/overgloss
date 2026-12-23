@@ -75,7 +75,7 @@ final class AppModel {
         ({}, {}, {})
     /// For live mode, which goes on while settings change.
     @ObservationIgnored var languagesChanged: () -> Void = {}
-    @ObservationIgnored var cleared: () -> Void = {}
+    @ObservationIgnored var cleared: () async -> Void = {}
     /// One for everything, so that live mode knows what was translated before.
     @ObservationIgnored private let cache = TranslationCache()
     @ObservationIgnored private let engine: any TranslationEngine
@@ -253,8 +253,9 @@ final class AppModel {
     // MARK: - Privacy
 
     func clearEverything() {
-        cleared()
         Task {
+            // Nothing may still be translating when the cache is emptied, or its answer would be remembered.
+            await cleared()
             await coordinator.cancel()
             await coordinator.clearCache()
         }
