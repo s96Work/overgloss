@@ -26,7 +26,7 @@ public enum OverlayText {
         return attributes
     }
 
-    /// Extra room for scripts that stack marks, as parts of the line height. macOS gives every script the
+    /// Extra room for scripts that stack marks, as parts of the font's own height. macOS gives every script the
     /// same line height, and the marks would be cut off or touch the next line. Measured in `AdapterTests`.
     static func extraRoom(for text: String) -> (above: CGFloat, below: CGFloat) {
         var room: (above: CGFloat, below: CGFloat) = (0, 0)
@@ -34,12 +34,12 @@ public enum OverlayText {
         for scalar in text.unicodeScalars {
             switch TextScript(letter: scalar) {
             case .thai, .lao, .tibetan: need(0.2, 0)
-            case .khmer: need(0.05, 0.4)
-            case .myanmar: need(0.12, 0.32)
-            case .bengali: need(0.02, 0.13)
+            case .khmer: need(0.04, 0.57)
+            case .myanmar: need(0.12, 0.48)
+            case .bengali: need(0, 0.22)
             // Letters of Urdu that Arabic doesn't have. Arabic itself fits.
             case .arabic where [0x0679, 0x0688, 0x0691, 0x06BA, 0x06BE, 0x06C1, 0x06D2].contains(scalar.value):
-                need(0.08, 0.2)
+                need(0.08, 0.34)
             // Vietnamese letters with two marks, such as "Ấ".
             case .latin where (0x1E00...0x1EFF).contains(scalar.value): need(0.1, 0)
             default: break

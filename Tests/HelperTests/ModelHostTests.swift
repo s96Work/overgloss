@@ -108,6 +108,8 @@ struct ModelHostTests {
         let host = ModelHost(times: times()) { _, _ in SlowModel(length: 100) }
         _ = await host.load("a")
         let first = UUID(), second = UUID(), third = UUID()
+        // How long one whole answer takes on this machine.
+        let whole = await ContinuousClock().measure { _ = await host.generate() }
         let start = ContinuousClock.now
         async let one = host.generate(first)
         async let two = host.generate(second)
@@ -119,7 +121,7 @@ struct ModelHostTests {
         let results = await (one, two, three)
         #expect(results.0 == .failure(.cancelled) && results.1 == .failure(.cancelled))
         #expect((try? results.2.get())?.newTokens == 100)
-        #expect(ContinuousClock.now - start < .seconds(3))
+        #expect(ContinuousClock.now - start < whole * 2)
         #expect(host.health.open == 0)
     }
 
