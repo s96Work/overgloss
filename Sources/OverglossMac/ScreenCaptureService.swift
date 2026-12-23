@@ -57,7 +57,8 @@ public struct ScreenCaptureService: ScreenCapturing {
     }
 
     /// What the user picked in Apple's own picker.
-    static func picture(of filter: SCContentFilter) async throws -> CapturedImage {
+    static func picture(of picked: PickedContent) async throws -> CapturedImage {
+        let filter = picked.filter
         if let window = filter.includedWindows.first {
             return try await picture(of: filter, at: window.frame, app: window.owningApplication?.bundleIdentifier)
         }

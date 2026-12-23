@@ -60,6 +60,13 @@ extension WindowTests.ScreenTests {
         }
     }
 
+    private func modifier(_ key: CGKeyCode, _ flags: CGEventFlags) {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: !flags.isEmpty)
+        event?.type = .flagsChanged
+        event?.flags = flags
+        event?.post(tap: .cghidEventTap)
+    }
+
     /// `point` counts from the top left of the main display.
     private func mouse(_ kind: CGEventType, _ point: CGPoint) {
         CGEvent(
@@ -151,7 +158,8 @@ extension WindowTests.ScreenTests {
 
         let model = try await makeModel(Self.engine(Self.answers))
         let controller = TranslationController(model: model, windows: AppWindows(model: model))
-        model.shortcutActions = ({ controller.translateArea() }, { controller.translateDisplay() })
+        model.shortcutActions = (
+            { controller.translateArea() }, { controller.translateDisplay() }, { controller.translateWindow() })
         model.registerShortcuts()
         defer {
             model.pauseShortcuts()
@@ -185,7 +193,7 @@ extension WindowTests.ScreenTests {
 
         // Menus have to be in front of the overlay. The language button is found by trying: its place depends
         // on the font.
-        let distances: [CGFloat] = [48, 56, 64, 40]
+        let distances: [CGFloat] = [84, 92, 76, 100]
         let buttons = distances.map { CGPoint(x: bar.frame.maxX - $0, y: bar.frame.midY) }
         let targets: [(name: String, isRight: Bool, points: [CGPoint])] = [
             ("live-context-menu", true, [CGPoint(x: area.minX + 60, y: area.minY + 20)]),
@@ -231,6 +239,57 @@ extension WindowTests.ScreenTests {
         mouse(.leftMouseUp, CGPoint(x: 5, y: 400))
         #expect(await wait(3) { self.overlayPanels.isEmpty })
 
+        // The front window, by its own shortcut. TextEdit is the app the user is in.
+        textEdit.activate()
+        await pump(1)
+        press(0x0D, shortcut)
+        #expect(await wait(20) { !self.overlayPanels.isEmpty && toolbar.canCopy && !toolbar.isWorking })
+        #expect(controller.overlay.toolbar.appRule.app == "com.apple.TextEdit")
+        await pump(0.5)
+        if let screen = NSScreen.screens.first?.frame { try photograph(CGRect(origin: .zero, size: screen.size), "live-window") }
+        // Holding Option shows the original, letting go the translation.
+        let canvas = try #require(overlayPanels.first?.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+        modifier(0x3A, .maskAlternate)
+        #expect(await wait(2) { canvas.isPeeking })
+        modifier(0x3A, [])
+        #expect(await wait(2) { !canvas.isPeeking })
+        // The list, by keyboard: search, then Escape twice.
+        press(0x03, .maskCommand)
+        #expect(await wait(2) { controller.overlay.sidePanelView != nil })
+        await pump(0.5)
+        for key: CGKeyCode in [0x23, 0x00, 0x01, 0x01] { press(key) }  // "pass"
+        #expect(await wait(3) { controller.overlay.sidePanel.query == "pass" })
+        #expect(controller.overlay.sidePanel.visible.count == 1)
+        if let screen = NSScreen.screens.first?.frame { try photograph(CGRect(origin: .zero, size: screen.size), "live-side-panel") }
+        press(53)
+        #expect(await wait(3) { controller.overlay.sidePanel.query.isEmpty })
+        #expect(controller.overlay.isVisible)
+        press(53)
+        #expect(await wait(3) { self.overlayPanels.isEmpty })
+
+        // The same window through the area selector: Space, then a click.
+        press(0x11, shortcut)
+        #expect(await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } })
+        press(0x31)
+        await pump(0.3)
+        mouse(.mouseMoved, CGPoint(x: area.midX, y: area.midY))
+        mouse(.mouseMoved, CGPoint(x: area.midX + 1, y: area.midY))
+        await pump(0.5)
+        if let screen = NSScreen.screens.first?.frame { try photograph(CGRect(origin: .zero, size: screen.size), "live-window-selecting") }
+        mouse(.leftMouseDown, CGPoint(x: area.midX, y: area.midY))
+        mouse(.leftMouseUp, CGPoint(x: area.midX, y: area.midY))
+        #expect(await wait(20) { toolbar.canCopy && !toolbar.isWorking })
+        #expect(controller.overlay.toolbar.appRule.app == "com.apple.TextEdit")
+
+        // Never again in this app: the overlay goes, and the next try says why.
+        controller.overlay.toolbar.appRule.set { $0.isNeverTranslated = true }
+        #expect(await wait(3) { self.overlayPanels.isEmpty })
+        press(0x0D, shortcut)
+        #expect(await wait(10) { toolbar.problem == .appExcluded })
+        model.settings.appRules = []
+        press(53)
+        #expect(await wait(3) { self.overlayPanels.isEmpty })
+
         // An impatient user, who then gives up.
         for _ in 0..<4 { press(0x11, shortcut) }
         #expect(await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } })
@@ -270,6 +329,10 @@ extension WindowTests.ScreenTests {
         for page in SettingsView.Page.allCases {
             try await show(SettingsView(model: model, page: page, openSetup: {}), "Overgloss Settings", "settings-\(page)")
         }
+        model.settings.appRules = [
+            AppRule(app: "com.apple.TextEdit", source: .japanese, style: .sidePanel), AppRule(app: "com.apple.Safari", isNeverTranslated: true),
+        ]
+        try await show(SettingsView(model: model, page: .overlay, openSetup: {}), "Overgloss Settings", "settings-rules")
         let refused = try await makeModel(Self.engine([:]), isPermitted: false)
         refused.settings.setupStep = .permission
         try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-permission-missing")
@@ -374,6 +437,7 @@ extension WindowTests.ScreenTests {
             Scene(name: "article", page: article, engine: Self.engine(Self.articleAnswers)),
             Scene(name: "arabic", page: article, engine: Self.engine(arabic), target: LanguageTag(bcp47: "ar")),
             Scene(name: "long", page: article, engine: Self.engine([:])),
+            Scene(name: "panel", page: article, engine: Self.engine(Self.articleAnswers)),
             Scene(name: "partial", page: article, engine: half),
             Scene(name: "download", page: article, engine: Self.engine([:], support: .needsDownload)),
             Scene(name: "unsupported", page: article, engine: Self.engine([:], support: .unsupported)),
@@ -400,7 +464,7 @@ extension WindowTests.ScreenTests {
                 placement: ImagePlacement(display: geometry, origin: CGPoint(x: origin.x * 2, y: origin.y * 2)))
             overlay.toolbar.sourceChoices = model.sourceChoices
             overlay.toolbar.targetChoices = model.translatable
-            overlay.open([image], isWholeDisplay: false)
+            overlay.open([image], isWholeDisplay: false, style: scene.name == "panel" ? .sidePanel : .inPlace)
             let coordinator = AppModel.makeCoordinator(engine: scene.engine, recognizer: VisionTextRecognizer(), log: NoLog())
             var last: JobSnapshot?
             for await next in await coordinator.start(
@@ -413,9 +477,11 @@ extension WindowTests.ScreenTests {
                     try photograph(CGRect(origin: origin, size: scene.page.size).insetBy(dx: -20, dy: -70), "overlay-waiting-\(isDark ? "dark" : "light")")
                 }
             }
+            if scene.name == "panel" { overlay.sidePanel.selection = Set(overlay.sidePanel.list.rows.prefix(5).suffix(1).map(\.id)) }
             await pump(0.5)
             let bar = try #require(overlay.toolbarView)
             #expect(abs(bar.frame.width - bar.fittingSize.width) < 1 && abs(bar.frame.height - bar.fittingSize.height) < 1)
+            if scene.name == "panel" { #expect(overlay.sidePanelView != nil) }
             print("OVERLAY \(scene.name): \(last?.blocks.map { "\($0.block.lines.count):\($0.block.text.prefix(12))" } ?? [])")
             if scene.name == "article" {
                 let blocks = last?.blocks ?? []
@@ -432,7 +498,8 @@ extension WindowTests.ScreenTests {
                 }
             }
             try photograph(
-                CGRect(origin: origin, size: scene.page.size).union(bar.frame).insetBy(dx: -20, dy: -20),
+                CGRect(origin: origin, size: scene.page.size).union(bar.frame).union(overlay.sidePanelView?.frame ?? bar.frame)
+                    .insetBy(dx: -20, dy: -20),
                 "overlay-\(scene.name)-\(isDark ? "dark" : "light")")
         }
         for problem in [OverglossError.permissionMissing, .protectedContent] {

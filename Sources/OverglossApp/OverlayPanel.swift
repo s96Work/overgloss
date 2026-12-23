@@ -7,6 +7,9 @@ final class OverlayPanel: NSPanel {
     /// Returns true when it used the key.
     var onKeyEquivalent: (NSEvent) -> Bool = { _ in false }
 
+    /// Called when a modifier key goes down or up.
+    var onModifiers: (NSEvent.ModifierFlags) -> Void = { _ in }
+
     init(screen: NSScreen, content: NSView) {
         super.init(
             contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -29,6 +32,7 @@ final class OverlayPanel: NSPanel {
         content.frame = NSRect(origin: .zero, size: screen.frame.size)
         content.autoresizingMask = [.width, .height]
         contentView = content
+        autorecalculatesKeyViewLoop = true
         setFrame(screen.frame, display: false)
     }
 
@@ -40,6 +44,12 @@ final class OverlayPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     override func cancelOperation(_ sender: Any?) { onCancel() }
+
+    /// Seen here, whichever view has the focus.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .flagsChanged { onModifiers(event.modifierFlags) }
+        super.sendEvent(event)
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         onKeyEquivalent(event) || super.performKeyEquivalent(with: event)

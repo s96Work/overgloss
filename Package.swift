@@ -36,7 +36,8 @@ targets += [
         name: "MacTests",
         dependencies: [
             "OverglossCore", "OverglossMac", "EngineApple", "OverglossApp", "OverglossTestSupport",
-        ]),
+        ],
+        exclude: ["Approved"]),
 ]
 #endif
 

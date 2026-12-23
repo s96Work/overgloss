@@ -27,8 +27,13 @@ final class AppWindows {
         present(window)
     }
 
-    func showSettings() {
-        let window = settings ?? make("Overgloss Settings", SettingsView(model: model) { [weak self] in
+    /// With a page, the window opens there, also when it is open already.
+    func showSettings(_ page: SettingsView.Page? = nil) {
+        if page != nil {
+            settings?.close()
+            settings = nil
+        }
+        let window = settings ?? make("Overgloss Settings", SettingsView(model: model, page: page ?? .general) { [weak self] in
             self?.settings?.close()
             self?.showSetup(at: .welcome)
         })

@@ -9,13 +9,19 @@ final class TranslationCanvas: NSView {
     private let index: Int
     /// Where the picture sits in this view, in points from the top left.
     let region: CGRect
-    private let planner = LayoutPlanner(measurer: SystemTextMeasurer())
+    private let layout: OverlayLayout
     private var plan: [PlannedBlock] = []
+    private var originals: [Int: CGRect] = [:]
+    private let markLayer = CAShapeLayer()
     private var blocks: [Int: BlockView] = [:]
     var onCopy: (String) -> Void = { _ in }
 
     /// `index` is the picture's number in the job. The view covers the whole display.
-    init(image: CapturedImage, index: Int) {
+    init(
+        image: CapturedImage, index: Int,
+        highContrast: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    ) {
+        layout = OverlayLayout(measurer: SystemTextMeasurer(), rules: highContrast ? .highContrast : .init())
         self.image = image
         self.index = index
         region = image.placement.local(CGRect(origin: .zero, size: image.size))
@@ -29,6 +35,12 @@ final class TranslationCanvas: NSView {
         backdrop.setAccessibilityElement(false)
         addSubview(backdrop)
         setAccessibilityElement(false)
+        wantsLayer = true
+        markLayer.fillColor = nil
+        markLayer.strokeColor = NSColor.controlAccentColor.cgColor
+        markLayer.lineWidth = 3
+        markLayer.zPosition = 1
+        layer?.addSublayer(markLayer)
     }
 
     @available(*, unavailable)
@@ -39,28 +51,36 @@ final class TranslationCanvas: NSView {
     /// The area taken by the picture and everything drawn around it.
     var usedArea: CGRect { plan.reduce(region) { $0.union($1.frame) } }
 
+    /// False while the translations are in the side panel only.
+    var showsTranslations = true {
+        didSet { if showsTranslations != oldValue { hideOrShow() } }
+    }
+    /// True while the user looks at the original.
+    var isPeeking = false {
+        didSet { if isPeeking != oldValue { hideOrShow() } }
+    }
+    /// Blocks whose translation had no room, even at the smallest size.
+    var cutBlocks: Set<Int> { Set(plan.filter(\.isCut).map(\.id)) }
+    /// Blocks chosen in the side panel.
+    var marked: Set<Int> = [] {
+        didSet { if marked != oldValue { drawMarks() } }
+    }
+
     func show(_ snapshot: JobSnapshot) {
         let states = snapshot.blocks.filter { $0.block.image == index }
-        let scale = image.placement.display.scale
-        let originals = states.map { state in
-            LayoutPlanner.Original(
-                id: state.id, box: image.placement.local(state.block.box), lineHeight: state.block.lineHeight / scale,
-                colors: state.block.colors)
-        }
-        let items = states.compactMap { state in
-            state.translation.map { LayoutPlanner.Item(id: state.id, text: $0) }
-        }
-        plan = planner.plan(items, originals: originals, canvas: bounds, area: region, keeping: plan)
+        plan = layout.plan(states, placement: image.placement, canvas: bounds, area: region, keeping: plan)
         let planned = Dictionary(plan.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        originals = Dictionary(
+            states.map { ($0.id, image.placement.local($0.block.box)) }, uniquingKeysWith: { first, _ in first })
 
         var kept: Set<Int> = []
         var ordered: [NSView] = []
-        for (state, original) in zip(states, originals) {
+        for state in states {
             let content: BlockView.Content
             if let block = planned[state.id] {
                 content = .translation(block)
             } else if state.status == .waiting, !snapshot.phase.isFinished {
-                content = .waiting(original.box)
+                content = .waiting(image.placement.local(state.block.box))
             } else {
                 continue
             }
@@ -76,7 +96,33 @@ final class TranslationCanvas: NSView {
             view.removeFromSuperview()
             blocks[id] = nil
         }
-        setAccessibilityChildren(ordered)
+        reading = ordered
+        hideOrShow()
+        drawMarks()
+    }
+
+    private var reading: [NSView] = []
+
+    private func hideOrShow() {
+        for view in blocks.values {
+            view.isHidden = !showsTranslations
+            // Only invisible: VoiceOver keeps its place while Option is held.
+            view.alphaValue = isPeeking ? 0 : 1
+        }
+        setAccessibilityChildren(showsTranslations ? reading : [])
+    }
+
+    private func drawMarks() {
+        let path = CGMutablePath()
+        for id in marked.sorted() {
+            let shown = showsTranslations ? plan.first { $0.id == id }?.frame : nil
+            guard let box = shown ?? originals[id] else { continue }
+            path.addRoundedRect(in: box.insetBy(dx: -4, dy: -4), cornerWidth: 5, cornerHeight: 5)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        markLayer.path = path
+        CATransaction.commit()
     }
 }
 
@@ -116,8 +162,8 @@ final class BlockView: FlippedView {
             toolTip = block.isCut ? block.fullText : nil
             setAccessibilityElement(true)
             setAccessibilityRole(.staticText)
-            setAccessibilityValue(block.fullText)
-            setAccessibilityHelp("Original: \(original)")
+            // In one go: help texts come late, and many people switch them off.
+            setAccessibilityValue(BlockSpeech.text(translation: block.fullText, original: original))
             setAccessibilityCustomActions([
                 NSAccessibilityCustomAction(name: "Copy translation") { [weak self] in
                     self?.copyTranslation(nil)
@@ -145,14 +191,7 @@ final class BlockView: FlippedView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard case .translation(let block) = content else { return }
-        let attributes = OverlayText.attributes(
-            for: block.text, fontSize: block.fontSize, color: NSColor(block.colors.text))
-        let text = NSAttributedString(string: block.text, attributes: attributes)
-        let room = bounds.insetBy(dx: 2, dy: 1)
-        let height = text.boundingRect(with: room.size, options: OverlayText.drawingOptions).height
-        // A single short line sits in the middle of its box; anything longer starts at the top.
-        let spare = max(0, room.height - height) / 2
-        text.draw(with: room.offsetBy(dx: 0, dy: spare), options: OverlayText.drawingOptions, context: nil)
+        OverlayText.draw(block, in: bounds.size)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -173,10 +212,4 @@ final class BlockView: FlippedView {
     }
 
     @objc private func copyOriginal(_ sender: Any?) { onCopy(original) }
-}
-
-extension NSColor {
-    convenience init(_ color: PixelColor) {
-        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
-    }
 }

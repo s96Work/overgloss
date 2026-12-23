@@ -1,0 +1,154 @@
+import AppKit
+import Observation
+import OverglossCore
+import SwiftUI
+
+/// Names and icons for the bundle identifiers we remember.
+@MainActor
+enum AppNames {
+    static func name(of app: String) -> String {
+        guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else { return app }
+        let name = FileManager.default.displayName(atPath: place.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
+
+    static func icon(of app: String) -> NSImage? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: app).map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+}
+
+extension DisplayStyle {
+    var title: String {
+        switch self {
+        case .inPlace: "On top of the text"
+        case .sidePanel: "In a side panel"
+        }
+    }
+}
+
+extension AppRule {
+    /// For example "Never translated", or "Always Japanese, in a side panel".
+    var summary: String {
+        if isNeverTranslated { return "Never translated" }
+        let language = source.map { "Always \($0.displayName())" }
+        guard let place = style?.title else { return language ?? "" }
+        guard let language else { return place }
+        return "\(language), \(place.prefix(1).lowercased())\(place.dropFirst())"
+    }
+}
+
+/// The app under the translated area, for the toolbar's "Always for this app" menu.
+@MainActor
+@Observable
+final class AppRuleModel {
+    private(set) var app: String?
+    private(set) var name = ""
+    private(set) var rule: AppRule?
+    @ObservationIgnored var change: (String, (inout AppRule) -> Void) -> Void = { _, _ in }
+
+    func show(_ app: String?, _ rules: [AppRule]) {
+        if app != self.app { name = app.map(AppNames.name) ?? "" }
+        self.app = app
+        rule = rules.rule(for: app)
+    }
+
+    func set(_ edit: (inout AppRule) -> Void) {
+        guard let app else { return }
+        change(app, edit)
+    }
+}
+
+struct AppRuleMenu: View {
+    let model: AppRuleModel
+    let languages: [LanguageTag]
+
+    var body: some View {
+        if model.app != nil {
+            Menu {
+                Section("Always for \(model.name)") {
+                    Menu("Source Language") {
+                        item("Detect Automatically", model.rule?.source == nil) { $0.source = nil }
+                        Divider()
+                        ForEach(languages, id: \.self) { language in
+                            item(language.displayName(), model.rule?.source?.isSameLanguage(as: language) == true) {
+                                $0.source = language
+                            }
+                        }
+                    }
+                    Menu("Show Translations") {
+                        item("As in Settings", model.rule?.style == nil) { $0.style = nil }
+                        Divider()
+                        ForEach(DisplayStyle.allCases, id: \.self) { style in
+                            item(style.title, model.rule?.style == style) { $0.style = style }
+                        }
+                    }
+                    Divider()
+                    Button("Never Translate This App") { model.set { $0.isNeverTranslated = true } }
+                }
+            } label: {
+                Label("Always for this app", systemImage: "macwindow").labelStyle(.iconOnly)
+            }
+            .fixedSize()
+            .help("Always for \(model.name)")
+            .accessibilityLabel("Always for \(model.name)")
+        }
+    }
+
+    private func item(_ title: String, _ isOn: Bool, _ edit: @escaping (inout AppRule) -> Void) -> some View {
+        Button { model.set(edit) } label: {
+            if isOn { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+}
+
+/// The settings page for the overlay and the rules for single apps.
+struct OverlaySettings: View {
+    let model: AppModel
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Picker("Show translations", selection: $model.settings.displayStyle) {
+                    ForEach(DisplayStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            } footer: {
+                Text("Hold Option to see the original. The side panel also opens when a translation has no room on the screen.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                if model.settings.appRules.isEmpty {
+                    Text("None yet. Translate something in an app, then use the window button in the toolbar.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(model.settings.appRules) { rule in row(rule) }
+            } header: {
+                Text("Always for one app")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func row(_ rule: AppRule) -> some View {
+        let name = AppNames.name(of: rule.app)
+        return HStack(spacing: 10) {
+            Group {
+                if let icon = AppNames.icon(of: rule.app) {
+                    Image(nsImage: icon).resizable()
+                } else {
+                    Image(systemName: "app.dashed").resizable().foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name)
+                Text(rule.summary).font(.callout).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer()
+            Button("Remove") { model.settings.appRules.removeAll { $0.app == rule.app } }
+                .accessibilityLabel("Remove the rule for \(name)")
+        }
+    }
+}

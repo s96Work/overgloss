@@ -1,0 +1,176 @@
+import AppKit
+@testable import OverglossCore
+import OverglossTestSupport
+import SwiftUI
+import Testing
+
+@testable import OverglossApp
+@testable import OverglossMac
+
+extension WindowTests {
+    /// The overlay's parts without a real screen capture.
+    @Suite("Overlay", .serialized)
+    @MainActor
+    struct OverlayTests {
+        private let screen = NSScreen.screens.first
+
+        private func open(
+            _ fixture: ScreenFixture, style: DisplayStyle = .inPlace, isWholeDisplay: Bool = false
+        ) async throws -> (OverlayController, OverlayPanel, JobSnapshot) {
+            let screen = try #require(screen), id = try #require(screen.displayNumber)
+            let image = fixture.drawn(
+                on: DisplayGeometry(id: id, frame: screen.frame, scale: 2), at: CGPoint(x: 60, y: 60))
+            let snapshot = try #require(await fixture.run(image, lines: fixture.lines(fixture.drawnBoxes)))
+            let overlay = OverlayController(
+                actions: OverlayController.Actions(
+                    retry: {}, download: { _ in }, correctSource: { _ in }, changeTarget: { _ in }, openPermission: {},
+                    dismissed: {}))
+            overlay.open([image], isWholeDisplay: isWholeDisplay, style: style)
+            overlay.show(snapshot)
+            let panel = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.first { $0.isVisible })
+            return (overlay, panel, snapshot)
+        }
+
+        private func key(_ text: String, _ flags: NSEvent.ModifierFlags, in panel: OverlayPanel) -> NSEvent? {
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)
+        }
+
+        @Test("VoiceOver finds every translation with its original, in reading order")
+        func voiceOver() async throws {
+            let (overlay, panel, snapshot) = try await open(.article)
+            defer { overlay.close() }
+            let canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+            let spoken = (canvas.accessibilityChildren() ?? []).compactMap { ($0 as? NSView)?.accessibilityValue() as? String }
+            let expected = snapshot.blocks.compactMap { state in
+                state.translation.map { BlockSpeech.text(translation: $0, original: state.block.text) }
+            }
+            #expect(spoken == expected && !spoken.isEmpty)
+            #expect((canvas.accessibilityChildren() ?? []).allSatisfy { ($0 as? NSView)?.isAccessibilityElement() == true })
+        }
+
+        @Test("side panel: opens by style, by key and when there is no room, and marks the chosen block")
+        func sidePanel() async throws {
+            var (overlay, panel, _) = try await open(.article)
+            #expect(overlay.sidePanelView == nil)
+            #expect(panel.performKeyEquivalent(with: try #require(key("f", .command, in: panel))))
+            #expect(overlay.sidePanelView != nil)
+            var canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+            #expect(canvas.showsTranslations)
+            let row = try #require(overlay.sidePanel.list.rows.dropFirst(2).first)
+            overlay.sidePanel.selection = [row.id]
+            #expect(canvas.marked == [row.id])
+            #expect(panel.performKeyEquivalent(with: try #require(key("c", .command, in: panel))))
+            #expect(NSPasteboard.general.string(forType: .string) == row.translation)
+            overlay.sidePanel.query = "zzz"
+            #expect(panel.performKeyEquivalent(with: try #require(key("\u{1B}", [], in: panel))))
+            #expect(overlay.sidePanel.query.isEmpty && overlay.isVisible)
+            overlay.close()
+
+            (overlay, panel, _) = try await open(.article, style: .sidePanel)
+            canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+            #expect(overlay.sidePanelView != nil && !canvas.showsTranslations)
+            overlay.change(style: .inPlace)
+            #expect(overlay.sidePanelView == nil && canvas.showsTranslations)
+            overlay.close()
+
+            (overlay, panel, _) = try await open(.crowded)
+            canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+            #expect((overlay.sidePanelView != nil) == !canvas.cutBlocks.isEmpty)
+            overlay.close()
+            #expect(overlay.sidePanelView == nil && overlay.sidePanel.list.rows.isEmpty)
+        }
+
+        @Test("clicks and scrolling on the side panel don't close the overlay")
+        func panelMouse() async throws {
+            let (overlay, panel, _) = try await open(.article, style: .sidePanel, isWholeDisplay: true)
+            defer { overlay.close() }
+            let list = try #require(overlay.sidePanelView), root = try #require(panel.contentView)
+            func click(_ point: CGPoint) throws -> NSEvent {
+                try #require(
+                    NSEvent.mouseEvent(
+                        with: .leftMouseDown, location: root.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                        windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            }
+            root.mouseDown(with: try click(CGPoint(x: list.frame.midX, y: list.frame.midY)))
+            #expect(overlay.isVisible)
+            root.mouseDown(with: try click(CGPoint(x: 5, y: root.bounds.maxY - 5)))
+            #expect(!overlay.isVisible)
+        }
+
+        @Test("choosing a window with the keyboard")
+        func windowMode() {
+            let selector = AreaSelector()
+            let windows = [
+                ScreenWindow(id: 1, frame: CGRect(x: 0, y: 0, width: 300, height: 300), app: "one"),
+                ScreenWindow(id: 2, frame: CGRect(x: 200, y: 0, width: 300, height: 300), app: "two"),
+            ]
+            selector.pickWindows(true, among: windows)
+            selector.hovered(over: CGPoint(x: 400, y: 100))
+            #expect(selector.window?.id == 2)
+            selector.stepWindow(forward: true)
+            #expect(selector.window?.id == 1)
+            // Dragging means nothing here.
+            selector.began(at: CGPoint(x: 10, y: 10))
+            selector.moved(to: CGPoint(x: 100, y: 100))
+            #expect(selector.selection == nil && selector.window?.id == 1)
+            selector.pickWindows(false)
+            #expect(selector.window == nil)
+        }
+
+        @Test("the list of windows leaves out what is no window")
+        func windowList() {
+            func window(_ id: Int, _ layer: Int, _ frame: CGRect, process: Int = 7, alpha: Double = 1) -> [String: Any] {
+                [
+                    kCGWindowNumber as String: id, kCGWindowOwnerPID as String: process, kCGWindowLayer as String: layer,
+                    kCGWindowAlpha as String: alpha, kCGWindowBounds as String: frame.dictionaryRepresentation,
+                ]
+            }
+            let whole = CGRect(x: 0, y: 0, width: 1440, height: 900), small = CGRect(x: 100, y: 50, width: 300, height: 200)
+            let found = ScreenWindowList.parse(
+                [
+                    window(1, 101, small), window(2, 25, small), window(3, 24, whole), window(4, 20, whole), window(5, 3, whole),
+                    window(6, 0, whole), window(7, 0, small, process: 1), window(8, 0, small, alpha: 0), window(9, 3, small),
+                    window(10, -1, whole),
+                ], displays: [whole], mainHeight: 900, ourselves: 1, app: { _ in "app" })
+            #expect(found.map(\.id) == [1, 6, 9])
+            #expect(found.map(\.isNormal) == [false, true, false])
+            #expect(found.first?.frame == CGRect(x: 100, y: 650, width: 300, height: 200))
+        }
+
+        @Test("a window is cut out of the picture unless something covers it")
+        func cutting() throws {
+            let display = DisplayGeometry(id: 1, frame: CGRect(x: 0, y: 0, width: 360, height: 200), scale: 2)
+            let shot = CapturedImage(source: FakePixels(width: 720, height: 400), placement: ImagePlacement(display: display))
+            let one = ScreenWindow(id: 1, frame: CGRect(x: 10, y: 20, width: 100, height: 100), app: "one")
+            let two = ScreenWindow(id: 2, frame: CGRect(x: 50, y: 20, width: 100, height: 100), app: "two")
+            let out = ScreenWindow(id: 3, frame: CGRect(x: 300, y: 20, width: 100, height: 100), app: "three")
+            let part = try #require(TranslationController.part(of: one, in: [shot], windows: [one, two, out]))
+            #expect(part.size == CGSize(width: 200, height: 200))
+            #expect(part.placement.local(CGRect(x: 0, y: 0, width: 2, height: 2)).origin == CGPoint(x: 10, y: 80))
+            #expect(TranslationController.part(of: two, in: [shot], windows: [one, two, out]) == nil)
+            #expect(TranslationController.part(of: out, in: [shot], windows: [one, two, out]) == nil)
+        }
+
+        @Test("rules for one app read well in settings")
+        func rules() {
+            #expect(AppRule(app: "a", isNeverTranslated: true).summary == "Never translated")
+            #expect(AppRule(app: "a", source: .japanese, style: .sidePanel).summary == "Always Japanese, in a side panel")
+            #expect(AppRule(app: "a", style: .inPlace).summary == "On top of the text")
+            #expect(AppNames.name(of: "app.overgloss.does.not.exist") == "app.overgloss.does.not.exist")
+        }
+
+        @Test("three shortcuts can't be the same")
+        func shortcuts() throws {
+            let name = "app.overgloss.tests.shortcuts"
+            let defaults = try #require(UserDefaults(suiteName: name))
+            defer { defaults.removePersistentDomain(forName: name) }
+            let model = AppModel(store: SettingsStore(defaults: defaults), engine: FakeEngine())
+            model.settings.windowShortcut = model.settings.areaShortcut
+            model.registerShortcuts()
+            defer { model.pauseShortcuts() }
+            #expect(model.shortcutProblems[.window] != nil && model.shortcutProblems[.area] == nil)
+        }
+    }
+}

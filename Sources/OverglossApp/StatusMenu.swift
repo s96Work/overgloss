@@ -8,6 +8,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     struct Actions {
         let translateArea: () -> Void
         let translateDisplay: () -> Void
+        let translateWindow: () -> Void
+        let pickContent: () -> Void
         let openSettings: () -> Void
         let openSetup: () -> Void
     }
@@ -33,7 +35,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         menu.addItem(entry("Translate Area", #selector(translateArea), model.settings.areaShortcut))
         menu.addItem(entry("Translate Display", #selector(translateDisplay), model.settings.displayShortcut))
+        menu.addItem(entry("Translate Window", #selector(translateWindow), model.settings.windowShortcut))
         if !model.isPermitted {
+            menu.addItem(entry("Pick a Window…", #selector(pickContent), nil))
             menu.addItem(entry("Allow Screen Recording…", #selector(openSetup), nil))
         }
         menu.addItem(.separator())
@@ -73,6 +77,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     @objc private func translateArea() { actions.translateArea() }
     @objc private func translateDisplay() { actions.translateDisplay() }
+    @objc private func translateWindow() { actions.translateWindow() }
+    @objc private func pickContent() { actions.pickContent() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openSetup() { actions.openSetup() }
     @objc private func chooseTarget(_ sender: NSMenuItem) {

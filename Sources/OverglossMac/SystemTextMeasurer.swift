@@ -66,7 +66,7 @@ public enum OverlayText {
         return CGSize(width: size.height, height: size.width)
     }
 
-    private static func drawColumns(_ text: NSAttributedString, in rect: CGRect) {
+    static func drawColumns(_ text: NSAttributedString, in rect: CGRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         defer { context.restoreGState() }
