@@ -110,11 +110,12 @@ private struct Work: Sendable {
 
     private func whole(_ text: String, _ context: [String], _ update: @escaping Update) async throws -> String? {
         let background = PromptBuilder.isShort(text) ? context : []
+        let asked = DateNames.spelledOut(text, language)
         var problem: AnswerProblem?
         for attempt in 0...1 {
             let isFirst = attempt == 0
             let used = isFirst ? background : []
-            let request = used.isEmpty ? prompts.plain(text, seed: UInt32(attempt)) : prompts.withBackground(text, used)
+            let request = used.isEmpty ? prompts.plain(asked, seed: UInt32(attempt)) : prompts.withBackground(asked, used)
             let check = AnswerCheck(source: text, target: prompts.target.tag, background: used, language: language)
             switch try await ask(request, check, update) {
             case .success(let answer): return answer

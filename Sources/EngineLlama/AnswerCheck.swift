@@ -101,10 +101,13 @@ enum Numbers {
     private struct Number {
         /// "1,540" is [1, 540] and also 1540.
         let parts: [String]
+        /// Without the end of "9:00" and "$1,299.00", which can go.
+        let needed: [String]
         let whole: String
         init(_ parts: [String]) {
             self.parts = parts.map(Self.plain)
             whole = Self.plain(parts.joined())
+            needed = parts.count > 1 && parts.last == "00" ? self.parts.dropLast() : self.parts
         }
         var isSmall: Bool { (Int(whole) ?? .max) <= 12 }
         /// 1500000 and "1.5 million" agree in this.
@@ -123,7 +126,7 @@ enum Numbers {
         let isScaled = hasScale(source) || hasScale(answer)
         let missing = before.filter { number in
             let isTime = number.parts.count > 1
-            if wholes.contains(number.whole) || number.parts.allSatisfy({ parts.contains($0) || isHour($0, parts, isTime) }) { return false }
+            if wholes.contains(number.whole) || number.needed.allSatisfy({ parts.contains($0) || isHour($0, parts, isTime) }) { return false }
             if let value = Int(number.whole), otherYears(value, source).contains(where: { wholes.contains(String($0)) }) { return false }
             // A year or a day can stay while the month becomes a word: "2026.3.14", "March 14, 2026".
             let hasYear = number.parts.contains { (1900...2100).contains(Int($0) ?? 0) }
