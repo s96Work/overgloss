@@ -9,7 +9,7 @@ import Testing
 
 /// The "done when" line of phase 3: across all fixtures no translated boxes overlap, no text is under
 /// 9 points, and contrast is at least 4.5 to 1.
-@Suite("Layout of whole screens")
+@Suite("Layout of whole screens", .serialized)
 struct FixtureLayoutTests {
     /// Real fonts differ from the made-up measurer, so several widths and heights stand in for them.
     struct Look: Sendable, CustomTestStringConvertible {
