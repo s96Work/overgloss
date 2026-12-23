@@ -406,7 +406,7 @@ There is no published way to combine terms with background text, so a short labe
 | English prompt | 77 of 80 | 0 of 70 |
 
 - The three misses are all "save" in "Save 20% until Sunday": two answers say "20% off" instead, and the Spanish one uses another form of the wished verb.
-- **The model can't tell when a word means something else.** With "run" as "실행" (start a program), "Children must not run in the hallway" got 실행 too, in all five languages. So an entry can be limited to whole texts (*Also use inside sentences*, off), and the editor says when to do that.
+- **The model can't tell when a word means something else.** With "run" as "실행" (start a program), "Children must not run in the hallway" got 실행 too, in all five languages. So an entry can be limited to whole texts (*Also use inside sentences*, off), and the editor says when to do that. It is on for a new entry: most entries are names and terms, which came out right 70 of 70 times and mostly stand in sentences. Off, such an entry would seem not to work, and nothing would say why. A wrong word from an entry that is on can be seen, and the user knows where it comes from.
 - The grammar around a term isn't always right: of the four German sentences with an article before "Akte", one was wrong with the Chinese prompt and all four with the English one. Nobody who speaks the languages has rated the rest.
 - The 7B was not measured. Its model card has the same prompt. The 30B was not looked at.
 

@@ -258,6 +258,7 @@ The code for F16, F20 and F21 is written. The cloud engines are not started.
 
 - The glossary with the real 1.8B on Linux, in five languages: it uses the wished words, and also where they don't fit ([measurements](06-technical-design.md#glossary)). An entry can be limited to whole texts for that reason.
 - On GitHub's hosted Mac (macOS 26.7): the glossary answers a button that Vision read; the system finds words in Japanese and Thai; the history writes no file while it is off, and an app that is left out stays out, over the whole path from a picture to the file; the file and its folder are left out of backups; `⌘R`, `⇧⌘R`, `Esc` and a block's own menu start and stop reading; one of the Mac's own voices speaks two words and says when it is done.
+- A second person tested it on Linux and on the hosted Mac: the history file cut off after every byte, damaged at random, and compared with a simple model over thousands of random steps; glossary files with random characters out and back; a history of 20,000 entries (half a second to read or to expire, away from the main thread). What that found is fixed and has tests.
 
 **Not checked by anyone yet:**
 
@@ -268,7 +269,7 @@ The code for F16, F20 and F21 is written. The cloud engines are not started.
 - [ ] Importing and exporting through Apple's file panels in the sandboxed app
 - [ ] VoiceOver in the glossary and the history window
 
-**Known limits:** a glossary entry inside a sentence does nothing with Apple Translation. Korean endings other than particles, and plurals in any language, don't match. The history doesn't encrypt its file, and can't recognise passwords. While the app isn't running, nothing expires.
+**Known limits:** a glossary entry inside a sentence does nothing with Apple Translation. Korean endings other than particles, and plurals in any language, don't match. A Korean suffix that looks like a particle still does: 경기도, the province, counts as 경기. The history doesn't encrypt its file, and can't recognise passwords. While the app isn't running, nothing expires.
 
 ## Risks
 

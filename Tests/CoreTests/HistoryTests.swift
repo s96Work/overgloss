@@ -278,6 +278,21 @@ struct HistoryTests {
         #expect(try FileManager.default.attributesOfItem(atPath: bench.file.path)[.systemFileNumber] as? NSNumber == before)
     }
 
+    @Test("54: a crash after any byte costs at most the line that was being written")
+    func cutAnywhere() throws {
+        let bench = Bench(), store = bench.store()
+        for text in ["하나", "둘\n\u{2028}\"", "셋"] { store.record(bench.entry(text, "t")) }
+        let whole = try #require(FileManager.default.contents(atPath: bench.file.path))
+        for cut in 1...whole.count {
+            try whole.prefix(cut).write(to: bench.file)
+            let left = store.entries().count, lines = whole.prefix(cut).count { $0 == 0x0A }
+            // The last one is whole when only its line break is missing.
+            #expect(left == lines || left == lines + 1)
+            #expect(store.record(bench.entry("넷", "four")) && store.entries().count == left + 1)
+            #expect(store.expire() && store.entries().count == left + 1)
+        }
+    }
+
     @Test("54: a file that can't be read right now is not taken for an empty one")
     func unreadable() throws {
         let bench = Bench(), store = bench.store()
