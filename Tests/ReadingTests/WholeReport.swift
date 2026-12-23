@@ -36,14 +36,14 @@ enum LanguageData {
     }
 }
 
-/// Finder, router and Tesseract together. On the Mac with Vision, elsewhere with a Vision that sees nothing.
+/// Finder, router and Tesseract together. On the Mac with Vision, elsewhere with what Vision answered there, or a Vision that sees nothing.
 @Suite("Reading drawn screens", .serialized, .enabled(if: DrawnScreen.canDraw && LanguageData.folder != nil))
 struct WholeReport {
     private func read(_ screen: DrawnScreen, as languages: [LanguageTag], _ reader: TesseractLineReader) async throws -> [TextLine] {
         #if os(macOS)
         let router = OCRRouter(first: VisionTextRecognizer(), reader: reader)
         #else
-        let router = OCRRouter(first: FakeRecognizer(lines: []), reader: reader)
+        let router = OCRRouter(first: FakeRecognizer(lines: screen.vision), reader: reader)
         #endif
         let display = DisplayGeometry(id: 1, frame: CGRect(origin: .zero, size: screen.image.size), scale: 1)
         let image = CapturedImage(source: screen.pixels ?? GrayPixels(image: screen.image), placement: ImagePlacement(display: display))
@@ -107,26 +107,21 @@ struct WholeReport {
 
     @Test("English stays as Vision read it, whatever is ticked")
     func english() async throws {
-        #if os(macOS)
-        let texts = [
-            "Keep the changes", "Open the last report", "Nobody has answered yet", "Send a copy to the office", "Water the plants on Monday",
-            "The printer is out of paper", "Choose another colour", "Three files were moved", "Please try again later", "Turn off the lamp",
-        ].map { (kind: "plain", text: $0) }
-        guard let screen = MacScreens.screen("en", texts, 2, false, seed: 3) else { return }
         let reader = LanguageData.reader()
-        var plain = ReadingScore(), ticked = ReadingScore()
-        for languages in [[], ["he", "bn", "ur", "hi", "el"]] {
-            let read = try await read(screen, as: languages.map { LanguageTag(bcp47: $0) }, reader)
-            for line in screen.lines {
-                let got = read.filter { $0.box.midY > line.box.minY && $0.box.midY < line.box.maxY && $0.box.midX > line.box.minX && $0.box.midX < line.box.maxX }
-                let text = got.map(\.text).joined(separator: " ")
-                if languages.isEmpty { plain.add(line.text, text) } else { ticked.add(line.text, text) }
-                if line.text != text { print("ENGLISH \(languages) \(line.text) | \(text)") }
+        for screen in try DrawnScreen.all() where screen.language == "en" {
+            var plain = ReadingScore(), ticked = ReadingScore()
+            for languages in [[], ["he", "bn", "ur", "hi", "el"]] {
+                let read = try await read(screen, as: languages.map { LanguageTag(bcp47: $0) }, reader)
+                for line in screen.lines {
+                    let got = read.filter { $0.box.midY > line.box.minY && $0.box.midY < line.box.maxY && $0.box.midX > line.box.minX && $0.box.midX < line.box.maxX }
+                    let text = got.map(\.text).joined(separator: " ")
+                    if languages.isEmpty { plain.add(line.text, text) } else { ticked.add(line.text, text) }
+                    if line.text != text { print("ENGLISH \(languages) \(line.text) | \(text)") }
+                }
             }
+            print("ENGLISH \(screen.look) nothing ticked \(plain.text), five ticked \(ticked.text)")
+            #expect(ticked.rate <= plain.rate + 0.5)
         }
-        print("ENGLISH nothing ticked \(plain.text), five ticked \(ticked.text)")
-        #expect(ticked.rate <= plain.rate + 0.5)
-        #endif
     }
 
     @Test("text in other languages isn't mistaken for a ticked one")

@@ -16,6 +16,8 @@ struct DrawnScreen {
     let lines: [Line]
     /// What Vision needs. Only on the Mac.
     var pixels: (any PixelSource)?
+    /// What Vision answered when the Mac saved this screen.
+    var vision: [TextLine] = []
 
     init(language: String, look: String, image: GrayImage, lines: [Line], pixels: (any PixelSource)? = nil) {
         self.language = language
@@ -31,7 +33,7 @@ struct DrawnScreen {
     #if os(macOS)
     /// In a debug build this would take half an hour, so it has to be asked for.
     static let canDraw = ProcessInfo.processInfo.environment["OVERGLOSS_MEASURE"] != nil
-    private static let drawn = MacScreens.all()
+    private static let drawn = MacScreens.all(round: ProcessInfo.processInfo.environment["OVERGLOSS_ROUND"].flatMap(Int.init) ?? 0)
     #else
     static var canDraw: Bool { folder != nil }
     #endif
@@ -68,6 +70,26 @@ struct DrawnScreen {
                 let n = cells[0..<4].map { Double($0) ?? 0 }
                 return Line(box: CGRect(x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1]), kind: cells[4], text: cells[5])
             }
+        let answers = try? String(contentsOf: file.deletingPathExtension().appendingPathExtension("vision"), encoding: .utf8)
+        vision = (answers ?? "").split(separator: "\n").map { row in
+            let cells = row.split(separator: "\t").map(String.init)
+            let n = cells[0..<5].map { Double($0) ?? 0 }
+            return TextLine(
+                text: cells[5], box: CGRect(x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1]), confidence: Float(n[4]))
+        }
+    }
+
+    /// Saves it for reading it again elsewhere.
+    func save(to folder: URL, vision: [TextLine]) throws {
+        func row(_ box: CGRect, _ rest: String...) -> String {
+            ([box.minX, box.minY, box.maxX, box.maxY].map { String(format: "%.1f", $0) } + rest).joined(separator: "\t")
+        }
+        let file = folder.appendingPathComponent("\(language)-\(look)")
+        try (Data("P5\n\(image.width) \(image.height)\n255\n".utf8) + Data(image.pixels)).write(to: file.appendingPathExtension("pgm"))
+        try lines.map { row($0.box, $0.kind, $0.text) }.joined(separator: "\n")
+            .write(to: file.appendingPathExtension("tsv"), atomically: true, encoding: .utf8)
+        try vision.map { row($0.box, "\($0.confidence)", $0.text) }.joined(separator: "\n")
+            .write(to: file.appendingPathExtension("vision"), atomically: true, encoding: .utf8)
     }
 }
 

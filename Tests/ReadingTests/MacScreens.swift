@@ -32,14 +32,24 @@ struct MacScreens {
         }
     }
 
-    static func all() -> [DrawnScreen] {
+    /// Every round has other words in other places. What was tuned on one round is measured on another.
+    static func all(round: Int) -> [DrawnScreen] {
         var codes: [String] = []
         for row in fixture where !codes.contains(row.language) { codes.append(row.language) }
+        codes.append("en")
         return codes.flatMap { code in
             [(2.0, false), (2.0, true), (1.0, false), (1.0, true)].enumerated().compactMap { index, look in
-                screen(code, fixture.filter { $0.language == code }.map { ($0.kind, $0.text) }, look.0, look.1, seed: UInt64(index + 7))
+                screen(code, texts(code), look.0, look.1, seed: UInt64(index + 7 + 100 * round))
             }
         }
+    }
+
+    private static func texts(_ code: String) -> [(kind: String, text: String)] {
+        if code != "en" { return fixture.filter { $0.language == code }.map { ($0.kind, $0.text) } }
+        return [
+            "Keep the changes", "Open the last report", "Nobody has answered yet", "Send a copy to the office", "Water the plants on Monday",
+            "The printer is out of paper", "Choose another colour", "Three files were moved", "Please try again later", "Turn off the lamp",
+        ].map { ("plain", $0) }
     }
 
     static func screen(
