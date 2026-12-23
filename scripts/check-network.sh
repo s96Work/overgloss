@@ -27,6 +27,15 @@ if found="$(grep -rnI '' Sources | grep -v '^Sources/Egress/' | sed -E "$harmles
   failed=1
 fi
 
+# The only places the app may know. The first two are the fixed list in Sources/Egress/EgressPolicy.swift,
+# the third is the link in the About window.
+hosts='huggingface\.co|raw\.githubusercontent\.com|github\.com'
+if found="$(grep -rnIoE '\b(https?|wss?|ftp)://[A-Za-z0-9.-]+' Sources | grep -vE "https://($hosts)$")"; then
+  echo "Addresses that aren't on the list:" >&2
+  echo "$found" >&2
+  failed=1
+fi
+
 if [ $# -gt 0 ]; then
   app="$1"
   helper="$app/Contents/XPCServices/app.overgloss.mac.helper.xpc"

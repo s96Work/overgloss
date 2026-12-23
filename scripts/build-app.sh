@@ -21,6 +21,7 @@ libraries="${OVERGLOSS_DEPS:-.build/deps}"
 
 # The first time takes a few minutes. It needs CMake.
 scripts/deps/build-llama.sh
+scripts/deps/build-tesseract.sh
 
 # Package.swift looks for the library, and SwiftPM must not remember that it wasn't there.
 flags=(-c release --arch arm64 --manifest-cache none)
@@ -41,6 +42,10 @@ printf 'APPL????' > "$app/Contents/PkgInfo"
   cat "$libraries/llama/LICENSE"
   printf '\n\nHy-MT3, the AI models. They are downloaded separately, from https://huggingface.co/tencent\n\n'
   cat Resources/Licences/Apache-2.0.txt
+  printf '\n\nTesseract, https://github.com/tesseract-ocr/tesseract, and its language data, which is downloaded separately.\n'
+  printf 'Under the Apache licence above.\n'
+  printf '\n\nLeptonica, https://github.com/DanBloomberg/leptonica\n\n'
+  cat "$libraries/tesseract/LICENSE-leptonica"
 } > "$app/Contents/Resources/ThirdParty.txt"
 for info in "$app/Contents/Info.plist" "$helper/Contents/Info.plist"; do
   plutil -replace CFBundleShortVersionString -string "$version" "$info"

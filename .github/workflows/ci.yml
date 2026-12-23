@@ -58,7 +58,7 @@ jobs:
     needs: changes
     if: always() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true')
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,11 +71,24 @@ jobs:
           key: llama-mac-${{ hashFiles('scripts/deps/**') }}
       - name: Build llama.cpp
         run: scripts/deps/build-llama.sh
+      - uses: actions/cache@v4
+        with:
+          path: .build/deps/tesseract
+          key: tesseract-mac-${{ hashFiles('scripts/deps/**') }}
+      - name: Build Tesseract
+        run: scripts/deps/build-tesseract.sh
+      - uses: actions/cache@v4
+        with:
+          path: reading-data
+          key: reading-data-${{ hashFiles('Sources/OCRTesseract/ReadingCatalog.swift') }}
+      - name: Get the language data for reading
+        run: scripts/fetch-reading-data.sh reading-data
       - name: Build
         run: swift build --build-tests
       - name: Test
         env:
           OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
+          OVERGLOSS_READING_DATA: ${{ github.workspace }}/reading-data
         # One at a time: reading pictures keeps this small machine too busy for tests that measure time.
         run: scripts/test.sh --skip-build --no-parallel
       - name: Assemble the app

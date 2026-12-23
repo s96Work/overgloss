@@ -165,6 +165,25 @@ struct OCRRouterTests {
         #expect(result(half.batches) == ["Open the file now"])
     }
 
+    @Test("the overlay offers the download when nothing could be read, and also beside text that was")
+    func offered() async {
+        let bengali = LanguageTag(bcp47: "bn"), problem = OverglossError.readingDataMissing(bengali, bytes: 11_000_000)
+        for lines in [[], [TextLine(text: "설정을 저장할까요", box: CGRect(x: 0, y: 150, width: 90, height: 16))]] {
+            let reader = FakeLineReader(["bn": .missing(bytes: 11_000_000)]) { _, _ in [] }
+            let coordinator = TranslationCoordinator(
+                recognizer: OCRRouter(first: FakeRecognizer(lines: lines), reader: reader), grouper: BlockGrouper(words: FakeWords([])),
+                resolver: LanguageResolver(detector: FakeDetector()), router: EngineRouter(order: [FakeEngine()]), log: NoLog())
+            var last: JobSnapshot?
+            let image = image(rows)
+            for await next in await coordinator.start(
+                preferences: LanguagePreferences(target: .english, reads: [bengali, .korean]), capture: { [image] })
+            { last = next }
+            #expect(last?.phase == (lines.isEmpty ? .empty(problem) : .partial))
+            #expect(last?.problem == problem)
+            #expect(last?.problem?.suggestedAction == .downloadReadingData(bengali))
+        }
+    }
+
     @Test("slow lines come in two parts, and nothing is lost")
     func slow() async {
         let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: 200, height: 12) }

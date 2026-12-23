@@ -1,0 +1,89 @@
+import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+import OverglossTestSupport
+import Testing
+
+@testable import OverglossCore
+
+@Suite("Finding lines and putting them together")
+struct LineTests {
+    private func word(_ text: String, _ confidence: Int, _ left: Int, _ right: Int) -> ReadWord {
+        ReadWord(text, confidence: confidence, left: left, right: right)
+    }
+
+    @Test("rows are found one by one, light or dark, close together or not", arguments: [false, true])
+    func rows(isDark: Bool) {
+        let boxes = (0..<6).map { CGRect(x: 30, y: 20 + 26 * CGFloat($0), width: 160 + 20 * CGFloat($0), height: 14) }
+        let image = DrawnLines(width: 400, height: 200, lines: boxes, ink: isDark ? 230 : 20, paper: isDark ? 30 : 250).image
+        let found = LineFinder().lines(in: image).sorted { $0.minY < $1.minY }
+        #expect(found.count == 6)
+        for (one, other) in zip(found, boxes) { #expect(abs(one.midY - other.midY) < 3 && one.minX - other.minX < 4) }
+    }
+
+    @Test("nothing is found on an empty picture, a block of colour or a frame")
+    func nothing() {
+        #expect(LineFinder().lines(in: DrawnLines(width: 300, height: 200, lines: []).image).isEmpty)
+        var pixels = [UInt8](repeating: 255, count: 60_000)
+        for y in 40..<140 { for x in 50..<250 { pixels[y * 300 + x] = 90 } }
+        #expect(LineFinder().lines(in: GrayImage(width: 300, height: 200, pixels: pixels)).isEmpty)
+        for y in 42..<138 { for x in 52..<248 { pixels[y * 300 + x] = 255 } }
+        #expect(LineFinder().lines(in: GrayImage(width: 300, height: 200, pixels: pixels)).isEmpty)
+        #expect(LineFinder().lines(in: GrayImage(width: 1, height: 1, pixels: [0])).isEmpty)
+    }
+
+    @Test("a line for a reader is dark on white and twice the size")
+    func picture() throws {
+        let box = CGRect(x: 30, y: 30, width: 200, height: 16)
+        let image = DrawnLines(width: 300, height: 80, lines: [box], ink: 200, paper: 40).image
+        let line = try #require(image.line(at: box))
+        #expect(line.height == 68 && line.width == 436)
+        #expect(line.background > 240 && (line.pixels.min() ?? 255) < 20)
+        let large = try #require(image.line(at: CGRect(x: 0, y: 0, width: 300, height: 80)))
+        #expect(large.height <= 130)
+        #expect(image.line(at: CGRect(x: 900, y: 0, width: 20, height: 20)) == nil)
+    }
+
+    @Test("Latin words take the place of junk, and nothing else")
+    func merging() {
+        let own = [word("5ে0", 30, 0, 60), word("খুলুন", 95, 70, 120)]
+        #expect(LineMerger.merge(own: own, english: [word("PDF", 90, 0, 58), word("FF", 61, 72, 118)], isRightToLeft: false).map(\.text) == ["PDF", "খুলুন"])
+        // English makes up short words where a proper word stands.
+        let persian = [word("پیام", 44, 60, 90), word("شد", 92, 0, 50)]
+        #expect(LineMerger.merge(own: persian, english: [word("aly", 95, 60, 90)], isRightToLeft: true) == persian)
+        // A hole is filled at the right place.
+        let hole = [word("ব্যাটারি", 95, 0, 80), word("বাকি", 95, 140, 180)]
+        #expect(LineMerger.merge(own: hole, english: [word("85%", 95, 90, 130)], isRightToLeft: false).map(\.text) == ["ব্যাটারি", "85%", "বাকি"])
+    }
+
+    @Test("Latin words in a right-to-left line keep their own order")
+    func rightToLeft() {
+        let own = [word("פתיחת", 95, 200, 260), word("0£", 10, 60, 190), word("עכשיו", 95, 0, 50)]
+        let english = [word("Visual", 95, 60, 120), word("Studio", 95, 126, 190)]
+        #expect(LineMerger.merge(own: own, english: english, isRightToLeft: true).map(\.text) == ["פתיחת", "Visual", "Studio", "עכשיו"])
+    }
+
+    @Test("old letter forms and invisible marks are repaired")
+    func repair() {
+        #expect(ReadTextRepair.repaired("നല്\u{200D}കുക") == "നൽകുക")
+        #expect(ReadTextRepair.repaired("\u{200F}שלום\u{200E}") == "שלום")
+        #expect(ReadTextRepair.repaired("µήνυµα") == "μήνυμα")
+        // The joiners inside Persian and Sinhala words belong there.
+        #expect(ReadTextRepair.repaired("می\u{200C}خواهید") == "می\u{200C}خواهید")
+    }
+
+    @Test("of several ticked languages the detector doesn't know, the reader's choice counts")
+    func hint() {
+        let box = CGRect(x: 0, y: 0, width: 10, height: 10)
+        func block(_ hint: String?) -> TextBlock {
+            let line = TextLine(text: "फ़ाइल सहेजें", box: box, languageHint: hint.map { LanguageTag(bcp47: $0) })
+            return TextBlock(id: 0, lines: [line], text: line.text, box: box)
+        }
+        let resolver = LanguageResolver(detector: FakeDetector(knows: ["en", "hi"]))
+        let both = LanguagePreferences(target: .english, reads: [LanguageTag(bcp47: "hi"), LanguageTag(bcp47: "ne")])
+        #expect(resolver.resolve([block("ne")], preferences: both)[0].source.language == LanguageTag(bcp47: "ne"))
+        #expect(resolver.resolve([block(nil)], preferences: both)[0].source.language == nil)
+    }
+}

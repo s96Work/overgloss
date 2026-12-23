@@ -86,7 +86,8 @@ struct ToolbarView: View {
         case changeTarget(LanguageTag)
         case correctSource(SourceCorrection)
         case download(LanguagePair)
-        case downloadModel, useSmallerModel
+        case downloadModel, useSmallerModel, addLanguage
+        case downloadReadingData(LanguageTag)
         case useNow(EngineID)
     }
 
@@ -158,6 +159,10 @@ struct ToolbarView: View {
             Button(action.title) { perform(.downloadModel) }.buttonStyle(.borderedProminent)
         case .useSmallerModel:
             Button(action.title) { perform(.useSmallerModel) }.buttonStyle(.borderedProminent)
+        case .downloadReadingData(let language):
+            Button(action.title) { perform(.downloadReadingData(language)) }.buttonStyle(.borderedProminent)
+        case .addLanguage:
+            Button(action.title) { perform(.addLanguage) }.buttonStyle(.borderedProminent)
         case .changeTarget:
             Menu(action.title) { targetItems }.menuStyle(.button).fixedSize()
         case .chooseSource:

@@ -218,12 +218,15 @@ struct ReadsList: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(model.sourceChoices, id: \.self) { language in
                     Toggle(
-                        language.displayName(),
                         isOn: Binding(
                             get: { model.settings.reads.contains { $0.isSameLanguage(as: language) } },
-                            set: { model.setReads(language, $0) }))
+                            set: { model.setReads(language, $0) })
+                    ) {
+                        ReadingLabel(language: language, level: model.readingEntry(for: language)?.level)
+                    }
                 }
             }
+            ReadingLevelNote()
         }
     }
 }
@@ -234,7 +237,7 @@ private struct DownloadsStep: View {
     var body: some View {
         StepHeader(
             symbol: "arrow.down.circle", title: "Get the languages",
-            text: "Apple’s languages are downloaded by macOS, which shows their size and asks first. Languages Apple doesn’t have need an AI model. After that, translating works without a connection.")
+            text: "Apple’s languages are downloaded by macOS, which shows their size and asks first. For the others Overgloss gets a small file to read them, an AI model to translate them, or both. After that, translating works without a connection.")
         NeededDownloads(model: model)
         Text("You can continue while a download runs.").font(.callout).foregroundStyle(.secondary)
     }
@@ -245,6 +248,7 @@ struct NeededDownloads: View {
     let model: AppModel
 
     var body: some View {
+        ForEach(model.neededReading) { ReadingRow(reading: model.reading, entry: $0) }
         if model.neededPairs.isEmpty, !model.needsAI {
             Text("Tick a language you read to see what it needs.").foregroundStyle(.secondary)
         }

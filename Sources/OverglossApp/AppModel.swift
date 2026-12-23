@@ -2,6 +2,7 @@ import AppKit
 import EngineApple
 import EngineLlama
 import Observation
+import OCRTesseract
 import OverglossCore
 import OverglossMac
 
@@ -52,10 +53,14 @@ final class AppModel {
     /// The ones Apple can translate on this Mac.
     private(set) var appleLanguages: [LanguageTag] = []
     /// Languages Vision can read on this Mac.
+    private(set) var appleReads: [LanguageTag] = []
+    /// Those, and the ones Tesseract reads.
     private(set) var readable: [LanguageTag] = []
     /// Whether Apple has the pair.
     private(set) var support: [LanguagePair: PairSupport] = [:]
     let ai: LocalAI
+    /// Language data for reading what Vision can't.
+    let reading: ReadingLibrary
     private(set) var shortcutProblems: [ShortcutSlot: String] = [:]
 
     @ObservationIgnored let log: DiagnosticsLog
@@ -64,15 +69,19 @@ final class AppModel {
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void) = ({}, {})
     @ObservationIgnored private let engine: any TranslationEngine
     @ObservationIgnored private let checkPermission: () -> Bool
-    @ObservationIgnored private let recognizer: VisionTextRecognizer
+    @ObservationIgnored private let recognizer: any TextRecognizing
     @ObservationIgnored private let store: SettingsStore
 
     /// Tests pass another engine or permission.
     init(
-        store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil,
+        store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil, reading: ReadingLibrary? = nil,
         checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
     ) {
-        let recognizer = VisionTextRecognizer(), log = DiagnosticsLog()
+        // One helper process does both: it reads lines and runs the AI model.
+        let helper = XPCHelper(), log = DiagnosticsLog()
+        let reading = reading ?? ReadingLibrary(helper: helper, log: log)
+        self.reading = reading
+        let recognizer = OCRRouter(first: VisionTextRecognizer(), reader: reading.reader)
         self.engine = engine
         self.checkPermission = checkPermission
         isPermitted = checkPermission()
@@ -81,7 +90,7 @@ final class AppModel {
         self.store = store
         let settings = store.load() ?? .suggested(systemLanguages: Locale.preferredLanguages)
         self.settings = settings
-        let ai = ai ?? LocalAI(chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
+        let ai = ai ?? LocalAI(helper: helper, chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
         self.ai = ai
         coordinator = Self.makeCoordinator(
             engines: Self.order(engine, ai.engine, settings.engine), recognizer: recognizer, log: log)
@@ -126,6 +135,15 @@ final class AppModel {
     /// The pairs Apple can do, with or without a download.
     var applePairs: [LanguagePair] { neededPairs.filter { support[$0] != .unsupported } }
 
+    /// How well a language is read by Tesseract. Nil when Vision reads it, or nobody does.
+    func readingEntry(for language: LanguageTag) -> ReadingLanguage? {
+        guard !appleReads.isEmpty, !appleReads.contains(where: { $0.isSameLanguage(as: language) }) else { return nil }
+        return ReadingCatalog.entry(for: language)
+    }
+
+    /// The language data the ticked languages need.
+    var neededReading: [ReadingLanguage] { settings.reads.compactMap(readingEntry) }
+
     /// Something the user wants to translate goes through the local AI.
     var needsAI: Bool {
         if settings.engine == .preferAI { return true }
@@ -158,7 +176,10 @@ final class AppModel {
             appleLanguages = Self.tidy(await AppleEngine.supportedLanguages())
             translatable = Self.tidy(appleLanguages + HyLanguages.targets)
         }
-        if readable.isEmpty { readable = Self.tidy(await recognizer.supportedLanguages()) }
+        if appleReads.isEmpty {
+            appleReads = Self.tidy(await recognizer.supportedLanguages())
+            readable = Self.tidy(appleReads + ReadingCatalog.offered.map(\.language))
+        }
         for pair in neededPairs { support[pair] = await engine.support(from: pair.source, to: pair.target) }
     }
 

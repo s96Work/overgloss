@@ -14,13 +14,31 @@ struct DrawnScreen {
     let look: String
     let image: GrayImage
     let lines: [Line]
+    /// What Vision needs. Only on the Mac.
+    var pixels: (any PixelSource)?
+
+    init(language: String, look: String, image: GrayImage, lines: [Line], pixels: (any PixelSource)? = nil) {
+        self.language = language
+        self.look = look
+        self.image = image
+        self.lines = lines
+        self.pixels = pixels
+    }
 
     /// Nothing without OVERGLOSS_SCREENS, the folder the script wrote to.
     static let folder = ProcessInfo.processInfo.environment["OVERGLOSS_SCREENS"].map { URL(fileURLWithPath: $0) }
 
+    #if os(macOS)
+    static let canDraw = true
+    private static let drawn = MacScreens.all()
+    #else
     static var canDraw: Bool { folder != nil }
+    #endif
 
     static func all() throws -> [DrawnScreen] {
+        #if os(macOS)
+        if folder == nil { return drawn }
+        #endif
         guard let folder else { return [] }
         return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "pgm" }.sorted { $0.path < $1.path }.map(DrawnScreen.init)

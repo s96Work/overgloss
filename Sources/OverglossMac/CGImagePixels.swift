@@ -38,6 +38,23 @@ public struct CGImagePixels: PixelSource, @unchecked Sendable {  // CGImage is i
         return PixelPatch(width: width, height: height, colors: colors)
     }
 
+    public func gray() -> GrayImage? {
+        let width = image.width, height = image.height
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2) else { return nil }
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        let isDrawn = pixels.withUnsafeMutableBytes { bytes in
+            guard
+                let context = CGContext(
+                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                    space: space, bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            else { return false }
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return isDrawn ? GrayImage(width: width, height: height, pixels: pixels) : nil
+    }
+
     /// The same picture, `factor` times larger.
     func enlarged(by factor: CGFloat) -> CGImage? {
         let width = Int(CGFloat(image.width) * factor), height = Int(CGFloat(image.height) * factor)

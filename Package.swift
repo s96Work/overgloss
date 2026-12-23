@@ -31,7 +31,7 @@ var targets: [Target] = [
     .testTarget(name: "CoreTests", dependencies: ["OverglossCore", "OverglossTestSupport"]),
     .testTarget(
         name: "ReadingTests",
-        dependencies: ["OverglossCore", "HelperCore", "OCRTesseract", "Egress", "OverglossTestSupport"] + (hasTesseract ? ["TesseractRuntime"] : [])),
+        dependencies: ["OverglossCore", "HelperCore", "OCRTesseract", "Egress", "OverglossTestSupport"] + (hasTesseract ? ["TesseractRuntime"] : []) + macOnly(["OverglossMac"])),
     .testTarget(
         name: "EngineContractTests",
         dependencies: ["OverglossCore", "OverglossTestSupport"]
@@ -53,12 +53,12 @@ targets += [
     .target(name: "OverglossMac", dependencies: ["OverglossCore"]),
     .executableTarget(
         name: "OverglossApp",
-        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress"]),
+        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress", "OCRTesseract"]),
     .testTarget(
         name: "MacTests",
         dependencies: [
             "OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "OverglossApp",
-            "OverglossTestSupport",
+            "OCRTesseract", "OverglossTestSupport",
         ]),
 ]
 #endif

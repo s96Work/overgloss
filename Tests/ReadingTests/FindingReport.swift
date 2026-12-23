@@ -2,7 +2,7 @@ import Foundation
 import OverglossCore
 import Testing
 
-@Suite("Finding lines on drawn screens", .enabled(if: DrawnScreen.folder != nil))
+@Suite("Finding lines on drawn screens", .enabled(if: DrawnScreen.canDraw))
 struct FindingReport {
     @Test("at least 95% of the lines in every language, and few boxes that aren't text")
     func finding() throws {
