@@ -100,6 +100,13 @@ public struct TesseractLineReader: LineReading {
         return missing.isEmpty ? .ready : .missing(bytes: missing.reduce(0) { $0 + $1.bytes })
     }
 
+    public func bestHeight(for language: LanguageTag) -> Double { ReadingCatalog.entry(for: language)?.height ?? 48 }
+
+    public func confirms(_ latin: String, on line: GrayImage) async -> Bool {
+        guard let words = try? await session.read(line, with: ReadingCatalog.english) else { return false }
+        return LineMerger.confirms(words, latin)
+    }
+
     public func read(_ line: GrayImage, as language: LanguageTag) async throws -> [ReadWord] {
         guard let entry = ReadingCatalog.entry(for: language) else { return [] }
         let isRightToLeft = language.scripts.contains(where: \.isRightToLeft)

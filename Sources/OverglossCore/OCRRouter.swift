@@ -17,6 +17,16 @@ public protocol LineReading: Sendable {
     func state(of language: LanguageTag) async -> LineReaderState
     /// `line` is dark on light. The words come in reading order; none when nothing could be read.
     func read(_ line: GrayImage, as language: LanguageTag) async throws -> [ReadWord]
+    /// The height in pixels, from the top of the highest letter to the lowest, at which this language reads best.
+    func bestHeight(for language: LanguageTag) -> Double
+    /// Whether the line really says this, in Latin letters. Vision reads some Georgian as "Rumongos" and is
+    /// sure of it, but another reader never makes up the same word.
+    func confirms(_ latin: String, on line: GrayImage) async -> Bool
+}
+
+extension LineReading {
+    public func confirms(_ latin: String, on line: GrayImage) async -> Bool { false }
+    public func bestHeight(for language: LanguageTag) -> Double { 48 }
 }
 
 /// Reads with Vision first. What Vision missed or can't be trusted with goes line by line to the
@@ -33,13 +43,17 @@ public struct OCRRouter: TextRecognizing {
         public var minimumForCleanWords = 25.0
         /// So many letters are needed for that. Nonsense comes in short pieces.
         public var lettersOfCleanWords = 5
-        /// The same where Vision was sure of what it read.
+        /// The same where Vision was sure of what it read, in letters that are neither Latin nor the language's own.
         public var minimumOverVision = 80.0
+        /// A weak line needs so many letters to be believed because of the others. Icons give one or two.
+        public var lettersOfWeakLines = 4
         /// Good enough to try no other script.
         public var sure = 85.0
         /// After this many lines like that, weak lines of the same language are believed too.
         public var strongLines = 3
         public var linesAtOnce = 4
+        /// With this many lines or fewer, everything is read again: there is little else to go by.
+        public var fewLines = 4
         /// After this long, what has been read so far is shown.
         public var firstResults: Duration = .seconds(2)
         /// After this long, the rest stays unread.
@@ -103,7 +117,7 @@ public struct OCRRouter: TextRecognizing {
         let (gray, boxes) = await search
         try Task.checkCancellation()
 
-        var plan = ReadingPlan(lines: lines, found: boxes, languages: ready, covered: rules.covered)
+        var plan = ReadingPlan(lines: lines, found: boxes, languages: ready, covered: rules.covered, readsThai: hint.contains { $0.languageCode == "th" })
         var unread = plan.pieces.count { $0.isUnread }
         if let gray, !ready.isEmpty {
             let shown = plan.takeSure()
@@ -129,25 +143,25 @@ public struct OCRRouter: TextRecognizing {
         guard !plan.pieces.isEmpty else { return 0 }
         var delivery = Delivery(plan: plan)
         let began = ContinuousClock.now
-        var failures = 0
-        try await withThrowingTaskGroup(of: (Int, LineWork.Outcome).self) { group in
+        var failures = 0, tried = 0, isFirst = true
+        func read(_ todo: [Int]) async throws { try await withThrowingTaskGroup(of: (Int, LineWork.Outcome).self) { group in
             var next = 0
-            func start(_ index: Int) {
-                let piece = plan.pieces[index]
+            func start(_ position: Int) {
+                let index = todo[position], piece = plan.pieces[index]
+                tried += 1
                 let sureText = piece.sureText.map { plan.lines[$0].text }
                 group.addTask { (index, await work.read(piece.box, in: gray, sureText: sureText)) }
             }
-            while next < min(rules.linesAtOnce, plan.pieces.count) {
+            while next < min(rules.linesAtOnce, todo.count) {
                 start(next)
                 next += 1
             }
-            var isFirst = true
             while let (index, outcome) = try await group.next() {
                 try Task.checkCancellation()
                 if case .failed = outcome { failures += 1 }
                 delivery.add(outcome, for: index)
                 let elapsed = ContinuousClock.now - began
-                if next < plan.pieces.count, elapsed < rules.limit {
+                if next < todo.count, elapsed < rules.limit {
                     start(next)
                     next += 1
                 }
@@ -156,10 +170,18 @@ public struct OCRRouter: TextRecognizing {
                     if let batch = await delivery.batch(work, isLast: false) { send(batch) }
                 }
             }
+        } }
+        try await read(plan.pieces.indices.filter { !plan.pieces[$0].isProbablyRead })
+        // Vision reads some Georgian or Kannada lines as Latin letters, and is sure of it. Only a picture that
+        // has such a language in it is worth the time.
+        let rest = plan.pieces.indices.filter { plan.pieces[$0].isProbablyRead }
+        if !rest.isEmpty, ContinuousClock.now - began < rules.limit {
+            let hasStrongLines = await work.hasStrongLines
+            if hasStrongLines || plan.pieces.count <= rules.fewLines { try await read(rest) }
         }
         if let batch = await delivery.batch(work, isLast: true) { send(batch) }
         // The helper is broken, and Vision found nothing either.
-        if failures == plan.pieces.count, plan.lines.allSatisfy(\.isBlank) { throw OverglossError.readingFailed }
+        if tried > 0, failures == tried, plan.lines.allSatisfy(\.isBlank) { throw OverglossError.readingFailed }
         return delivery.unread
     }
 }
@@ -178,6 +200,8 @@ struct ReadingPlan: Sendable {
         let sureText: Int?
         /// Nobody was sure of anything here.
         let isUnread: Bool
+        /// Good as it is, unless the picture turns out to hold one of the languages.
+        var isProbablyRead = false
     }
 
     let lines: [TextLine]
@@ -185,14 +209,16 @@ struct ReadingPlan: Sendable {
     /// Already sent, by index.
     private(set) var sent: Set<Int> = []
 
-    init(lines: [TextLine], found: [CGRect], languages: [LanguageTag], covered: CGFloat) {
+    init(lines: [TextLine], found: [CGRect], languages: [LanguageTag], covered: CGFloat, readsThai: Bool = false) {
         self.lines = lines
         let scripts = Set(languages.flatMap(\.scripts))
         // Vision makes up text for Hebrew, now and then with full confidence.
-        let trustsNothing = !languages.isEmpty
+        let trustsNothing = scripts.contains(.hebrew)
         let sure = lines.map { !$0.isBlank && $0.confidence > 0.9 }
         func isShared(_ line: TextLine) -> Bool {
             guard let script = ScriptProfile(line.text).dominant else { return false }
+            // Vision takes Lao for Thai.
+            if script == .thai, scripts.contains(.lao), !readsThai { return true }
             return scripts.contains(script) && script != .latin
         }
         var used: Set<Int> = []
@@ -203,8 +229,10 @@ struct ReadingPlan: Sendable {
             let good = here.filter { sure[$0] }
             let width = Self.width(of: good.map { lines[$0].box }, within: box)
             let isRead = width >= covered * box.width
-            if isRead, !languages.isEmpty, trustsNothing || good.contains(where: { isShared(lines[$0]) }) {
-                pieces.append(Piece(box: box, lines: here, sureText: good.first, isUnread: false))
+            if isRead, !languages.isEmpty {
+                let isDoubted = trustsNothing || good.contains(where: { isShared(lines[$0]) })
+                guard isDoubted || good.contains(where: { Self.canBeMistaken(lines[$0]) }) else { continue }
+                pieces.append(Piece(box: box, lines: here, sureText: good.first, isUnread: false, isProbablyRead: !isDoubted))
             } else if !isRead {
                 pieces.append(Piece(box: box, lines: here, sureText: nil, isUnread: good.isEmpty))
             }
@@ -227,6 +255,11 @@ struct ReadingPlan: Sendable {
         }.flatMap(\.lines))
         sent = Set(lines.indices.filter { !waiting.contains($0) })
         return sent.sorted().map { lines[$0] }.filter { !$0.isBlank }
+    }
+
+    /// Letters Vision sees in scripts it doesn't know. It never sees Korean or Chinese there with full confidence.
+    private static func canBeMistaken(_ line: TextLine) -> Bool {
+        [nil, .latin, .cyrillic, .greek].contains(ScriptProfile(line.text).dominant)
     }
 
     static func isSameRow(_ one: CGRect, _ other: CGRect) -> Bool {
@@ -304,17 +337,25 @@ actor LineWork {
     /// Enough lines were clearly in this language to believe a weak one.
     func isAtHome(_ language: LanguageTag) -> Bool { strong[language, default: 0] >= rules.strongLines }
 
+    var hasStrongLines: Bool { strong.values.contains { $0 > 0 } }
+
     func hasStrongLines(_ language: LanguageTag) -> Bool { strong[language, default: 0] > 0 }
 
     nonisolated func read(_ box: CGRect, in gray: GrayImage, sureText: String?) async -> Outcome {
-        guard let picture = gray.line(at: box) else { return .other(nil) }
+        var pictures: [Double: GrayImage] = [:]
         var best: (text: String, language: LanguageTag, confidence: Double)?
         var readings: [Reading] = []
         var weak = best, latin: String?
         var hasAnswer = false
+        if let sureText, ScriptProfile(sureText).dominant == .latin, let picture = gray.line(at: box), await reader.confirms(sureText, on: picture) {
+            return .other(nil)
+        }
         for group in await groups {
             for language in group {
                 guard !Task.isCancelled else { return .failed }
+                let height = reader.bestHeight(for: language)
+                guard let picture = pictures[height] ?? gray.line(at: box, height: height) else { return .other(nil) }
+                pictures[height] = picture
                 guard let words = try? await reader.read(picture, as: language) else { continue }
                 hasAnswer = true
                 let result = Rating(words, language)
@@ -322,7 +363,7 @@ actor LineWork {
                 guard result.ownLetters >= 2 else { continue }
                 guard accepts(result, over: sureText) else {
                     // Its letters outweigh the Latin ones and the signs.
-                    if sureText == nil, result.isMostlyOwn, result.confidence >= weak?.confidence ?? 0 { weak = (result.text, language, result.confidence) }
+                    if sureText == nil, result.isMostlyOwn, result.ownLetters >= rules.lettersOfWeakLines, result.confidence >= weak?.confidence ?? 0 { weak = (result.text, language, result.confidence) }
                     continue
                 }
                 await note(result, language)
@@ -342,15 +383,15 @@ actor LineWork {
     }
 
     private nonisolated func accepts(_ result: Rating, over sureText: String?) -> Bool {
-        guard let sureText else {
+        let script = sureText.flatMap { ScriptProfile($0).dominant }
+        // Good Arabic, for somebody who reads it too, and no letter that only Persian or Urdu has.
+        if readsArabic, script == .arabic, !result.text.contains(where: { "ٹڈڑںےہھپچژگیک".contains($0) }) { return false }
+        // What Vision was sure of counts for little in Latin letters that nobody confirmed, and for nothing in
+        // the language's own script: it read them as another language.
+        guard let script, script != .latin, !result.scripts.contains(script), !(script == .thai && result.scripts.contains(.lao)) else {
             let isClean = result.isClean && result.ownLetters >= rules.lettersOfCleanWords
             return result.confidence >= (isClean ? rules.minimumForCleanWords : rules.minimum)
         }
-        // Good Arabic, for somebody who reads it too, and no letter that only Persian or Urdu has.
-        if readsArabic, ScriptProfile(sureText).dominant == .arabic, !result.text.contains(where: { "ٹڈڑںےہھپچژگیک".contains($0) }) {
-            return false
-        }
-        // English that Vision read well stays, even if a bit of it looks like a short Hebrew word.
         return result.confidence >= rules.minimumOverVision && result.ownLetters >= 3 && result.ownShare >= 0.25
     }
 
@@ -378,6 +419,7 @@ actor LineWork {
     /// How well a language's reader did.
     struct Rating {
         let text: String
+        let scripts: Set<TextScript>
         /// Letters of the language's own script, in words the reader was fairly sure of.
         let ownLetters: Int
         /// The average over the words in the language's own script, long ones counting more.
@@ -392,6 +434,7 @@ actor LineWork {
 
         init(_ words: [ReadWord], _ language: LanguageTag) {
             text = words.map(\.text).joined(separator: " ")
+            scripts = language.scripts
             var letters = 0, all = 0, sum = 0.0, isClean = true
             for word in words {
                 let profile = ScriptProfile(word.text), own = language.scripts.reduce(0) { $0 + profile.count($1) }

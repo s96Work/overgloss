@@ -34,15 +34,28 @@ struct LineTests {
         #expect(LineFinder().lines(in: GrayImage(width: 1, height: 1, pixels: [0])).isEmpty)
     }
 
-    @Test("a line for a reader is dark on white and twice the size")
+    @Test("an icon in front of a line is left out, also when the line is much taller than its letters")
+    func iconBeside() {
+        // An open square, a gap of 13, then letters of which one goes far down, as in Khmer.
+        let letters = CGRect(x: 71, y: 30, width: 110, height: 18), icon = CGRect(x: 30, y: 26, width: 26, height: 26)
+        var pixels = DrawnLines(width: 240, height: 90, lines: [letters]).image.pixels
+        for y in 0..<26 { for x in 0..<26 where x < 3 || x > 22 || y < 3 || y > 22 || (9...16).contains(x) && (9...16).contains(y) { pixels[(Int(icon.minY) + y) * 240 + Int(icon.minX) + x] = 90 } }
+        for y in 48..<62 { for x in 71..<74 { pixels[y * 240 + x] = 0 } }
+        let found = LineFinder().lines(in: GrayImage(width: 240, height: 90, pixels: pixels))
+        #expect(found.count == 1)
+        #expect((found.first?.minX ?? 0) > 65 && (found.first?.maxY ?? 0) >= 60)
+    }
+
+    @Test("a line for a reader is dark on white and has the height the reader wants")
     func picture() throws {
         let box = CGRect(x: 30, y: 30, width: 200, height: 16)
         let image = DrawnLines(width: 300, height: 80, lines: [box], ink: 200, paper: 40).image
         let line = try #require(image.line(at: box))
-        #expect(line.height == 68 && line.width == 436)
+        #expect(line.height == 92 && line.width == 644)
         #expect(line.background > 240 && (line.pixels.min() ?? 255) < 20)
         let large = try #require(image.line(at: CGRect(x: 0, y: 0, width: 300, height: 80)))
-        #expect(large.height <= 130)
+        #expect(large.height <= 72)
+        #expect(image.line(at: box, height: 32)?.height == 68)
         #expect(image.line(at: CGRect(x: 900, y: 0, width: 20, height: 20)) == nil)
     }
 
@@ -86,6 +99,16 @@ struct LineTests {
         let own = [word("פתיחת", 95, 200, 260), word("0£", 10, 60, 190), word("עכשיו", 95, 0, 50)]
         let english = [word("Visual", 95, 60, 120), word("Studio", 95, 126, 190)]
         #expect(LineMerger.merge(own: own, english: english, isRightToLeft: true).map(\.text) == ["פתיחת", "Visual", "Studio", "עכשיו"])
+    }
+
+    @Test("two readings of the same Latin words are told from made-up ones")
+    func sameText() {
+        #expect(LineMerger.isSameText("• Paramètres réseau", "Parametres reseau."))
+        #expect(LineMerger.isSameText("Water the plants", "Water tbe plants"))
+        #expect(!LineMerger.isSameText("Rumongos Wi-Fi", "Bsfongor Wi-Fi"))
+        #expect(LineMerger.confirms([word("Open", 95, 0, 40), word("Firefox", 96, 50, 90)], "Open Firefox"))
+        #expect(!LineMerger.confirms([word("Avolyua", 41, 0, 40), word("Firefox", 96, 50, 90)], "Avolyua Firefox"))
+        #expect(!LineMerger.isSameText("", "") && !LineMerger.isSameText("PDF", ""))
     }
 
     @Test("a question mark at the wrong end of a right-to-left line goes to the end")

@@ -62,13 +62,26 @@ struct OCRRouterTests {
 
     @Test("25: what Vision read confidently and completely is not read again")
     func readAlready() async {
-        let bengali = words("ফাইল খুলুন")
-        let reader = FakeLineReader(["bn": .ready]) { _, _ in bengali }
+        let reader = FakeLineReader(["bn": .ready]) { [words] line, _ in line.width > 800 ? words("ফাইল খুলুন", 92) : words("Open the file now", 92) }
         let ended = await read([TextLine(text: "Open the file now", box: rows[0])], reads: ["bn"], reader)
-        #expect(await reader.calls.count == 1)
         #expect(ended.batches.count == 2)
         #expect(ended.batches.first?.added.map(\.text) == ["Open the file now"])
         #expect(result(ended.batches) == ["Open the file now", "ফাইল খুলুন"])
+    }
+
+    @Test("25: sure Latin lines are read again when there are few lines, or when the picture turns out to hold the language")
+    func sureButWrong() async {
+        // Vision reads this Georgian line as Latin letters, with full confidence.
+        let junk = "Rumongos Wi-Fi", right = "ჩართეთ Wi-Fi"
+        let boxes = (0..<6).map { CGRect(x: 20, y: 10 + 30 * CGFloat($0), width: $0 == 5 ? 100 : 200, height: 16) }
+        for (count, hasStrongLine, isRight) in [(1, false, true), (5, false, false), (5, true, true)] {
+            let reader = FakeLineReader(["ka": .ready]) { [words] line, _ in line.width < 400 ? words("ფაილი გახსნა", 95) : words(right, 90) }
+            let vision = boxes.prefix(count).map { TextLine(text: junk, box: $0) }
+            let ended = await read(vision, boxes: Array(boxes.prefix(count)) + (hasStrongLine ? [boxes[5]] : []), reads: ["ka"], reader)
+            #expect(result(ended.batches).prefix(count).allSatisfy { $0 == (isRight ? right : junk) }, "\(count) \(hasStrongLine)")
+            // Nobody waits for it.
+            #expect(ended.batches.first?.added.first?.text == junk)
+        }
     }
 
     @Test("26: a line Vision read only a part of is read whole")
@@ -92,7 +105,19 @@ struct OCRRouterTests {
         // Not without Urdu.
         let other = FakeLineReader(["bn": .ready]) { _, _ in text }
         #expect(result(await read([junk], boxes: [rows[0]], reads: ["bn"], other).batches) == [junk.text])
+        // Its own reading isn't sure either, but it is in the right language.
+        let weak = words("کیا آپ تبدیلیاں محفوظ کرنا", 70)
+        let unsure = FakeLineReader(["ur": .ready]) { _, _ in weak }
+        #expect(result(await read([junk], boxes: [rows[0]], reads: ["ur"], unsure).batches) == ["کیا آپ تبدیلیاں محفوظ کرنا"])
         #expect(await other.calls.isEmpty)
+    }
+
+    @Test("27: Lao that Vision took for Thai is read again, unless the user reads Thai too")
+    func lao() async {
+        let text = words("ສົ່ງຂໍ້ຄວາມແລ້ວ", 75)
+        let vision = TextLine(text: "สิ่งห์ความแล้ว", box: rows[0], confidence: 1)
+        #expect(result(await read([vision], boxes: [rows[0]], reads: ["lo"], FakeLineReader(["lo": .ready]) { _, _ in text }).batches) == ["ສົ່ງຂໍ້ຄວາມແລ້ວ"])
+        #expect(result(await read([vision], boxes: [rows[0]], reads: ["lo", "th"], FakeLineReader(["lo": .ready]) { _, _ in text }).batches) == [vision.text])
     }
 
     @Test("27: good Arabic stays when the user reads Arabic and Persian")
@@ -109,7 +134,7 @@ struct OCRRouterTests {
     func replaces() async {
         let left = CGRect(x: 20, y: 20, width: 120, height: 16), right = CGRect(x: 260, y: 20, width: 100, height: 16)
         let reader = FakeLineReader(["he": .ready]) { line, _ in
-            line.width > 240 ? [ReadWord("הגדרות", confidence: 95, left: 0, right: 50)] : [ReadWord("Wi-Fi", confidence: 95, left: 0, right: 50)]
+            line.width > 350 ? [ReadWord("הגדרות", confidence: 95, left: 0, right: 50)] : [ReadWord("Wi-Fi", confidence: 95, left: 0, right: 50)]
         }
         let vision = [TextLine(text: "nintin Wi-Fi", box: left.union(right), confidence: 1)]
         let ended = await read(vision, boxes: [left, right], reads: ["he"], reader)
@@ -139,7 +164,7 @@ struct OCRRouterTests {
             ("nin'on nx nina", [("פתיחת", 95), ("המסמך", 95)], "פתיחת המסמך"),
         ] {
             let answer = words.enumerated().map { ReadWord($1.0, confidence: $1.1, left: $0 * 50, right: $0 * 50 + 45) }
-            let reader = FakeLineReader(["he": .ready]) { _, _ in answer }
+            let reader = FakeLineReader(["he": .ready], confirms: ["Water the plants on Monday"]) { _, _ in answer }
             #expect(result(await read([TextLine(text: vision, box: rows[0])], boxes: [rows[0]], reads: ["he"], reader).batches) == [expected])
         }
     }
@@ -149,7 +174,7 @@ struct OCRRouterTests {
         let small = (0..<4).map { CGRect(x: 20, y: 10 + 24 * CGFloat($0), width: 60 + 20 * CGFloat($0), height: 12) }
         let boxes = small + [CGRect(x: 200, y: 20, width: 190, height: 12), CGRect(x: 20, y: 130, width: 300, height: 44)]
         let reader = FakeLineReader(["bn": .ready]) { [words] line, _ in
-            line.width > 500 ? words("চ80চ কখগঘ", 30) : words("ফাইল খুলুন", line.width > 360 ? 20 : 95)
+            line.height > 90 ? words("ফাইল খুলুন", line.width > 700 ? 20 : 95) : words("চ80চ কখগঘ", 30)
         }
         let ended = await read([], boxes: boxes, reads: ["bn"], reader)
         #expect(result(ended.batches).filter { $0 == "ফাইল খুলুন" }.count == 5)

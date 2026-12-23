@@ -317,17 +317,19 @@ public struct LineFinder: Sendable {
         { return [] }
         let heights = pieces.flatMap(\.members).map(\.height).sorted()
         let usual = heights[heights.count / 2]
-        func isIcon(_ piece: Row, beside other: Row) -> Bool {
+        func isIcon(_ piece: Row, beside other: Row, isLast: Bool = false) -> Bool {
             let space = distance(piece, other) * 10, height = row.box.height
             // Edges take up a larger part of a small gap.
             // One shape as wide as the whole, or the three bars of a menu icon. A short word has letters beside each other.
             guard space >= height * 3, piece.members.contains(where: { $0.width * 10 >= piece.box.width * 9 }), piece.box.width * 10 <= piece.box.height * 19,
                 piece.box.width * 10 >= piece.box.height * 6
             else { return false }
-            return piece.box.height * 10 >= usual * 13 || (space >= height * 4 - (height < 24 ? height / 2 : 0) && piece.box.height * 10 >= usual * 6)
+            return piece.box.height * 10 >= usual * 13 
+                // More at the end, where a line may close with "a" or "છે". A space between words is about a quarter of the line, and well under half as wide as a letter.
+                || (space * 2 >= height * ((height < 24 ? 6 : 7) + (isLast ? 1 : 0)) && space >= piece.box.width * 4 && piece.box.height * 10 >= usual * 6)
         }
         if isIcon(pieces[0], beside: pieces[1]) { pieces.removeFirst() }
-        if pieces.count > 1, isIcon(pieces[pieces.count - 1], beside: pieces[pieces.count - 2]) { pieces.removeLast() }
+        if pieces.count > 1, isIcon(pieces[pieces.count - 1], beside: pieces[pieces.count - 2], isLast: true) { pieces.removeLast() }
         var out = pieces[0]
         for piece in pieces.dropFirst() {
             out.box.add(piece.box)

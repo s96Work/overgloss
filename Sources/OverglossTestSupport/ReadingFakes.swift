@@ -47,15 +47,19 @@ public actor FakeLineReader: LineReading {
     public typealias Answer = @Sendable (GrayImage, LanguageTag) async throws -> [ReadWord]
     private let states: [LanguageTag: LineReaderState]
     private let answer: Answer
+    private let confirmed: Set<String>
     /// The languages lines were read in, one entry for each line and language.
     public private(set) var calls: [LanguageTag] = []
 
-    public init(_ states: [String: LineReaderState], answer: @escaping Answer) {
+    public init(_ states: [String: LineReaderState], confirms confirmed: Set<String> = [], answer: @escaping Answer) {
         self.states = Dictionary(uniqueKeysWithValues: states.map { (LanguageTag(bcp47: $0.key), $0.value) })
         self.answer = answer
+        self.confirmed = confirmed
     }
 
     public func state(of language: LanguageTag) -> LineReaderState { states[language] ?? .unsupported }
+
+    public func confirms(_ latin: String, on line: GrayImage) -> Bool { confirmed.contains(latin) }
 
     public func read(_ line: GrayImage, as language: LanguageTag) async throws -> [ReadWord] {
         calls.append(language)

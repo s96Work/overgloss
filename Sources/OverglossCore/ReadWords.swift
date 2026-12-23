@@ -78,6 +78,32 @@ public enum LineMerger {
         return result
     }
 
+    /// Whether the English reader saw the same words, and was sure of nearly all of them. Greek and Armenian
+    /// letters give it the same made-up words as Vision, but it doubts them.
+    public static func confirms(_ words: [ReadWord], _ latin: String) -> Bool {
+        let letters = words.map { word in word.text.count { $0.isLetter || $0.isNumber } }
+        let sure = zip(words, letters).filter { $0.0.confidence >= 75 }.map(\.1).reduce(0, +)
+        return sure * 10 >= letters.reduce(0, +) * 9 && isSameText(latin, words.map(\.text).joined(separator: " "))
+    }
+
+    /// The same words, but for a letter here and there, accents and signs.
+    public static func isSameText(_ one: String, _ other: String) -> Bool {
+        func letters(_ text: String) -> [Character] {
+            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber }.map { $0 }
+        }
+        let a = letters(one), b = letters(other)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        var row = Array(0...b.count)
+        for i in a.indices {
+            var diagonal = row[0]
+            row[0] = i + 1
+            for j in b.indices {
+                (diagonal, row[j + 1]) = (row[j + 1], min(row[j + 1] + 1, row[j] + 1, diagonal + (a[i] == b[j] ? 0 : 1)))
+            }
+        }
+        return row[b.count] * 4 <= max(a.count, b.count)
+    }
+
     /// The last step for a line: today's letters, and signs in their place.
     public static func finished(_ words: [ReadWord], as language: LanguageTag) -> [ReadWord] {
         let isRightToLeft = language.scripts.contains(where: \.isRightToLeft)
@@ -208,7 +234,7 @@ public enum ReadTextRepair {
     /// Persian and Urdu have their own yeh and kaf, which look like the Arabic ones.
     private static let persian: [(String, String)] = [("ي", "ی"), ("ى", "ی"), ("ك", "ک"), ("ة", "هٔ")]
     /// One letter each on today's keyboards. The model writes the two parts.
-    private static let lao: [(String, String)] = [("\u{0ECD}\u{0EB2}", "\u{0EB3}"), ("ຫມ", "ໝ"), ("ຫນ", "ໜ")]
+    private static let lao: [(String, String)] = [("\u{0ECD}\u{0EB2}", "\u{0EB3}"), ("ຫມ", "ໝ"), ("ຫນ", "ໜ"), ("ຫົົ", "ໝົ")]
 
     public static func repaired(_ text: String, as language: LanguageTag? = nil) -> String {
         // Direction marks say nothing here: the letters already do.
