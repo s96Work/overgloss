@@ -70,4 +70,26 @@ public enum DownloadState: Sendable, Equatable {
         default: false
         }
     }
+
+    /// Something's own file and one it shares with others, as one download. What others do with the shared file
+    /// shows only once its own is there or on its way.
+    public static func together(
+        own: DownloadState, _ ownBytes: Int64, shared: DownloadState, _ sharedBytes: Int64
+    ) -> DownloadState {
+        if own == .notDownloaded || own == .ready && shared == .ready { return own }
+        var received: Int64 = 0, problem: DownloadProblem?
+        for (state, bytes) in [(own, ownBytes), (shared, sharedBytes)] {
+            switch state {
+            case .ready, .checking: received += bytes
+            case .downloading(let part, _): received += part
+            case .paused(let part, _, let why): (received, problem) = (received + part, problem ?? why)
+            case .failed(let why): problem = problem ?? why
+            case .notDownloaded: break
+            }
+        }
+        let total = ownBytes + sharedBytes
+        if own.isBusy || own == .ready && shared.isBusy { return .downloading(received: received, total: total) }
+        if received == 0, let problem { return .failed(problem) }
+        return .paused(received: received, total: total, problem: problem)
+    }
 }

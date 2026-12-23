@@ -168,6 +168,25 @@ The code for F13 and F14 is written, and the contract suite passes with the real
 
 **Done when** a Bengali dialog containing English and numbers is read and translated with the network off; and 10 languages Apple lacks each have a recorded error rate, a number check and a 30-item speaker rating with hard failures counted, whatever level results.
 
+### Status of phase 2b
+
+The code for F19 is written: line finder, script choice, Tesseract in the helper, language data as downloads, and the reading languages in setup and settings.
+
+**Checked on GitHub's hosted Mac (macOS 26.7)**:
+
+- 22 languages measured on drawn screens, with English, numbers and dates in them, light and dark, 1× and 2× ([S7](spikes/S7.md)). 21 are offered.
+- The built and sandboxed app read a Bengali and a Hebrew window on the screen and translated them into English with the real 1.8B, over the whole path (`--self-test-ai`).
+- A line is read while the helper is writing a translation, in 0.2 s.
+
+**Not checked by anyone yet:**
+
+- [ ] The 30-item rating by a fluent speaker, for every language
+- [ ] Real app windows, instead of screens we drew
+- [ ] Downloading language data by hand from setup, from settings and from the overlay
+- [ ] macOS 27, whose Vision may read more
+
+**Known limits:** a wrong language can't be repaired with *All of this is …* if that language isn't ticked: the picture is then translated again, not read again. If Tesseract or llama.cpp crashes, the other one's work in the helper is lost with it and has to start again.
+
 ## Phase 3: better overlay (M)
 
 Features F10 to F12.
@@ -238,8 +257,8 @@ Feature F18. It adds no language, and a free app already does it, so it waits un
 | Builder is new to Swift and AppKit | High | High | Skeleton first; keep logic in the pure core |
 | Hy-MT3 is weak on less common languages | Medium | High | S4 and per-language checks; support levels; engines are swappable |
 | The 7B is too slow on a base 16 GB Mac | High | High | S4; choose the model by measured speed; show partial text |
-| Tesseract does much worse on real screens | Medium | High | Drawn lines look good for 3 of 5 languages; try real windows before building on it; PaddleOCR-VL as backup |
-| We can't find the lines Vision misses | Medium | High | Line finder first in phase 2b; otherwise the user marks the area |
+| Tesseract does much worse on real screens | Medium | High | 6 of 22 languages pass on drawn screens, and 7 more miss only on one or two numbers or on English in the line ([S7](spikes/S7.md)); real windows are still to be tried; PaddleOCR-VL as backup |
+| We can't find the lines Vision misses | Low | High | Our line finder finds 97% or more on drawn screens. Photos, games and handwriting are untried |
 | Many languages, few fluent testers | High | Medium | Preview after 2a; honest support levels |
 | Self-signed updates lose permission | Medium | High | S1 first; the Developer Program is the way out |
 | Signing certificate expires | Certain if left at the default | High | Create it with 10 years or more and note the date |

@@ -1,5 +1,6 @@
 import AppKit
 import EngineLlama
+import OCRTesseract
 import OverglossCore
 import SwiftUI
 
@@ -53,6 +54,14 @@ final class AppWindows {
         let ai = model.ai
         showDownload("Download the AI Model", finished) {
             ModelDownloadView(ai: ai, model: ai.suggestion ?? ModelCatalog.small, finished: $0)
+        }
+    }
+
+    /// The same for the data that reads a language.
+    func showReadingDownload(_ entry: ReadingLanguage, finished: @escaping (Bool) -> Void) {
+        let reading = model.reading
+        showDownload("Download \(entry.language.displayName())", finished) {
+            ReadingDownloadView(reading: reading, entry: entry, finished: $0)
         }
     }
 

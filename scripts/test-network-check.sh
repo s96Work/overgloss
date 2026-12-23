@@ -58,6 +58,9 @@ NSWorkspace.shared.open(url)
 struct Page: View { var body: some View { AsyncImage(url: url) } }
 let web = WKWebView()
 let document = try XMLDocument(contentsOf: url)
+let elsewhere = "https://example.com/model"
+let similar = "https://huggingface.co.example.com/model"
+let plain = "http://huggingface.co/tencent/file"
 CODE
 try found a.cc 'int fd = socket(AF_INET, SOCK_STREAM, 0);'
 try found a.hpp '#include <sys/socket.h>'
@@ -69,6 +72,8 @@ connections.append(1)
 NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
 let source = CGImageSourceCreateWithData(data, nil)
 let process = ProcessInfo.processInfo
+let model = "https://huggingface.co/tencent/file"
+let data = "https://raw.githubusercontent.com/tesseract-ocr/file"
 func websiteName() -> String { "socket" }
 CODE
 

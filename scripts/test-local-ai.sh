@@ -25,6 +25,14 @@ scripts/test-sandbox.sh "$app" || failed=1
 osascript -e 'display dialog "Do you want to keep the changes you made to this document?" with title "Report" buttons {"Discard", "Cancel", "Keep"} default button "Keep" giving up after 600' > /dev/null 2>&1 &
 dialog=$!
 sleep 3
+# Languages Vision can't read. The app says when it wants which one. Our own sentences.
+ask() {
+  case "$1" in
+    bn) echo 'display dialog "আপনি কি এই নথির পরিবর্তনগুলি রাখতে চান?" with title "প্রতিবেদন" buttons {"বাতিল", "রাখুন"} default button "রাখুন" giving up after 300' ;;
+    he) echo 'display dialog "האם לשמור את השינויים במסמך הזה?" with title "דוח" buttons {"ביטול", "שמירה"} default button "שמירה" giving up after 300' ;;
+  esac
+}
+shown=
 
 "$app/Contents/MacOS/Overgloss" --self-test-ai --screen > "$output" 2>&1 &
 test=$!
@@ -43,7 +51,15 @@ sys.exit(0 if sandboxed else 1)
 PY
     if sockets="$(lsof -nP -a -p "$helper" -i)"; then echo "The helper has a socket: $sockets" >&2; failed=1; fi
   fi
-  for target in bn ko; do
+  for language in bn he; do
+    if grep -q "^WINDOW $language" "$output" && [[ "$shown" != *$language* ]]; then
+      shown+=" $language"
+      kill $dialog 2>/dev/null
+      osascript -e "$(ask $language)" > /dev/null 2>&1 &
+      dialog=$!
+    fi
+  done
+  for target in bn ko bn-en he-en; do
     if grep -q "^OVERLAY $target" "$output" && [ ! -f "$pictures/screen-ai-$target.png" ]; then sleep 1; photograph $target; fi
   done
   sleep 0.3

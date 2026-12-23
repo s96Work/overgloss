@@ -6,6 +6,19 @@ on:
     branches: [main, "phase-*/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      measure:
+        description: Measure finding and reading lines in 22 languages (10 minutes)
+        type: boolean
+        default: false
+      round:
+        description: Which drawn screens to measure on. Rules may be tuned on 0 to 2 only
+        type: number
+        default: 3
+      print_screens:
+        description: Print the measured screens into the log, for tuning on Linux
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -33,6 +46,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       mac: ${{ steps.look.outputs.mac }}
+      measure: ${{ steps.look.outputs.measure }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -52,6 +66,10 @@ jobs:
           else
             echo "mac=false" >> "$GITHUB_OUTPUT"
           fi
+          # Measuring takes long, so only when something changed that reads.
+          reading='^Sources/(OCRTesseract|TesseractNative|TesseractRuntime)/|^Sources/OverglossCore/(OCRRouter|LineFinder|GrayImage|ReadWords)\.swift$'
+          reading+='|^Sources/HelperCore/Reading|/VisionTextRecognizer\.swift$|^Tests/ReadingTests/|^Tests/Fixtures/scripts|^scripts/deps/build-tesseract\.sh$'
+          if echo "$files" | grep -qE "$reading"; then echo "measure=true"; else echo "measure=false"; fi >> "$GITHUB_OUTPUT"
 
   mac:
     name: App on macOS
@@ -60,6 +78,8 @@ jobs:
     if: always() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true')
     runs-on: macos-26
     timeout-minutes: 45
+    env:
+      MEASURE: ${{ inputs.measure || needs.changes.outputs.measure == 'true' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -72,6 +92,20 @@ jobs:
           key: llama-mac-${{ hashFiles('scripts/deps/**') }}
       - name: Build llama.cpp
         run: scripts/deps/build-llama.sh
+      - uses: actions/cache@v4
+        with:
+          path: .build/deps/tesseract
+          key: tesseract-mac-${{ hashFiles('scripts/deps/**') }}
+      - name: Build Tesseract
+        run: scripts/deps/build-tesseract.sh
+      - uses: actions/cache@v4
+        if: env.MEASURE == 'true'
+        with:
+          path: reading-data
+          key: reading-data-${{ hashFiles('Sources/OCRTesseract/ReadingCatalog.swift') }}
+      - name: Get the language data for reading
+        if: env.MEASURE == 'true'
+        run: scripts/fetch-reading-data.sh reading-data
       - name: Build
         run: swift build --build-tests
       - name: Test
@@ -79,6 +113,30 @@ jobs:
           OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
         # One at a time: reading pictures keeps this small machine too busy for tests that measure time.
         run: scripts/test.sh --skip-build --no-parallel
+      - name: Measure finding and reading lines in 22 languages
+        if: ${{ !cancelled() && env.MEASURE == 'true' }}
+        timeout-minutes: 25
+        env:
+          OVERGLOSS_MEASURE: 1
+          # Rounds 0 to 2 share their sentences, and the rules were tuned on them. 3 has sentences of its own.
+          OVERGLOSS_ROUND: ${{ inputs.round || 3 }}
+          OVERGLOSS_DETAILS: 1
+          OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
+          OVERGLOSS_READING_DATA: ${{ github.workspace }}/reading-data
+        # Optimised, as the app is: this is about pixels.
+        run: scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter 'ReadingTests\.(FindingReport|WholeReport)'
+      - name: Print the drawn screens
+        if: ${{ !cancelled() && inputs.print_screens }}
+        env:
+          OVERGLOSS_ROUND: ${{ inputs.round || 3 }}
+          OVERGLOSS_SAVE_SCREENS: ${{ github.workspace }}/dist/screens
+        # With Vision's answers, so that everything but Vision can be tuned on Linux. To get them back, take the
+        # lines between SCREENS and END SCREENS into base64 -d | tar xJ. Drawn from Tests/Fixtures only.
+        run: |
+          scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter 'ReadingTests\.SaveScreens'
+          echo SCREENS
+          COPYFILE_DISABLE=1 tar cf - -C dist/screens . | xz -9 | base64 -b 4000
+          echo END SCREENS
       - name: Assemble the app
         if: always()
         run: scripts/build-app.sh

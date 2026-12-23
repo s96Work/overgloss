@@ -13,6 +13,8 @@ final class TranslationController {
     private var generation: Int?
     private var again: () -> Void = {}
     private var startedJobs = 0
+    /// What the overlay shows. Gone with it.
+    private var images: [CapturedImage] = []
 
     private(set) lazy var overlay: OverlayController = OverlayController(
         actions: OverlayController.Actions(
@@ -22,6 +24,11 @@ final class TranslationController {
             useSmallerModel: { [weak self] in
                 self?.model.settings.aiModel = ModelCatalog.small.id
                 self?.translateAgain(correction: nil)
+            },
+            downloadReadingData: { [weak self] in self?.downloadReadingData($0) },
+            addLanguage: { [weak self] in
+                self?.overlay.close()
+                self?.windows.showSettings(.languages)
             },
             useNow: { [weak self] in self?.translateAgain(correction: nil, insteadOfDownload: $0) },
             correctSource: { [weak self] in self?.translateAgain(correction: $0) },
@@ -153,6 +160,7 @@ final class TranslationController {
         overlay.open(
             images, isWholeDisplay: isWholeDisplay, style: rules.rule(for: app)?.style ?? model.settings.displayStyle)
         startedJobs += 1
+        self.images = images
         // Loading the model takes a moment, so it starts while the text is still being read.
         if model.needsAI { Task { await model.ai.engine.prepare() } }
         await follow(await model.coordinator.start(preferences: model.settings.preferences) { images })
@@ -187,6 +195,21 @@ final class TranslationController {
     private func downloadModel() {
         overlay.hide()
         windows.showModelDownload { [weak self] in self?.downloadEnded($0) }
+    }
+
+    private func downloadReadingData(_ language: LanguageTag) {
+        guard let entry = model.readingEntry(for: language) else { return }
+        overlay.hide()
+        windows.showReadingDownload(entry) { [weak self] isDone in
+            guard let self, overlay.isVisible else { return }
+            overlay.reveal()
+            // The picture has to be read again, not only translated.
+            guard isDone, !images.isEmpty else { return }
+            let images = images
+            flow?.cancel()
+            startedJobs += 1
+            flow = Task { await self.follow(await self.model.coordinator.start(preferences: self.model.settings.preferences) { images }) }
+        }
     }
 
     private func downloadEnded(_ isDone: Bool) {
@@ -225,6 +248,7 @@ final class TranslationController {
         ending?.cancel()
         flow = nil
         generation = nil
+        images = []
         Task {
             if let closing { await model.coordinator.cancel(generation: closing) }
             // Closed before the job's first news arrived, so its number wasn't known yet.

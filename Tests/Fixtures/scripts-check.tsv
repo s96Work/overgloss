@@ -1,0 +1,415 @@
+# Interface text we wrote ourselves, for checking the reading rules on words they were not tuned on.
+# Don't tune anything on it: write other lines when that has happened. Never paste strings from other apps here.
+# language, kind (plain, english, numbers, dates, digits: the script's own), text
+bn	plain	প্রিন্টারে কাগজ শেষ
+bn	plain	কাল সকালে গাছে জল দিন
+bn	plain	অন্য একটি রং বেছে নিন
+bn	plain	সভা সন্ধ্যায় শুরু হবে
+bn	plain	শব্দ একটু কমান
+bn	plain	আজকের খবর পড়ুন
+bn	plain	আপনার অর্ডার এসে গেছে
+bn	plain	মানচিত্র দেখান
+bn	plain	সাহায্যের জন্য ধন্যবাদ
+bn	plain	বানান পরীক্ষা করুন
+bn	english	Spotify দিয়ে গান শুনুন
+bn	english	YouTube এ শেয়ার করুন
+bn	english	Excel ফাইল পাঠান
+bn	numbers	42 টি নতুন চিঠি
+bn	numbers	ডাউনলোড হয়েছে 6.15 MB
+bn	numbers	আজ 2,308 পা হেঁটেছেন
+bn	numbers	অ্যালার্ম বাজবে 09:45
+bn	dates	মেয়াদ শেষ 28/11/2025
+bn	digits	৩৬ জন সদস্য
+bn	digits	সাল ২০৫৭
+hi	plain	प्रिंटर में काग़ज़ ख़त्म है
+hi	plain	कल सुबह पौधों को पानी दें
+hi	plain	कोई दूसरा रंग चुनें
+hi	plain	बैठक शाम को शुरू होगी
+hi	plain	आवाज़ थोड़ी कम करें
+hi	plain	आज के समाचार पढ़ें
+hi	plain	आपका ऑर्डर आ गया है
+hi	plain	नक्शा दिखाएँ
+hi	plain	मदद के लिए धन्यवाद
+hi	plain	वर्तनी की जाँच करें
+hi	english	Spotify पर गाने सुनें
+hi	english	YouTube पर साझा करें
+hi	english	Excel फ़ाइल भेजें
+hi	numbers	42 नई चिट्ठियाँ
+hi	numbers	डाउनलोड हुआ 6.15 MB
+hi	numbers	आज 2,308 कदम चले
+hi	numbers	अलार्म बजेगा 09:45
+hi	dates	समाप्ति तिथि 28/11/2025
+hi	digits	३६ सदस्य
+hi	digits	साल २०५७
+ta	plain	அச்சுப்பொறியில் காகிதம் தீர்ந்துவிட்டது
+ta	plain	நாளை காலை செடிகளுக்குத் தண்ணீர் ஊற்று
+ta	plain	வேறு ஒரு நிறத்தைப் பாருங்கள்
+ta	plain	கூட்டம் மாலையில் தொடங்கும்
+ta	plain	ஒலியைக் குறைக்கவும்
+ta	plain	இன்றைய செய்திகளைப் படி
+ta	plain	உங்கள் பொருள் வந்துவிட்டது
+ta	plain	வரைபடத்தைக் காட்டு
+ta	plain	உதவிக்கு நன்றி
+ta	plain	எழுத்துப்பிழை பார்க்கவும்
+ta	english	Spotify இல் பாடல் கேள்
+ta	english	YouTube இல் பகிர்
+ta	english	Excel தாளை அனுப்பு
+ta	numbers	42 புதிய கடிதங்கள்
+ta	numbers	பதிவிறக்கம் 6.15 MB
+ta	numbers	இன்று 2,308 அடிகள் நடந்தீர்கள்
+ta	numbers	அலாரம் நேரம் 09:45
+ta	dates	காலாவதி நாள் 28/11/2025
+he	plain	נגמר הנייר במדפסת
+he	plain	להשקות את הצמחים מחר בבוקר
+he	plain	בחר צבע אחר
+he	plain	הישיבה מתחילה בערב
+he	plain	הנמך את עוצמת הקול
+he	plain	קרא את חדשות היום
+he	plain	ההזמנה שלך הגיעה
+he	plain	הצג את המפה
+he	plain	תודה על העזרה
+he	plain	בדוק את האיות
+he	english	להאזין למוזיקה ב Spotify
+he	english	לשתף ב YouTube
+he	english	לשלוח גיליון Excel
+he	numbers	42 מכתבים חדשים
+he	numbers	הורדו 6.15 MB
+he	numbers	היום הלכת 2,308 צעדים
+he	numbers	השעון יצלצל 09:45
+he	dates	בתוקף עד 28/11/2025
+ur	plain	پرنٹر میں کاغذ ختم ہے
+ur	plain	کل صبح پودوں کو پانی دیں
+ur	plain	کوئی دوسرا رنگ چنیں
+ur	plain	اجلاس شام کو شروع ہوگا
+ur	plain	آواز تھوڑی کم کریں
+ur	plain	آج کی خبریں پڑھیں
+ur	plain	آپ کا آرڈر پہنچ گیا
+ur	plain	نقشہ دکھائیں
+ur	plain	مدد کے لیے شکریہ
+ur	plain	املا کی جانچ کریں
+ur	english	Spotify پر گانے سنیں
+ur	english	YouTube پر شیئر کریں
+ur	english	Excel شیٹ بھیجیں
+ur	numbers	42 نئے خط
+ur	numbers	ڈاؤن لوڈ ہوا 6.15 MB
+ur	numbers	آج 2,308 قدم چلے
+ur	numbers	الارم بجے گا 09:45
+ur	dates	میعاد ختم 28/11/2025
+fa	plain	کاغذ چاپگر تمام شده است
+fa	plain	فردا صبح به گیاهان آب بدهید
+fa	plain	رنگ دیگری را برگزینید
+fa	plain	جلسه عصر شروع می‌شود
+fa	plain	صدا را کم کنید
+fa	plain	خبرهای امروز را بخوانید
+fa	plain	سفارش شما رسید
+fa	plain	نقشه را نشان بده
+fa	plain	از کمک شما سپاسگزاریم
+fa	plain	املای متن را بررسی کنید
+fa	english	شنیدن آهنگ در Spotify
+fa	english	هم‌رسانی در YouTube
+fa	english	فرستادن برگه Excel
+fa	numbers	42 نامه تازه
+fa	numbers	بارگیری شد 6.15 MB
+fa	numbers	امروز 2,308 قدم رفتید
+fa	numbers	زنگ ساعت 09:45
+fa	dates	پایان اعتبار 28/11/2025
+fa	digits	۳۶ عضو
+fa	digits	سال ۲۰۵۷
+as	plain	প্ৰিণ্টাৰত কাগজ শেষ হৈছে
+as	plain	কাইলৈ পুৱা গছত পানী দিব
+as	plain	বেলেগ এটা ৰং লওক
+as	plain	সভা সন্ধিয়া আৰম্ভ হ'ব
+as	plain	শব্দ অলপ কমাওক
+as	plain	আজিৰ বাতৰি পঢ়ক
+as	plain	আপোনাৰ বস্তু আহি পাইছে
+as	plain	মানচিত্ৰ দেখুৱাওক
+as	plain	সহায়ৰ বাবে ধন্যবাদ
+as	plain	বানান পৰীক্ষা কৰক
+as	english	Spotify ত গান শুনক
+as	english	YouTube ত ভাগ কৰক
+as	english	Excel তালিকা পঠাওক
+as	numbers	42 খন নতুন চিঠি
+as	numbers	ডাউনল'ড হ'ল 6.15 MB
+as	numbers	আজি 2,308 খোজ কাঢ়িলে
+as	numbers	এলাৰ্ম বাজিব 09:45
+as	dates	ম্যাদ শেষ 28/11/2025
+as	digits	৩৬ জন সদস্য
+as	digits	চন ২০৫৭
+mr	plain	प्रिंटरमधील कागद संपला
+mr	plain	उद्या सकाळी झाडांना पाणी घाला
+mr	plain	दुसरा रंग घ्या
+mr	plain	बैठक संध्याकाळी सुरू होईल
+mr	plain	आवाज थोडा कमी करा
+mr	plain	आजच्या बातम्या वाचा
+mr	plain	तुमची ऑर्डर आली आहे
+mr	plain	नकाशा दाखवा
+mr	plain	मदतीबद्दल धन्यवाद
+mr	plain	शुद्धलेखन तपासा
+mr	english	Spotify वर गाणी ऐका
+mr	english	YouTube वर शेअर करा
+mr	english	Excel तक्ता पाठवा
+mr	numbers	42 नवीन पत्रे
+mr	numbers	डाउनलोड झाले 6.15 MB
+mr	numbers	आज 2,308 पावले चाललात
+mr	numbers	गजर वाजेल 09:45
+mr	dates	मुदत संपते 28/11/2025
+mr	digits	३६ सदस्य
+mr	digits	वर्ष २०५७
+ne	plain	प्रिन्टरमा कागज सकियो
+ne	plain	भोलि बिहान बिरुवामा पानी हाल्नुहोस्
+ne	plain	अर्को रङ रोज्नुहोस्
+ne	plain	बैठक साँझ सुरु हुन्छ
+ne	plain	आवाज अलि घटाउनुहोस्
+ne	plain	आजको समाचार पढ्नुहोस्
+ne	plain	तपाईंको सामान आइपुग्यो
+ne	plain	नक्सा देखाउनुहोस्
+ne	plain	सहयोगको लागि धन्यवाद
+ne	plain	हिज्जे जाँच्नुहोस्
+ne	english	Spotify मा गीत सुन्नुहोस्
+ne	english	YouTube मा बाँड्नुहोस्
+ne	english	Excel तालिका पठाउनुहोस्
+ne	numbers	42 नयाँ चिठी
+ne	numbers	डाउनलोड भयो 6.15 MB
+ne	numbers	आज 2,308 पाइला हिँड्नुभयो
+ne	numbers	घण्टी बज्ने समय 09:45
+ne	dates	म्याद सकिने 28/11/2025
+ne	digits	३६ सदस्य
+ne	digits	साल २०५७
+gu	plain	પ્રિન્ટરમાં કાગળ ખૂટી ગયો
+gu	plain	કાલે સવારે છોડને પાણી આપો
+gu	plain	બીજો રંગ લો
+gu	plain	બેઠક સાંજે શરૂ થશે
+gu	plain	અવાજ થોડો ઓછો રાખો
+gu	plain	આજના સમાચાર વાંચો
+gu	plain	તમારો ઓર્ડર આવી ગયો
+gu	plain	નકશો બતાવો
+gu	plain	મદદ માટે આભાર
+gu	plain	જોડણી તપાસો
+gu	english	Spotify પર ગીત સાંભળો
+gu	english	YouTube પર વહેંચો
+gu	english	Excel પત્રક મોકલો
+gu	numbers	42 નવા પત્રો
+gu	numbers	ડાઉનલોડ થયું 6.15 MB
+gu	numbers	આજે 2,308 પગલાં ચાલ્યા
+gu	numbers	એલાર્મ વાગશે 09:45
+gu	dates	મુદત પૂરી 28/11/2025
+pa	plain	ਪ੍ਰਿੰਟਰ ਵਿੱਚ ਕਾਗਜ਼ ਮੁੱਕ ਗਿਆ
+pa	plain	ਕੱਲ੍ਹ ਸਵੇਰੇ ਬੂਟਿਆਂ ਨੂੰ ਪਾਣੀ ਦਿਓ
+pa	plain	ਕੋਈ ਹੋਰ ਰੰਗ ਲਵੋ
+pa	plain	ਮੀਟਿੰਗ ਸ਼ਾਮ ਨੂੰ ਸ਼ੁਰੂ ਹੋਵੇਗੀ
+pa	plain	ਆਵਾਜ਼ ਥੋੜ੍ਹੀ ਘਟਾਓ
+pa	plain	ਅੱਜ ਦੀਆਂ ਖ਼ਬਰਾਂ ਪੜ੍ਹੋ
+pa	plain	ਤੁਹਾਡਾ ਆਰਡਰ ਆ ਗਿਆ ਹੈ
+pa	plain	ਨਕਸ਼ਾ ਦਿਖਾਓ
+pa	plain	ਮਦਦ ਲਈ ਧੰਨਵਾਦ
+pa	plain	ਸ਼ਬਦ ਜੋੜ ਪਰਖੋ
+pa	english	Spotify ਤੇ ਗੀਤ ਸੁਣੋ
+pa	english	YouTube ਤੇ ਸਾਂਝਾ ਕਰੋ
+pa	english	Excel ਸੂਚੀ ਭੇਜੋ
+pa	numbers	42 ਨਵੀਆਂ ਚਿੱਠੀਆਂ
+pa	numbers	ਡਾਊਨਲੋਡ ਹੋਇਆ 6.15 MB
+pa	numbers	ਅੱਜ 2,308 ਕਦਮ ਤੁਰੇ
+pa	numbers	ਅਲਾਰਮ ਵੱਜੇਗਾ 09:45
+pa	dates	ਮਿਆਦ ਪੁੱਗੇਗੀ 28/11/2025
+te	plain	ప్రింటర్‌లో కాగితం అయిపోయింది
+te	plain	రేపు ఉదయం మొక్కలకు నీళ్ళు పోయండి
+te	plain	వేరే రంగు తీసుకోండి
+te	plain	సమావేశం సాయంత్రం మొదలవుతుంది
+te	plain	శబ్దం కొంచెం తగ్గించండి
+te	plain	నేటి వార్తలు చదవండి
+te	plain	మీ ఆర్డర్ వచ్చేసింది
+te	plain	పటం చూపించు
+te	plain	సహాయానికి ధన్యవాదాలు
+te	plain	అక్షరదోషాలు వెతకండి
+te	english	Spotify లో పాటలు వినండి
+te	english	YouTube లో పంచుకోండి
+te	english	Excel పట్టిక పంపండి
+te	numbers	42 కొత్త ఉత్తరాలు
+te	numbers	డౌన్‌లోడ్ అయింది 6.15 MB
+te	numbers	ఈరోజు 2,308 అడుగులు నడిచారు
+te	numbers	అలారం మోగేది 09:45
+te	dates	గడువు తేదీ 28/11/2025
+kn	plain	ಮುದ್ರಕದಲ್ಲಿ ಕಾಗದ ಮುಗಿದಿದೆ
+kn	plain	ನಾಳೆ ಬೆಳಿಗ್ಗೆ ಗಿಡಗಳಿಗೆ ನೀರು ಹಾಕಿ
+kn	plain	ಬೇರೆ ಬಣ್ಣ ತೆಗೆದುಕೊಳ್ಳಿ
+kn	plain	ಸಭೆ ಸಂಜೆ ಶುರುವಾಗುತ್ತದೆ
+kn	plain	ಶಬ್ದ ಸ್ವಲ್ಪ ಕಡಿಮೆ ಮಾಡಿ
+kn	plain	ಇಂದಿನ ಸುದ್ದಿ ಓದಿ
+kn	plain	ನಿಮ್ಮ ಸರಕು ಬಂದಿದೆ
+kn	plain	ನಕ್ಷೆ ತೋರಿಸು
+kn	plain	ಸಹಾಯಕ್ಕಾಗಿ ಧನ್ಯವಾದಗಳು
+kn	plain	ಕಾಗುಣಿತ ನೋಡಿ
+kn	english	Spotify ನಲ್ಲಿ ಹಾಡು ಕೇಳಿ
+kn	english	YouTube ನಲ್ಲಿ ಹಂಚಿಕೊಳ್ಳಿ
+kn	english	Excel ಪಟ್ಟಿ ಕಳುಹಿಸಿ
+kn	numbers	42 ಹೊಸ ಪತ್ರಗಳು
+kn	numbers	ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ 6.15 MB
+kn	numbers	ಇಂದು 2,308 ಹೆಜ್ಜೆ ನಡೆದಿರಿ
+kn	numbers	ಅಲಾರಂ ಸಮಯ 09:45
+kn	dates	ಅವಧಿ ಮುಗಿಯುವುದು 28/11/2025
+ml	plain	പ്രിന്ററിൽ കടലാസ് തീർന്നു
+ml	plain	നാളെ രാവിലെ ചെടികൾ നനയ്ക്കുക
+ml	plain	വേറെ നിറം എടുക്കുക
+ml	plain	യോഗം വൈകുന്നേരം തുടങ്ങും
+ml	plain	ശബ്ദം അല്പം കുറയ്ക്കുക
+ml	plain	ഇന്നത്തെ വാർത്തകൾ വായിക്കുക
+ml	plain	നിങ്ങളുടെ സാധനം എത്തി
+ml	plain	ഭൂപടം കാണിക്കുക
+ml	plain	സഹായത്തിന് നന്ദി
+ml	plain	അക്ഷരത്തെറ്റ് നോക്കുക
+ml	english	Spotify യിൽ പാട്ട് കേൾക്കുക
+ml	english	YouTube ൽ പങ്കിടുക
+ml	english	Excel പട്ടിക അയയ്ക്കുക
+ml	numbers	42 പുതിയ കത്തുകൾ
+ml	numbers	ഡൗൺലോഡ് ചെയ്തത് 6.15 MB
+ml	numbers	ഇന്ന് 2,308 ചുവടുകൾ നടന്നു
+ml	numbers	അലാറം സമയം 09:45
+ml	dates	കാലാവധി തീരുന്നത് 28/11/2025
+si	plain	මුද්‍රණ යන්ත්‍රයේ කඩදාසි ඉවරයි
+si	plain	හෙට උදේ පැළවලට වතුර දමන්න
+si	plain	වෙනත් පාටක් ගන්න
+si	plain	රැස්වීම සවස ආරම්භ වේ
+si	plain	හඬ ටිකක් අඩු කරන්න
+si	plain	අද පුවත් කියවන්න
+si	plain	ඔබේ ඇණවුම පැමිණියා
+si	plain	සිතියම පෙන්වන්න
+si	plain	උදව්වට ස්තුතියි
+si	plain	අක්ෂර වින්‍යාසය බලන්න
+si	english	Spotify වලින් ගීත අසන්න
+si	english	YouTube හි බෙදාගන්න
+si	english	Excel පත්‍රය යවන්න
+si	numbers	අලුත් ලිපි 42 ක්
+si	numbers	බාගත කළා 6.15 MB
+si	numbers	අද පියවර 2,308 ක් ඇවිද්දා
+si	numbers	එලාමය නාද වේ 09:45
+si	dates	කල් ඉකුත් වේ 28/11/2025
+km	plain	ម៉ាស៊ីនបោះពុម្ពអស់ក្រដាស
+km	plain	ស្រោចទឹករុក្ខជាតិព្រឹកស្អែក
+km	plain	យកពណ៌ផ្សេងទៀត
+km	plain	ការប្រជុំចាប់ផ្តើមនៅពេលល្ងាច
+km	plain	បន្ថយសំឡេងបន្តិច
+km	plain	អានព័ត៌មានថ្ងៃនេះ
+km	plain	ទំនិញរបស់អ្នកមកដល់ហើយ
+km	plain	បង្ហាញផែនទី
+km	plain	អរគុណសម្រាប់ជំនួយ
+km	plain	ពិនិត្យអក្ខរាវិរុទ្ធ
+km	english	ស្តាប់ចម្រៀងលើ Spotify
+km	english	ចែករំលែកលើ YouTube
+km	english	ផ្ញើតារាង Excel
+km	numbers	សំបុត្រថ្មី 42 ច្បាប់
+km	numbers	បានទាញយក 6.15 MB
+km	numbers	ថ្ងៃនេះដើរបាន 2,308 ជំហាន
+km	numbers	ម៉ោងរោទ៍ 09:45
+km	dates	ផុតកំណត់ 28/11/2025
+km	digits	សមាជិក ៣៦ នាក់
+km	digits	ឆ្នាំ ២០៥៧
+my	plain	ပရင်တာတွင် စက္ကူကုန်နေသည်
+my	plain	မနက်ဖြန်မနက် အပင်များကို ရေလောင်းပါ
+my	plain	အခြားအရောင်တစ်ခု ယူပါ
+my	plain	အစည်းအဝေး ညနေတွင် စမည်
+my	plain	အသံကို အနည်းငယ် လျှော့ပါ
+my	plain	ယနေ့သတင်းများ ဖတ်ပါ
+my	plain	သင်မှာထားသောပစ္စည်း ရောက်ပါပြီ
+my	plain	မြေပုံကို ပြပါ
+my	plain	ကူညီမှုအတွက် ကျေးဇူးတင်ပါသည်
+my	plain	စာလုံးပေါင်း စစ်ဆေးပါ
+my	english	Spotify တွင် သီချင်းနားထောင်ပါ
+my	english	YouTube တွင် မျှဝေပါ
+my	english	Excel ဇယား ပို့ပါ
+my	numbers	စာအသစ် 42 စောင်
+my	numbers	ဒေါင်းလုဒ်ပြီး 6.15 MB
+my	numbers	ယနေ့ 2,308 လှမ်း လျှောက်ခဲ့သည်
+my	numbers	နှိုးစက်အချိန် 09:45
+my	dates	သက်တမ်းကုန်မည် 28/11/2025
+my	digits	အဖွဲ့ဝင် ၃၆ ယောက်
+my	digits	ခုနှစ် ၂၀၅၇
+lo	plain	ເຈ້ຍໃນເຄື່ອງພິມໝົດແລ້ວ
+lo	plain	ຫົດນ້ຳຕົ້ນໄມ້ມື້ອື່ນເຊົ້າ
+lo	plain	ເອົາສີອື່ນ
+lo	plain	ກອງປະຊຸມເລີ່ມຕອນແລງ
+lo	plain	ຫຼຸດສຽງລົງໜ້ອຍໜຶ່ງ
+lo	plain	ອ່ານຂ່າວມື້ນີ້
+lo	plain	ເຄື່ອງທີ່ທ່ານສັ່ງມາຮອດແລ້ວ
+lo	plain	ສະແດງແຜນທີ່
+lo	plain	ຂອບໃຈສຳລັບການຊ່ວຍເຫຼືອ
+lo	plain	ກວດຕົວສະກົດ
+lo	english	ຟັງເພງໃນ Spotify
+lo	english	ແບ່ງປັນໃນ YouTube
+lo	english	ສົ່ງຕາຕະລາງ Excel
+lo	numbers	ຈົດໝາຍໃໝ່ 42 ສະບັບ
+lo	numbers	ດາວໂຫຼດແລ້ວ 6.15 MB
+lo	numbers	ມື້ນີ້ຍ່າງໄດ້ 2,308 ກ້າວ
+lo	numbers	ໂມງປຸກເວລາ 09:45
+lo	dates	ໝົດອາຍຸ 28/11/2025
+ka	plain	პრინტერში ქაღალდი დამთავრდა
+ka	plain	ხვალ დილით მცენარეები მორწყეთ
+ka	plain	სხვა ფერი აიღეთ
+ka	plain	შეხვედრა საღამოს იწყება
+ka	plain	ხმას ოდნავ დაუწიეთ
+ka	plain	წაიკითხეთ დღევანდელი ამბები
+ka	plain	თქვენი ამანათი მოვიდა
+ka	plain	რუკის ჩვენება
+ka	plain	გმადლობთ დახმარებისთვის
+ka	plain	მართლწერის გასწორება
+ka	english	მოუსმინეთ სიმღერებს Spotify
+ka	english	გააზიარეთ YouTube
+ka	english	გაგზავნეთ ცხრილი Excel
+ka	numbers	42 ახალი წერილი
+ka	numbers	ჩამოიტვირთა 6.15 MB
+ka	numbers	დღეს გაიარეთ 2,308 ნაბიჯი
+ka	numbers	მაღვიძარა დარეკავს 09:45
+ka	dates	ვადა იწურება 28/11/2025
+hy	plain	Տպիչի թուղթը վերջացել է
+hy	plain	Վաղն առավոտյան ջրեք բույսերը
+hy	plain	Վերցրեք ուրիշ գույն
+hy	plain	Ժողովը սկսվում է երեկոյան
+hy	plain	Մի քիչ իջեցրեք ձայնը
+hy	plain	Կարդացեք օրվա լուրերը
+hy	plain	Ձեր ապրանքը տեղ հասավ
+hy	plain	Ցույց տալ քարտեզը
+hy	plain	Շնորհակալություն օգնության համար
+hy	plain	Ստուգեք ուղղագրությունը
+hy	english	Լսեք երգեր Spotify
+hy	english	Կիսվեք YouTube
+hy	english	Ուղարկեք աղյուսակ Excel
+hy	numbers	42 նոր նամակ
+hy	numbers	Ներբեռնվեց 6.15 MB
+hy	numbers	Այսօր քայլել եք 2,308 քայլ
+hy	numbers	Զարթուցիչը կհնչի 09:45
+hy	dates	Վավեր է մինչև 28/11/2025
+el	plain	Τελείωσε το χαρτί του εκτυπωτή
+el	plain	Πότισε τα φυτά αύριο το πρωί
+el	plain	Διάλεξε άλλο χρώμα
+el	plain	Η συνάντηση ξεκινά το βράδυ
+el	plain	Χαμήλωσε λίγο τη φωνή
+el	plain	Διάβασε τα σημερινά νέα
+el	plain	Το δέμα σου έφτασε
+el	plain	Δείξε τον χάρτη
+el	plain	Ευχαριστούμε για τη βοήθεια
+el	plain	Έλεγχος ορθογραφίας
+el	english	Άκουσε τραγούδια στο Spotify
+el	english	Μοιράσου το στο YouTube
+el	english	Στείλε τον πίνακα Excel
+el	numbers	42 νέα γράμματα
+el	numbers	Κατέβηκαν 6.15 MB
+el	numbers	Σήμερα έκανες 2,308 βήματα
+el	numbers	Το ξυπνητήρι χτυπά 09:45
+el	dates	Λήγει στις 28/11/2025
+am	plain	የአታሚው ወረቀት አልቋል
+am	plain	ነገ ጠዋት ተክሎችን ውሃ አጠጣ
+am	plain	ሌላ ቀለም ውሰድ
+am	plain	ስብሰባው ማታ ይጀምራል
+am	plain	ድምፁን ትንሽ ቀንስ
+am	plain	የዛሬን ዜና አንብብ
+am	plain	ያዘዙት ዕቃ ደርሷል
+am	plain	ካርታውን አሳይ
+am	plain	ስለ እርዳታዎ እናመሰግናለን
+am	plain	የፊደል ስህተት ፈልግ
+am	english	በ Spotify ዘፈን ስማ
+am	english	በ YouTube አጋራ
+am	english	የ Excel ሰንጠረዥ ላክ
+am	numbers	42 አዲስ ደብዳቤዎች
+am	numbers	የወረደው 6.15 MB
+am	numbers	ዛሬ 2,308 እርምጃ ሄደዋል
+am	numbers	ማንቂያው ይደውላል 09:45
+am	dates	የሚያበቃው 28/11/2025

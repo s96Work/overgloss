@@ -62,7 +62,7 @@ The only permission we ask for. It is also the biggest source of friction.
 |---|---|---|
 | Latin, Russian and Ukrainian, Chinese, Japanese, Korean, Thai, Arabic | macOS 26.7: 30 languages and variants ([list](spikes/S2.md#languages)) | Works in version 1 |
 | Hindi, Marathi, Finnish | Added in macOS 27 [S] | Works on macOS 27 |
-| **Bengali**, Tamil, Telugu, Hebrew, Greek and others | Not on the list of macOS 26.7 | Tesseract, phase 2b |
+| **Bengali**, Tamil, Telugu, Hebrew, Greek and others | Not on the list of macOS 26.7 | Tesseract, with our own line finder ([levels](09-language-support.md#what-we-measured)) |
 
 The app reads the real list at run time from the API and never hard-codes it. Apple's own Live Text lists disagree: the macOS 27 page omits Japanese, Korean and Spanish, which the iOS 27 page includes. [P] On macOS 26.7 the API lists all three, and [reads Korean well](spikes/S2.md#reading-korean).
 

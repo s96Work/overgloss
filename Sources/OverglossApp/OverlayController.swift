@@ -11,6 +11,8 @@ final class OverlayController {
         let download: (LanguagePair) -> Void
         var downloadModel: () -> Void = {}
         var useSmallerModel: () -> Void = {}
+        var downloadReadingData: (LanguageTag) -> Void = { _ in }
+        var addLanguage: () -> Void = {}
         var useNow: (EngineID) -> Void = { _ in }
         let correctSource: (SourceCorrection) -> Void
         let changeTarget: (LanguageTag) -> Void
@@ -254,6 +256,8 @@ final class OverlayController {
         case .download(let pair): actions.download(pair)
         case .downloadModel: actions.downloadModel()
         case .useSmallerModel: actions.useSmallerModel()
+        case .downloadReadingData(let language): actions.downloadReadingData(language)
+        case .addLanguage: actions.addLanguage()
         case .useNow(let engine): actions.useNow(engine)
         }
     }

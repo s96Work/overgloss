@@ -29,7 +29,7 @@ Both fallbacks run on the Mac, so using them never changes what leaves it. Neith
 - Apple's 25 come from its macOS 27 feature page, "System-Wide Translation". [P] We assume the developer API matches. [T] The macOS 26.7 row comes from the [API itself](spikes/S2.md#languages).
 - **Bengali is not on Apple's list.** [P] Traditional Chinese is missing from Apple's macOS 27 page [P], but the API on 26.7 has it. The app always asks the API.
 - Hy-MT3's 102 come from its own model card. [P] A listed language is not a promise of quality. The maker publishes no score for Bengali alone; it is averaged into a 33-language figure.
-- "A model exists" is not "it reads well". We have measured 21 languages so far, below.
+- "A model exists" is not "it reads well". We have measured 23 languages so far, below: 22 on Mac screens, and Odia, which is too weak, on Linux only.
 
 ## What we measured
 
@@ -86,7 +86,38 @@ What this tells us:
 - **Urdu** reads badly, with either model.
 - The harder problem is **finding** the lines: Vision points to only two thirds of the Bengali ones.
 
-Still not real windows.
+Still not real windows. The next table is newer and replaces these findings.
+
+### On whole Mac screens
+
+[Spike S7](spikes/S7.md) measured the finished reading path, from a drawn screen to text, with the Mac's own fonts: small and large text, light and dark, 1× and 2×, beside icons and on buttons. **This table sets the levels.** Numbers are the share of characters wrong; a line that wasn't found counts as all wrong.
+
+| Language | Plain | With English, numbers, dates | Numbers right | Level |
+|---|---|---|---|---|
+| Georgian | 0.0 | 0.2 | 66 of 66 | **Good** |
+| Hebrew | 0.3 | 0.2 | 62 of 62 | **Good** |
+| Marathi | 0.4 | 0.3 | 72 of 72 | **Good** |
+| Hindi | 0.6 | 0.2 | 63 of 63 | **Good** |
+| Armenian | 0.8 | 2.0 | 62 of 62 | **Good** |
+| Kannada | 1.0 | 2.8 | 67 of 67 | **Good** |
+| Punjabi | 2.0 | 2.5 | 63 of 63 | **Beta** |
+| Bengali | 0.2 | 0.7 | 62 of 63 | **Beta** |
+| Tamil | 0.2 | 0.1 | 66 of 67 | **Beta** |
+| Nepali | 0.5 | 0.1 | 67 of 68 | **Beta** |
+| Telugu | 0.6 | 3.3 | 65 of 67 | **Beta** |
+| Assamese | 0.6 | 1.6 | 63 of 64 | **Beta** |
+| Greek | 0.8 | 1.4 | 62 of 63 | **Beta** |
+| Malayalam | 1.3 | 1.7 | 66 of 67 | **Beta** |
+| Burmese | 1.3 | 0.3 | 64 of 66 | **Beta** |
+| Persian | 1.4 | 0.4 | 63 of 67 | **Beta** |
+| Urdu | 2.1 | 4.6 | 58 of 63 | **Beta** |
+| Khmer | 3.0 | 3.8 | 66 of 67 | **Beta** |
+| Lao | 3.5 | 4.4 | 62 of 62 | **Beta** |
+| Gujarati | 5.5 | 7.4 | 67 of 68 | **Beta** |
+| Sinhala | 7.9 | 5.3 | 67 of 68 | **Beta** |
+| Amharic | 11.1 | 11.9 | 30 of 30 | **Not yet** |
+
+At least 97% of the lines were found in every language.
 
 ## Korean
 
@@ -107,15 +138,17 @@ Things that are special about Korean:
 
 ## Reading a script Apple can't
 
-1. During setup the user ticks **languages I read**. Each one Vision doesn't support downloads its Tesseract model (about 0.4 to 15 MB), plus the English model once (4 MB). Hindi also brings the Marathi model, for its numbers.
-2. Vision reads the image first, and its results are shown straight away.
-3. These areas then go to Tesseract, one line at a time:
-   - text areas Vision could not read, or read only in part
-   - lines in a script that a ticked language shares with one Vision knows, such as Urdu with Arabic, because Vision may read them confidently and wrongly
-4. Each line is read by the models for the ticked languages. The most confident wins, if it passes a minimum. Its text **replaces** Vision's for that line, unless the user also reads the language Vision found; then the language detector picks between the two.
-5. If none passes, the original stays visible and the overlay offers *Choose language*.
+1. In setup or settings the user ticks **languages I read**. For each one Vision doesn't support, the app offers its language data (0.4 to 14 MB), plus the English data once (4 MB). Nothing is downloaded before the user presses *Download*.
+2. Vision reads the image, while our own line finder looks for lines of any script.
+3. Vision's text appears first. These lines then go to Tesseract, one by one:
+   - lines that Vision could not read, or read only in part
+   - lines in a script that a ticked language shares with one Vision knows, such as Urdu with Arabic, because Vision reads them confidently and wrongly
+   - every line, if Hebrew is ticked: Vision makes up text for it
+   - last of all the lines Vision was sure of, once the picture has shown that it holds a ticked language: Vision reads some Georgian and Kannada as Latin letters. English stays when a second reader sees the same words
+4. Each line is read with the ticked languages. The surest wins, if it passes a minimum, and **replaces** Vision's text for that line.
+5. If none passes, the original stays visible. If most of the picture is unread, the overlay says so and offers *Add a Language*, or the download if the language is ticked.
 
-If no extra language is ticked, Tesseract never runs. The cheap check for unread text still does, so step 5 works for someone who skipped setup.
+If no extra language is ticked, Tesseract never runs. The line finder still does, so step 5 works for someone who skipped setup.
 
 The exact rules are in the [technical design](06-technical-design.md#reading-text).
 
@@ -134,21 +167,23 @@ The toolbar names the engine used. One capture can use both, block by block.
 
 ## Support levels shown to users
 
-| Level | Meaning |
-|---|---|
-| **Full** | Passed every gate for reading and translation |
-| **Beta** | Measured, but a gate failed |
-| **Untested** | Should work; nobody has checked |
-| **Target only** | Can be translated into, not read from the screen |
+They are about **reading** languages Vision lacks. Nobody fluent has rated translations from them yet.
 
-The gates are in the [test plan](07-test-plan.md#language-levels). Every language starts at Untested.
+| Level | Meaning | In the app |
+|---|---|---|
+| **Good** | Passed every gate on drawn screens, also with sentences no rule was tuned on | No badge |
+| **Beta** | Useful, but a gate failed | "Beta: it works, but expect some wrong letters and numbers." |
+| **Not yet** | Too many mistakes to be useful, or no language data | Not offered |
+
+The gates are in the [test plan](07-test-plan.md#language-levels), the levels in `ReadingCatalog.swift`. A tick for a language Vision reads has no badge either.
 
 ## Adding a language
 
 1. Confirm Hy-MT3 or Apple translates it, and that Vision or Tesseract reads it.
-2. Add its fixtures and run the reading gates.
-3. Have a fluent speaker rate 30 translations.
+2. Add 18 lines to `Tests/Fixtures/scripts.tsv`, 18 others to `scripts-check.tsv`, and its data to `ReadingCatalog.swift`: pinned address, size, SHA-256.
+3. Run the *CI* workflow by hand with *measure* and read the `WHOLE` lines: the reading gates. Do it for rounds 0 to 3.
 4. Set its level.
+5. Have a fluent speaker rate 30 translations.
 
 ## Sources
 
