@@ -26,10 +26,10 @@ Translating makes none. There is one request, and only you can start it:
 
 | Request | When | To | What the other side sees |
 |---|---|---|---|
-| Download of an AI model | You press *Download* or *Resume* | `huggingface.co`, which passes it on to its file servers (`*.hf.co`, `*.huggingface.co`) | Your internet address, the time, the name "Overgloss" and which file it is |
+| Download of an AI model | You press *Download* or *Resume* | `huggingface.co`, which passes it on to its file servers (`*.hf.co`, `*.huggingface.co`) | Your internet address, the time, the name "Overgloss", which file it is and, after a pause, where to go on |
 
 - The addresses are fixed in the app. It accepts no others, sends no cookies, and keeps a file only if its checksum is the one built into the app.
-- The code for this is in one folder, `Sources/Egress`. No code that sees your text can call it.
+- The code for this is in one folder, `Sources/Egress`. Only the part of the app that manages models calls it, and that part never sees your text. A test checks this on every change.
 - The AI runs in a **separate helper process that has no permission to use the network**. The app sends it the text, and gets the translation back.
 
 macOS downloads Apple's translation languages when you ask for them. Apple says that it may collect the app's identifier and the language pair, but not the text.

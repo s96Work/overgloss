@@ -45,6 +45,18 @@ struct PrivacyTests {
         }
     }
 
+    @Test("20: in the app itself, only the file that manages models uses the network code")
+    func onlyModels() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/OverglossApp")
+        let users = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter {
+            try $0.pathExtension == "swift" && String(contentsOf: $0, encoding: .utf8).contains("import Egress")
+        }
+        #expect(users.map(\.lastPathComponent) == ["LocalAI.swift"])
+        let code = try String(contentsOf: users[0], encoding: .utf8)
+        for word in ["JobSnapshot", "TranslationSegment", "TextBlock", "CapturedImage"] { #expect(!code.contains(word)) }
+    }
+
     private final class Requests: @unchecked Sendable {
         private let lock = NSLock()
         private var number = 0

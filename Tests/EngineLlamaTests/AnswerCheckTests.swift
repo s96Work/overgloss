@@ -84,6 +84,8 @@ struct AnswerCheckTests {
             ("Battery at 85%", "배터리 58%", false), ("Room 204", "방 204호", true), ("Room 204", "방", false),
             ("3 files", "8개 파일", false), ("3 files", "파일 세 개", true), ("15:45", "오후 3:45", true),
             ("12:28 AM", "00:28", true), ("00:28", "12:28 AM", true), ("12:28 AM", "02:28", false), ("12 files", "0개 파일", false),
+            ("Wed 23 Dec 12:28 AM", "2022년 12월 23일 수요일 오전 0시 28분", false), ("14 Mar '26", "2026년 3월 14일", true),
+            ("令和8年3月14日", "2026년 3월 14일", true), ("two thousand people", "2000명", true), ("14 มีนาคม 2569", "2026년 3월 14일", true),
             ("오후 3시 회의", "Meeting at 15:00", true), ("250,000 people", "25만 명", true),
             ("250,000 people", "26만 명", false), ("1.5 million", "150만", true), ("2026.03.14", "March 14, 2026", true),
             ("1,540.5 €", "1.540,5 €", true), ("10 000 km", "10,000 km", true), ("Version 26.4.1", "버전 26.4.1", true),

@@ -118,11 +118,13 @@ enum Numbers {
     static func survive(from source: String, in answer: String) -> Bool {
         let before = numbers(in: source), after = numbers(in: answer)
         guard !before.isEmpty else { return true }
+        if hasInventedYear(before, after, source) { return false }
         let wholes = Set(after.map(\.whole)), parts = Set(after.flatMap(\.parts))
         let isScaled = hasScale(source) || hasScale(answer)
         let missing = before.filter { number in
             let isTime = number.parts.count > 1
             if wholes.contains(number.whole) || number.parts.allSatisfy({ parts.contains($0) || isHour($0, parts, isTime) }) { return false }
+            if let value = Int(number.whole), otherYears(value, source).contains(where: { wholes.contains(String($0)) }) { return false }
             // A year or a day can stay while the month becomes a word: "2026.3.14", "March 14, 2026".
             let hasYear = number.parts.contains { (1900...2100).contains(Int($0) ?? 0) }
             if hasYear, number.parts.allSatisfy({ parts.contains($0) || (Int($0) ?? .max) <= 12 }) { return false }
@@ -134,6 +136,25 @@ enum Numbers {
         let known = Set(before.map(\.whole) + before.flatMap(\.parts))
         let isReplaced = after.contains { !known.contains($0.whole) && !$0.parts.allSatisfy(known.contains) }
         return !(isReplaced && after.count >= before.count)
+    }
+
+    /// The same year counted in another way: "'26", the Buddhist calendar, a Japanese era.
+    private static func otherYears(_ year: Int, _ source: String) -> [Int] {
+        var years: [Int] = []
+        if year < 100, source.contains(where: { "'’".contains($0) }) { years = [1900 + year, 2000 + year] }
+        if (2443...2643).contains(year) { years.append(year - 543) }
+        for (era, start) in [("令和", 2018), ("平成", 1988), ("昭和", 1925)] where source.contains(era) { years.append(start + year) }
+        return years
+    }
+
+    /// "Wed 23 Dec" became "2022년 12월 23일".
+    private static func hasInventedYear(_ before: [Number], _ after: [Number], _ source: String) -> Bool {
+        guard !hasScale(source) else { return false }
+        func values(_ numbers: [Number]) -> Set<Int> { Set(numbers.flatMap { $0.parts + [$0.whole] }.compactMap { Int($0) }) }
+        let known = values(before)
+        return values(after).contains { year in
+            (1900...2100).contains(year) && !known.contains(year) && !known.contains { otherYears($0, source).contains(year) }
+        }
     }
 
     /// 15:45 and 3:45 PM, or 00:28 and 12:28 AM.
