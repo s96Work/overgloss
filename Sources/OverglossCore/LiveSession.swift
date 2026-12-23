@@ -38,6 +38,8 @@ public struct LiveWork: Sendable, Equatable {
     public internal(set) var translations = 0
     /// Our own translations found in the picture, which should never happen.
     public internal(set) var echoes = 0
+
+    public init() {}
 }
 
 /// Follows the text in one area of the screen: waits until the picture settles, reads what changed, and

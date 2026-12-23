@@ -186,10 +186,11 @@ extension WindowTests.ScreenTests {
                 }
             }
             let time = Date().timeIntervalSince(start), work = await live.work
-            print("LIVEMODE changing, \(isMoving ? "moving" : "still") picture: \(Int(time)) s, processor "
-                + "\(String(format: "%.1f", (processorTime() - cpu) / time * 100))% (debug build), \(frames.take()), "
-                + "\(work.readings - before.readings) readings of \(String(format: "%.1f", (work.reading - before.reading) / .milliseconds(1) / Double(max(1, work.readings - before.readings)))) ms, "
-                + "\(work.translations - before.translations) translations")
+            let used = Int((processorTime() - cpu) / time * 100), readings = work.readings - before.readings
+            let spent: Double = (work.reading - before.reading) / Duration.milliseconds(1)
+            let each = Int(spent / Double(max(1, readings))), translations = work.translations - before.translations
+            print("LIVEMODE changing, \(isMoving ? "moving" : "still") picture: \(Int(time)) s, processor \(used)% (debug build)")
+            print("LIVEMODE   \(frames.take()), \(readings) readings of \(each) ms, \(translations) translations")
         }
         waits.sort()
         print("LIVEMODE wait: \(waits.map { String(format: "%.2f", $0) })")
