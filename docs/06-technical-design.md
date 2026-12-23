@@ -243,7 +243,7 @@ If the source is unknown, skip Apple, which requires it, and use Hy-MT3 when ins
 
 **The cloud engine** is in the router only while the user has turned it on *and* selected it (`AppSettings.usesCloud`). Then it comes first and takes every pair. `AppModel` has two routers: `captureRouter`, and `router` with only the Mac's engines, which is the one live mode gets. `LiveSession` also takes the cloud engine out of any router it is given. For each capture, `TranslationCoordinator` drops the cloud engine when
 
-- `CloudGuard` finds a window of a listed app in the picture, also behind another window, or a window whose app is unknown, or no window at all. The menu bar and its icons don't count;
+- `CloudGuard` finds a window of a listed app in the picture, also behind another window, a notification or a widget, a window whose app is unknown, or no window at all. Windows are listed before and after the picture is taken. An app's helpers count as the app (`com.google.Chrome.app.…`). Sheets over a whole display, which nothing else looks at, count here (`CapturedImage.others`). The menu bar and its icons don't count;
 - the user chose *Translate on This Mac* for this overlay;
 - the settings changed in the meantime.
 
@@ -362,7 +362,17 @@ Headers: `x-api-key`, `anthropic-version: 2026-10-21`, `content-type: applicatio
 | Retention | Opus 5.6 requires 30-day data retention. An organisation with zero data retention gets a 400 unless Anthropic has approved it. A 400 has no code that says so, and we don't guess from the message: the text names it as a likely reason, and offers Haiku 5.5 |
 | Counting | `CloudUsage`: requests, characters and tokens of this month for each model, from the `usage` in the answer. The estimate uses the prices in [02](02-translation-engines.md#cost), built into the app |
 
-A key that belongs to a whole organisation instead of one workspace also needs an `anthropic-workspace-id` header. We don't support that: use a key made for one workspace.
+A key that belongs to a whole organisation instead of one workspace also needs an `anthropic-workspace-id` header. We don't support that: use a key made for one workspace. With another one Anthropic answers 400, and our message names it as a possible reason.
+
+#### The last look
+
+`CloudRules` holds what the user allows at this moment: the model, or none, and the list of apps. `AppModel` changes it in the same step as the setting. `TranslationJob.seen` says whose windows the text is from; without it the engine sends nothing.
+
+- `CloudGateway` asks `mayLeave` when the request is ready, the key was read and nothing is left to do but start it. A no opens no connection. The one repeat asks again and reads the key again.
+- `ClaudeEngine` watches the rules while it waits. When they forbid the text it ends the request and reports `withdrawn`. Another model doesn't end it: the text is there already.
+- Only the test of a key goes past the rules, with its fixed sentence.
+
+Between the last look and the first byte lie microseconds that nobody can close. If a setting changes then, the request is ended while the connection is being made.
 
 #### The key
 
@@ -370,7 +380,7 @@ A key that belongs to a whole organisation instead of one workspace also needs a
 - `KeychainStore` keeps it as a generic password in the **login keychain**, label *Overgloss: Claude API key*. The newer data protection keychain needs an entitlement that only a developer account gives. The login keychain is never synced by iCloud. It is a file encrypted with the login password, and is part of backups.
 - macOS remembers which app wrote it, by signature. With the same self-signed certificate, an update should read it without a question. **With an ad hoc signature every build is a new app, so macOS asks for the login password after each update.** *Deny* gives `keyUnreadable`, with a way to try again or enter the key again.
 - The app reads it when it starts, if the engine is on, and keeps it in memory until it quits. So macOS asks at most once, and not while an overlay covers its question.
-- Whether there is a key is looked up without reading it. If it was deleted in Keychain Access, the engine is turned off.
+- Whether there is a key is looked up without reading it, before every request too, so a key deleted in Keychain Access isn't used from memory either. The engine is turned off when the app next looks.
 
 ### Azure Translator, DeepL and others
 
@@ -391,14 +401,19 @@ Not in this release. For Azure: one text item per block, result matched by posit
 `Redactor` replaces what looks like a secret with `⟦1⟧`-style markers before sending, and `RedactedText` puts it back into the answer. It finds:
 
 - email addresses;
-- card numbers of 13 to 19 digits that pass the Luhn test, with spaces or dashes, in any script's digits;
-- private keys (PEM);
+- card numbers: 13 to 19 digits that pass the Luhn test, in any script's digits, and anything written in groups like a card, also with a digit that was read wrongly;
+- phone numbers with a country code, and Korean, Japanese, American and many European ones without;
+- IBANs, account numbers in groups or after a word such as "계좌번호", Korean resident numbers, American social security numbers, passports;
+- private keys (PEM), and any long run of random letters and digits;
 - keys with a known shape: `sk-`, Stripe, GitHub, GitLab, Hugging Face, npm, Slack, Google, AWS; JSON web tokens; `Bearer` headers;
-- what follows a word such as "password:" or "API key =", in several languages, when it holds a digit or a symbol.
+- what follows a word such as "password:" or "비밀번호는", in several languages, when it holds a digit or a symbol;
+- codes for signing in, after "verification code", "인증번호", "PIN" and the like.
+
+Email addresses are also found with the mistakes a reader makes in them (`jo@ example,com`), and keys that go on in the next line. The end of the block before is looked at too, because "Password" and the password are often two blocks.
 
 `⟦` and `⟧` that are on the screen are taken out the same way. A block whose markers don't all come back exactly once is reported as failed. A glossary entry that holds a secret isn't sent.
 
-This lowers risk but is not a guarantee, and the app says so. It can't find names, postal addresses, phone or account numbers, or a password without a word in front of it or without digits.
+This lowers risk but is not a guarantee, and the app says so. It can't find names, postal addresses, or a password without a word in front of it or without digits. How much it finds is [measured](07-test-plan.md#redaction-measured). It is wide on purpose: what is replaced by mistake comes back unchanged. A block with many markers fails more often, because all of them have to come back.
 
 ## Cache
 

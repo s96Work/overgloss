@@ -201,6 +201,8 @@ struct CloudGatewayTests {
         func now() -> Bool {
             var found: Task<Void, any Error>?
             while found == nil { found = lock.withLock { work } }
+            // Until the work waits for the first part. Before that nothing can tell it.
+            Thread.sleep(forTimeInterval: 0.02)
             found?.cancel()
             return true
         }

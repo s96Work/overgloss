@@ -71,7 +71,7 @@ public final class ClaudeEngine: TranslationEngine {
 
     private func stream(_ job: TranslationJob, _ permission: Permission) -> AsyncThrowingStream<TranslatedBlock, any Error> {
         AsyncThrowingStream { output in
-            let hasSent = Flag()
+            let hasSent = Flag(), hasEnded = Flag()
             var stop: @Sendable () -> Void = {}
             if case .rules(let rules, let apps) = permission {
                 // Ending the stream cancels the work, and with it the request.
@@ -82,13 +82,16 @@ public final class ClaudeEngine: TranslationEngine {
             let work = Task { [stop] in
                 defer { stop() }
                 do {
-                    try await self.run(job, permission, hasSent, output)
+                    try await self.run(job, permission, hasSent, hasEnded, output)
                     output.finish()
                 } catch {
                     output.finish(throwing: error)
                 }
             }
-            output.onTermination = { _ in work.cancel() }
+            output.onTermination = { _ in
+                hasEnded.set()
+                work.cancel()
+            }
         }
     }
 
@@ -100,7 +103,8 @@ public final class ClaudeEngine: TranslationEngine {
     }
 
     private func run(
-        _ job: TranslationJob, _ permission: Permission, _ hasSent: Flag, _ output: AsyncThrowingStream<TranslatedBlock, any Error>.Continuation
+        _ job: TranslationJob, _ permission: Permission, _ hasSent: Flag, _ hasEnded: Flag,
+        _ output: AsyncThrowingStream<TranslatedBlock, any Error>.Continuation
     ) async throws {
         guard !job.segments.isEmpty else { return }
         let sheet = Sheet(job)
@@ -108,7 +112,8 @@ public final class ClaudeEngine: TranslationEngine {
             throw OverglossError.cloud(.tooMuchText(limit: ClaudeRequest.maxCharacters))
         }
         let body = try ClaudeRequest(model: model, source: job.source, target: job.target, blocks: sheet.blocks, terms: sheet.terms).body()
-        let answers = try await answers(to: Letter(body: body, characters: sheet.characters, permission: permission, hasSent: hasSent)) { block in
+        let letter = Letter(body: body, characters: sheet.characters, permission: permission, hasSent: hasSent, hasEnded: hasEnded)
+        let answers = try await answers(to: letter) { block in
             // Only shown for now. It counts once the whole answer turned out to be fine.
             if case .success(let result) = sheet.check(block) {
                 output.yield(TranslatedBlock(id: result.id, text: result.text, isFinal: false))
@@ -137,6 +142,8 @@ public final class ClaudeEngine: TranslationEngine {
         let permission: Permission
         /// Set as soon as any of it left.
         let hasSent: Flag
+        /// Set as soon as nobody waits for the answer any more.
+        let hasEnded: Flag
     }
 
     /// Asks, and asks once more when the server was busy for a moment and said nothing yet.
@@ -186,7 +193,7 @@ public final class ClaudeEngine: TranslationEngine {
         }
         do {
             let answer = transport.send(letter.body, key: key) {
-                guard letter.permission.mayLeave(to: model) else { return false }
+                guard !letter.hasEnded.isSet, letter.permission.mayLeave(to: model) else { return false }
                 hasLeft.set()
                 letter.hasSent.set()
                 return true

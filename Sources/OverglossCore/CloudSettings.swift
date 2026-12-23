@@ -26,7 +26,8 @@ public enum CloudModel: String, Sendable, Codable, CaseIterable {
         }
     }
 
-    /// Anthropic only offers it to organisations that let it keep the text for 30 days.
+    /// Anthropic only offers it to organisations that let it keep the text for 30 days. The others work without, but
+    /// only by a special agreement: an ordinary account has 30 days for every model.
     public var needsRetention: Bool { self == .opus }
 }
 

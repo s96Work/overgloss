@@ -279,6 +279,20 @@ struct ClaudeEngineTests {
         #expect(claude.requests.isEmpty)
     }
 
+    @Test("110: when the overlay is closed right before the request leaves, it doesn't leave")
+    func closedInTime() async throws {
+        let claude = FakeClaude(), usage = UsageBox(), isClosed = CloudRules(.cloud())
+        claude.beforeLeaving = { while isClosed.allows(.of("a.b"), to: .opus) { Thread.sleep(forTimeInterval: 0.001) } }
+        let engine = engine(claude, usage: usage), job = job(["Save"])
+        let work = Task { for try await _ in engine.translate(job) {} }
+        try await Task.sleep(for: .milliseconds(50))
+        work.cancel()
+        _ = await work.result
+        isClosed.use(AppSettings())
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(claude.requests.isEmpty && usage.all.isEmpty)
+    }
+
     @Test("110: without knowing whose text it is, the engine sends nothing", arguments: [
         nil, ScreenApps([]), .of(), .of("com.apple.Notes", nil), .of(""), .of("com.apple.MobileSMS"), .of("com.apple.Notes", "com.1password.1password"),
         .of("com.apple.notificationcenterui"),

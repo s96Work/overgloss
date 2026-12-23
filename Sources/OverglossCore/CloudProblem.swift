@@ -42,8 +42,8 @@ public enum CloudProblem: Sendable, Equatable {
         case .modelMissing(let model): "Your Claude key can’t use \(model.name)."
         case .notAccepted(let model):
             model.needsRetention
-                ? "Anthropic didn’t accept this. If your organisation has zero data retention, \(model.name) isn’t available to it, but \(CloudModel.haiku.name) is. It can also be a spending limit you set in the Claude Console."
-                : "Anthropic didn’t accept this. Check the spending limits in the Claude Console."
+                ? "Anthropic didn’t accept this. With zero data retention, \(model.name) isn’t available, but \(CloudModel.haiku.name) is. It can also be a key that isn’t for one workspace, or a spending limit you set in the Claude Console."
+                : "Anthropic didn’t accept this. Use a key made for one workspace, and check the spending limits in the Claude Console."
         case .noCredit: "Your Claude account has no credit left, or a payment failed. Check Billing in the Claude Console."
         case .spendingLimit: "Your Claude account has reached its spending limit. You can change it in the Claude Console."
         case .rateLimited(let seconds):

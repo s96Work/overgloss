@@ -329,10 +329,10 @@ The code for F15, F16, F17, F20 and F21 is written.
 - [ ] What an organisation with zero data retention really gets back
 - [ ] The Keychain across an update, with the self-signed certificate and with an ad hoc signature
 - [ ] Which windows macOS lists on a normal desktop with many menu bar apps. A window of an unknown app keeps every capture it touches on the Mac
-- [ ] A notification banner of Messages over another app. macOS draws it for Messages, so it may not count as a window of Messages
+- [ ] A real notification of Messages over another app, and widgets on the desktop. Both should keep the capture on the Mac
 - [ ] VoiceOver through the consent step
 
-**Known limits of the cloud engine:** areas chosen in Apple's picker as a whole display stay on the Mac, because it doesn't say whose windows are in them. A page with several languages takes several requests. It doesn't work behind a proxy, or with a key for a whole organisation. The cost shown is an estimate.
+**Known limits of the cloud engine:** redaction misses about a third of the secrets in our last [test set](07-test-plan.md#redaction-measured), and never finds names or postal addresses. Text on the screen can give Claude orders and make a translation misleading. The icons in the menu bar don't count, also not one of a listed app that shows words. Areas chosen in Apple's picker as a whole display stay on the Mac, because it doesn't say whose windows are in them. A page with several languages takes several requests. It doesn't work behind a proxy, or with a key for a whole organisation. The cost shown is an estimate.
 
 **Known limits:** a glossary entry inside a sentence does nothing with Apple Translation. Korean endings other than particles, and plurals in any language, don't match. A Korean suffix that looks like a particle still does: 경기도, the province, counts as 경기. The history doesn't encrypt its file, and can't recognise passwords. While the app isn't running, nothing expires.
 

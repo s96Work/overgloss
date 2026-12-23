@@ -51,20 +51,22 @@ Overgloss can translate with Claude, a cloud service of the company Anthropic, u
 
 The key goes along, as proof that you may use the service. After an update, macOS may ask you whether the new version of Overgloss may read it from the keychain. When you enter a key, the app sends one fixed sentence to try it: "Save your changes before closing."
 
-**What is never sent:** pictures, the names of your apps and windows, the history, and anything from a [live area](docs/05-app-flow.md#live-mode).
+**What is never sent:** pictures, the history, and anything from a [live area](docs/05-app-flow.md#live-mode). Overgloss doesn't say which app or window the text is from. The text itself can show it, when a name is written in the area.
 
 **Who gets it:** only Anthropic, at `api.anthropic.com`, over an encrypted connection. We have no server and see nothing.
 
 **How long they keep it**, according to [Anthropic's documentation](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) of December 2026:
 
 - Claude Opus 5.6: up to 30 days. This can't be turned off for this model.
-- Claude Haiku 5.5: not kept by default.
-- With both, text can be kept longer where the law requires it, or when their checks flag it as misuse.
+- Claude Haiku 5.5: count on up to 30 days too. The page says that text isn't kept by default, but also that an ordinary account has "standard data retention (30-day retention)". Only an organisation with a special agreement (zero data retention) can be sure of less.
+- With both, text can be kept longer where the law requires it, and up to 2 years when their checks flag it as misuse.
 - It isn't used to train models without your permission.
 
-**What stays on the Mac anyway.** An area is translated on the Mac when a window of one of these apps is in it, even behind another window: password managers (always), Messages, and the apps you add in Settings, *Engines*. The same happens when macOS doesn't tell us whose windows are there. The toolbar then says so.
+**What stays on the Mac anyway.** An area is translated on the Mac when a window of one of these apps is in it, even behind another window: password managers (always), Messages, and the apps you add in Settings, *Engines*. The same happens with a notification or a widget in the area, because it can show a message from any app, and when macOS doesn't tell us whose windows are there. The toolbar then says so.
 
-**Secrets in the text.** Email addresses, card numbers, private keys, common kinds of access keys, and passwords written after a word such as "password:" are replaced by a number before sending, and put back into the answer on your Mac. **This can't find everything**: names, addresses, account numbers and many passwords look like any other text. Don't translate confidential things with the cloud engine on.
+**Turning it off counts at once.** So do another model, a new app on the list, and a removed key. Every request looks at your settings right before it leaves, and one that is out already is ended. Text that was sent before that can't be called back.
+
+**Secrets in the text.** Email addresses, phone and card numbers, many bank account and identity numbers, private keys, common kinds of access keys, and passwords and codes written after a word such as "password:" are replaced by a number before sending, and put back into the answer on your Mac. **This can't find everything**: names and postal addresses never, and about a third of the secrets in our last test set got through. Many passwords look like any other text. Don't translate confidential things with the cloud engine on.
 
 **You can always tell.** The menu bar icon has a small cloud for as long as the engine is on, and the toolbar says *Sent to Anthropic*. If Claude fails, nothing else happens until you choose *Translate on This Mac*. Overgloss never switches to the cloud by itself.
 
