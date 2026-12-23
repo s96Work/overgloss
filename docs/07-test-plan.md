@@ -15,6 +15,7 @@ This is strict for `OverglossCore` and the engine adapters. Drawing and permissi
 | Unit | Grouping, language choice, routing, fitting, cache, coordinates | Nothing (Linux works) | Every commit |
 | Engine contract | Every engine behaves the same way | Fake server; a Mac for Apple and llama.cpp | Every commit, or nightly for real models |
 | Integration | OCR on fixture images, capture of a test window | A Mac | Every pull request |
+| Layout with random input | 120 made-up layouts: nothing overlaps, leaves the screen or gets smaller than 9 pt | Linux or a Mac | Every pull request |
 | Overlay snapshots | Every made-up screen (`ScreenFixture`) in light and dark, compared with `Tests/MacTests/Approved`. A failing test prints the new picture in the log | A Mac, fixed OS version | Every pull request |
 | Overlay rules | On the same screens: no overlap, nothing under 9 pt, contrast, shared sizes, centred and right-to-left text | Linux with made-up font widths, a Mac with real fonts | Every pull request |
 | End to end | Shortcut to overlay on a sample window | A Mac with permission granted | Before each release |

@@ -181,17 +181,15 @@ Features F10 to F12.
 
 ### Status of phase 3
 
-The code for F10 to F12 is written. The "done when" line holds for all 12 made-up screens in light and dark, on Linux with estimated letter widths and on a Mac with the real fonts.
+The code for F10 to F12 is written. The "done when" line holds for all 20 made-up screens in light and dark, among them a menu bar, a dense table, narrow buttons, columns in both directions, and Bengali, Khmer, Burmese and Urdu, whose letters need more height. It holds on Linux with estimated letter widths and on a Mac with the real fonts.
 
 **Checked on GitHub's hosted Mac (macOS 26.7, one display at 1x):**
 
-- The overlay over all 12 screens, compared with approved pictures.
-- With posted keys and clicks over TextEdit: the front window by its shortcut, a window chosen with `Space` and a click, holding `⌥`, the list opened with `⌘F` and searched by typing, and "never translate this app".
-- Bold and normal text told apart in eight scripts' samples, at 11 to 56 pixels, light and dark.
+- The overlay over all 20 screens, compared with approved pictures.
+- With posted keys and clicks over TextEdit: the front window by its shortcut, a window chosen with `Space` and a click, holding `⌥`, the list opened with `⌘F`, searched by typing, reached with `↓` and `Tab`, copied from with `⌘C` and left with `Esc`, and "never translate this app".
+- Bold and normal text told apart in the samples of eight scripts and Urdu, and normal text never taken for bold in five more, at 11 to 56 pixels, light and dark.
 - Vision reads our vertical Japanese, and it comes out as columns.
 - VoiceOver's list of translations is complete and in reading order, read by a test and not heard by a person.
-
-**Written after the last Mac run:** the first `Esc` clears the search while the cursor is in the search field; before, it closed the overlay. `LiveTests` and `OverlayTests` cover it and have to run once more.
 
 **Not checked by anyone yet:**
 
@@ -200,7 +198,7 @@ The code for F10 to F12 is written. The "done when" line holds for all 12 made-u
 - [ ] Two displays, a Retina display, a full-screen app
 - [ ] Vertical text, buttons and tables in real apps, instead of ones we drew
 
-**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text.
+**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text. A word that is too long for its button even at 9 pt is drawn over the button's edge.
 
 ## Phase 4: release 1.0 (M)
 

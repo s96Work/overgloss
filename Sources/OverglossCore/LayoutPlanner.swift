@@ -436,16 +436,32 @@ private struct Job {
                 ?? text.shortest(fontSize, from: wide, to: both)
         }
 
+        /// A label in a low bar, such as the clock in the menu bar, stays inside it in one line, if it can.
+        func inBar(_ frame: CGRect) -> PlannedBlock? {
+            guard original.isLabel, let bar = original.plain, frame.maxY > max(bar.maxY, home.maxY) + 1 else { return nil }
+            let height = min(both.height, max(home.height, text.lineHeight(smallest) + rules.inset.height * 2))
+            guard home.minY + height <= max(bar.maxY, home.maxY) + 1 else { return nil }
+            func row(_ frame: CGRect) -> CGRect { CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: height) }
+            for limit in [row(onward), row(wide)] where text.fits(smallest, limit) {
+                let size = text.largest(limit, smallest, comfortable)
+                if let frame = text.narrowest(size, from: row(home), to: limit) { return planned(frame, size) }
+            }
+            return nil
+        }
+
         let growth = rules.comfortableGrowth * (original.isVertical ? 2 : 1)
         if wish.isPlain {
             for share in [1, 0.75, 0.5, 0.25] {
                 let size = comfortable + (largest - comfortable) * share
                 if text.fits(size, home) { break }
-                if let frame = grown(size), frame.area <= home.area * growth { return planned(frame, size) }
+                if let frame = grown(size), frame.area <= home.area * growth, inBar(frame) == nil { return planned(frame, size) }
             }
         }
         if text.fits(comfortable, home) { return planned(home, text.largest(home, comfortable, largest)) }
-        if let frame = grown(comfortable), frame.area <= home.area * growth { return planned(frame, comfortable) }
+        if let frame = grown(comfortable) {
+            if let block = inBar(frame) { return block }
+            if frame.area <= home.area * growth { return planned(frame, comfortable) }
+        }
         if text.fits(smallest, home) { return planned(home, text.largest(home, smallest, comfortable)) }
         // It has to grow anyway, so keep it easy to read if there is room.
         if let frame = grown(comfortable) { return planned(frame, comfortable) }

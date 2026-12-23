@@ -60,6 +60,26 @@ struct LayoutTests {
         #expect(plan.count == 4 && Set(plan.map { ($0.fontSize * 10).rounded() }).count == 1, "\(plan.map(\.fontSize))")
     }
 
+    @Test("a long clock in the menu bar gets smaller instead of hanging below the bar", arguments: [1.2, 1.46])
+    func clock(lineHeight: Double) throws {
+        func clock(_ plain: CGRect) throws -> PlannedBlock {
+            let originals = [
+                LayoutPlanner.Original(id: 0, box: CGRect(x: 829, y: 8, width: 22, height: 14), lineHeight: 14, fontSize: 13),
+                LayoutPlanner.Original(id: 1, box: CGRect(x: 870, y: 8, width: 135, height: 13), lineHeight: 13, fontSize: 13.9, plain: plain),
+            ]
+            let plan = LayoutPlanner(measurer: FakeMeasurer(lineHeightFactor: lineHeight))
+                .plan(
+                    [LayoutPlanner.Item(id: 1, text: "Wednesday, 23 December, 06:09 a.m.")], originals: originals,
+                    canvas: CGRect(x: 0, y: 0, width: 1024, height: 768))
+            return try #require(plan.first)
+        }
+        let inBar = try clock(CGRect(x: 853, y: 0, width: 171, height: 24))
+        #expect(!inBar.isCut && inBar.fontSize >= 9 && inBar.frame.maxY <= 25, "\(inBar.frame)")
+        // On a page there is room below, and larger text is easier to read.
+        let onPage = try clock(CGRect(x: 853, y: 0, width: 171, height: 160))
+        #expect(onPage.fontSize > inBar.fontSize)
+    }
+
     @Test("a label in the head of a table keeps its column's edge, although letters next to it look like a button's edges")
     func tableHead() throws {
         func head(_ neighbours: Bool) throws -> TextAlignmentSide {
