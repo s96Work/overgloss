@@ -10,6 +10,8 @@ public enum OverlayText {
     ) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
+        // Without it a line ends in the middle of a word. A word wider than the line is still broken.
+        if KoreanWords.areIn(text) { paragraph.lineBreakStrategy = .hangulWordPriority }
         paragraph.lineSpacing = lineSpacing
         let direction = WritingDirection(of: text)
         paragraph.baseWritingDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight

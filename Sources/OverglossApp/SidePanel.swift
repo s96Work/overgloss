@@ -174,14 +174,7 @@ private struct SidePanelRow: View {
             BlockSpeech.text(translation: row.translation ?? row.problem ?? "Translating…", original: row.original))
     }
 
-    /// Arabic and Hebrew start at the right, whatever the rest of the list does.
-    private func line(_ text: String) -> some View {
-        let isRight = WritingDirection(of: text) == .rightToLeft
-        return Text(text)
-            .multilineTextAlignment(isRight ? .trailing : .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: isRight ? .trailing : .leading)
-    }
+    private func line(_ text: String) -> some View { DirectedText(text).fixedSize(horizontal: false, vertical: true) }
 }
 
 /// Keeps scrolling past the end of the list from closing the overlay.

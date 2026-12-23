@@ -201,15 +201,17 @@ private struct HistoryRow: View {
     }
 }
 
-/// Arabic and Hebrew start at the right.
+/// Text from the screen or a translation: Arabic and Hebrew start at the right, whatever the rest of the list
+/// does, and Korean words stay whole.
 struct DirectedText: View {
     let text: String
     init(_ text: String) { self.text = text }
 
     var body: some View {
         let isRight = WritingDirection(of: text) == .rightToLeft
-        Text(text)
+        Text(KoreanWords.glued(text))
             .multilineTextAlignment(isRight ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: isRight ? .trailing : .leading)
+            .accessibilityLabel(text)
     }
 }
