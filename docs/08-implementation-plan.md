@@ -257,7 +257,7 @@ Feature F18. It adds no language, and a free app already does it, so it waits un
 | Builder is new to Swift and AppKit | High | High | Skeleton first; keep logic in the pure core |
 | Hy-MT3 is weak on less common languages | Medium | High | S4 and per-language checks; support levels; engines are swappable |
 | The 7B is too slow on a base 16 GB Mac | High | High | S4; choose the model by measured speed; show partial text |
-| Tesseract does much worse on real screens | Medium | High | 15 of 22 languages pass on drawn screens ([S7](spikes/S7.md)); real windows are still to be tried; PaddleOCR-VL as backup |
+| Tesseract does much worse on real screens | Medium | High | 13 of 22 languages pass on drawn screens ([S7](spikes/S7.md)); real windows are still to be tried; PaddleOCR-VL as backup |
 | We can't find the lines Vision misses | Low | High | Our line finder finds 97% or more on drawn screens. Photos, games and handwriting are untried |
 | Many languages, few fluent testers | High | Medium | Preview after 2a; honest support levels |
 | Self-signed updates lose permission | Medium | High | S1 first; the Developer Program is the way out |

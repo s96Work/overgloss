@@ -29,7 +29,7 @@ Both fallbacks run on the Mac, so using them never changes what leaves it. Neith
 - Apple's 25 come from its macOS 27 feature page, "System-Wide Translation". [P] We assume the developer API matches. [T] The macOS 26.7 row comes from the [API itself](spikes/S2.md#languages).
 - **Bengali is not on Apple's list.** [P] Traditional Chinese is missing from Apple's macOS 27 page [P], but the API on 26.7 has it. The app always asks the API.
 - Hy-MT3's 102 come from its own model card. [P] A listed language is not a promise of quality. The maker publishes no score for Bengali alone; it is averaged into a 33-language figure.
-- "A model exists" is not "it reads well". We have measured 21 languages so far, below.
+- "A model exists" is not "it reads well". We have measured 23 languages so far, below: 22 on Mac screens, and Odia, which is too weak, on Linux only.
 
 ## What we measured
 
@@ -86,7 +86,38 @@ What this tells us:
 - **Urdu** reads badly, with either model.
 - The harder problem is **finding** the lines: Vision points to only two thirds of the Bengali ones.
 
-Still not real windows.
+Still not real windows. The next table is newer and replaces these findings.
+
+### On whole Mac screens
+
+[Spike S7](spikes/S7.md) measured the finished reading path, from a drawn screen to text, with the Mac's own fonts: small and large text, light and dark, 1× and 2×, beside icons and on buttons. **This table sets the levels.** Numbers are the share of characters wrong; a line that wasn't found counts as all wrong.
+
+| Language | Plain | With English, numbers, dates | Numbers right | Level |
+|---|---|---|---|---|
+| Georgian | 0.0 | 0.2 | 43 of 43 | **Good** |
+| Bengali | 0.1 | 0.4 | 43 of 43 | **Good** |
+| Tamil | 0.2 | 0.0 | 46 of 46 | **Good** |
+| Greek | 0.4 | 1.2 | 40 of 40 | **Good** |
+| Hebrew | 0.4 | 0.0 | 42 of 42 | **Good** |
+| Marathi | 0.4 | 0.4 | 46 of 46 | **Good** |
+| Telugu | 0.6 | 1.9 | 44 of 44 | **Good** |
+| Nepali | 0.6 | 0.0 | 44 of 44 | **Good** |
+| Assamese | 0.6 | 2.0 | 39 of 39 | **Good** |
+| Hindi | 0.7 | 0.1 | 40 of 40 | **Good** |
+| Kannada | 0.8 | 2.8 | 44 of 44 | **Good** |
+| Armenian | 0.9 | 1.9 | 44 of 44 | **Good** |
+| Malayalam | 1.4 | 1.9 | 44 of 44 | **Good** |
+| Persian | 1.5 | 0.3 | 41 of 42 | **Beta** |
+| Burmese | 1.7 | 0.3 | 41 of 42 | **Beta** |
+| Punjabi | 2.0 | 1.8 | 40 of 40 | **Beta** |
+| Urdu | 2.5 | 3.7 | 36 of 41 | **Beta** |
+| Lao | 3.0 | 4.1 | 44 of 44 | **Beta** |
+| Khmer | 3.2 | 2.1 | 45 of 45 | **Beta** |
+| Gujarati | 5.0 | 7.8 | 44 of 45 | **Beta** |
+| Sinhala | 7.1 | 4.0 | 45 of 45 | **Beta** |
+| Amharic | 11.1 | 11.9 | 30 of 30 | **Not yet** |
+
+At least 97% of the lines were found in every language.
 
 ## Korean
 
