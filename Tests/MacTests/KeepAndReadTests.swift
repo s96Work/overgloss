@@ -67,7 +67,8 @@ extension WindowTests {
             return isDone()
         }
 
-        private func keep(_ view: some View, _ name: String, _ isDark: Bool, size: CGSize? = nil) throws {
+        @discardableResult
+        private func keep(_ view: some View, _ name: String, _ isDark: Bool, size: CGSize? = nil) throws -> NSBitmapImageRep {
             let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
             host.frame = CGRect(origin: .zero, size: size ?? host.fittingSize)
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -78,10 +79,11 @@ extension WindowTests {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4))
             let picture = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: picture)
-            guard let folder = ProcessInfo.processInfo.environment["OVERGLOSS_PICTURES"] else { return }
+            guard let folder = ProcessInfo.processInfo.environment["OVERGLOSS_PICTURES"] else { return picture }
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try picture.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+            return picture
         }
 
         // MARK: - Glossary
@@ -226,11 +228,22 @@ extension WindowTests {
             await model.history.settle()
             #expect(model.history.visible.count == 5000)
             model.history.selection = Set(model.history.entries.map(\.id))
+            var picture: NSBitmapImageRep?
             let shown = try ContinuousClock().measure {
-                try keep(HistoryView(model: model, openSettings: {}), "window-history-all-light", false, size: CGSize(width: 720, height: 460))
+                picture = try keep(HistoryView(model: model, openSettings: {}), "window-history-all-light", false, size: CGSize(width: 720, height: 460))
             }
             print("HISTORY 5,000 chosen entries shown: \(shown)")
             #expect(shown < .seconds(10))
+            // Not only the first one: there is text down to the buttons, right of the list.
+            let page = try #require(picture), scale = CGFloat(page.pixelsWide) / 720
+            func hasText(_ rows: Range<Int>) -> Bool {
+                rows.contains { y in
+                    (270..<330).contains { x in
+                        (page.colorAt(x: Int(CGFloat(x) * scale), y: Int(CGFloat(y) * scale))?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.5
+                    }
+                }
+            }
+            #expect(hasText(60..<100) && hasText(200..<250) && hasText(340..<390))
         }
 
         private static let entries = [

@@ -129,13 +129,17 @@ struct HistoryView: View {
                     // Lazy, because ⌘A can choose thousands.
                     LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(chosen) { entry in
-                            ForEach(Array(entry.items.enumerated()), id: \.offset) { _, item in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    DirectedText(item.translation)
-                                    DirectedText(item.original).font(.callout).foregroundStyle(.secondary)
+                            // One view for each entry: the numbers of its texts would come again in the next one,
+                            // and a lazy stack shows what has the same number only once.
+                            VStack(alignment: .leading, spacing: 14) {
+                                ForEach(Array(entry.items.enumerated()), id: \.offset) { _, item in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        DirectedText(item.translation)
+                                        DirectedText(item.original).font(.callout).foregroundStyle(.secondary)
+                                    }
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(BlockSpeech.text(translation: item.translation, original: item.original))
                                 }
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(BlockSpeech.text(translation: item.translation, original: item.original))
                             }
                         }
                     }
