@@ -21,5 +21,5 @@ Only the newest release.
 
 ## Known limits
 
-- Overgloss is signed with our own certificate and is not notarized by Apple, so macOS warns before the first start. Building it from source avoids that.
+- The disk image has only an ad-hoc signature and is not notarized by Apple, so macOS warns before the first start and forgets the Screen Recording permission with every update. Its checksum and `gh attestation verify` show that it is the file our workflow built ([setup guide](docs/11-setup.md#way-a-download-it)). Building and signing it yourself avoids both.
 - Any app with the Screen Recording permission can see the translations, as it can see everything else on the screen.

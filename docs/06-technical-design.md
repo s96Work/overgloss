@@ -1,6 +1,6 @@
 # 6. Technical design
 
-The Swift here shows the main shapes. The code in `Sources/OverglossCore` is the exact version, and parts for later phases have not been compiled. Numbers marked *start value* are first guesses to be tuned against the test set.
+The Swift here shows the main shapes. The code in `Sources/OverglossCore` is the exact version. Numbers marked *start value* are first guesses to be tuned against the test set.
 
 ## Core types
 
@@ -379,11 +379,10 @@ Not in this release. For Azure: one text item per block, result matched by posit
 ### Egress gateway
 
 - The only file allowed to use the network. CI checks the source and the built app ([privacy checks](07-test-plan.md#privacy-checks)).
-- It serves model downloads (`Downloader`), requests to Claude (`CloudGateway`) and later the new-version check. `Gateway`, for small answers, has no user yet.
+- It serves model downloads (`Downloader`), and requests to Claude (`CloudGateway`). There is no other request, so nothing looks for new versions.
 - Allows only a fixed host list, over TLS. No cookies, no disk cache.
 - **Downloads**: may redirect, but only to listed download hosts. Hugging Face and GitHub both redirect files to separate hosts [P], and Hugging Face's can vary by region, so match a listed suffix. No total time limit; stop after 60 s without data and offer to resume. The checksum decides whether the file is accepted. 500 MB stay free on the disk besides the file. An unfinished file is called `name.part`, and `Range` continues it. The part is locked while it is written, so a second copy of the app can't write to the same file.
 - **Claude**: a policy of its own with one host, `api.anthropic.com`, one method and one path, `POST /v1/messages`. No redirect at all, because one would carry the key along. No cookies, no cache, no stored passwords, and no proxy from the system's settings. 30 s to the first byte, 45 s without news, 3 minutes in total, 4 MB at most. Behind a company proxy it therefore can't connect.
-- **Everything else**: no redirects to other hosts, 10 s to first byte and 30 s in total. One retry on 429 and 5xx, honouring `retry-after`.
 - Logs host, status, duration and byte counts. Never bodies or headers.
 
 ### Redaction (cloud only)
@@ -495,6 +494,8 @@ For each block:
 8. **Last line**: a short word alone on the last line gets a no-break space before it when that costs no size and leaves no short word alone on the line above.
 9. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get extra height, as parts of the font's height: above the letters 0.2 for Thai, Lao and Tibetan and 0.1 for Vietnamese; mostly below them for Khmer (0.6), Burmese (0.6), Urdu (0.4) and Bengali (0.2). A test draws sentences with stacked marks and fails if ink leaves the measured box or two lines touch.
 
+10. **Korean lines** break at spaces. macOS breaks between any two Korean letters by default, so a word such as 설정합니다 could end up in two lines. With `NSParagraphStyle.LineBreakStrategy.hangulWordPriority` it breaks a word only when the word alone is wider than the line. The measurer and the drawing use the same attributes, so what was measured is what is drawn. Japanese, Chinese and Thai are left alone: they have no spaces between words. SwiftUI's `Text` has no such setting. In the side panel and the history, `KoreanWords.glued` puts an invisible word joiner (U+2060) between the letters of a Korean word. It is only in what is drawn: copying, searching and VoiceOver get the plain text.
+
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 
 ## Live mode
@@ -556,7 +557,9 @@ Hold-`⌥` can't work here: a click-through panel gets no keys, and watching key
 
 ## Errors
 
-One enum, `OverglossError`, covers permission, capture, protected content, no text, unknown language, unsupported pair, missing download, engine failure and bad response. Missing AI model and low memory came with phase 2a; download problems have their own `DownloadProblem`. Key, rate limit and refusal are added with the features that need them. Each has a user message, a suggested action and a log code. Underlying errors are logged by type only, since their descriptions can contain user text.
+One enum, `OverglossError`, covers permission, capture, protected content, no text, unknown language, unsupported pair, missing download, engine failure and bad response. Missing AI model and low memory came with phase 2a; download problems have their own `DownloadProblem`. Everything about the cloud is a `CloudProblem`. Each has a user message, a suggested action and a log code. Underlying errors are logged by type only, since their descriptions can contain user text.
+
+**Report a problem.** `ProblemReport` is made of the version, macOS, the chip, the memory, and the events of the diagnostics log since the app was opened. An event is a Swift type with counts, times and codes, and has no field for text. The sheet shows the report as it will be copied. The link beside it is a constant (`ProblemReportView.page`); `scripts/check-network.sh` allows exactly that line. Crash reports aren't read: the sandbox doesn't let us, and the [setup guide](11-setup.md#troubleshooting) says where they are.
 
 ## Third-party code
 

@@ -11,14 +11,14 @@
 | Draw over other apps | AppKit `NSPanel` | No |
 | Global shortcut | The system hot-key API, `RegisterEventHotKey`, through a small wrapper of our own | No |
 | Start at login | `SMAppService.mainApp` | No [T] |
-| Tell the user about a new version | One request to our release feed | No |
+| Tell the user about a new version | Nothing: the app doesn't look ([D52](04-architecture.md#changes-made-for-the-release)) | No |
 | Automatic updates | Sparkle | **In practice yes**: see below |
 | Store the key for the cloud engine | [Login keychain](06-technical-design.md#the-key) | No |
 | Private Cloud Compute | | **Yes**: ruled out |
 | Persistent capture without re-prompts | Entitlement meant for VNC apps, granted by Apple [P] | **Yes**: ruled out |
 | Open without a Gatekeeper warning | Developer ID and notarization [P] | **Yes**: see below |
 
-To build it you need an Apple silicon Mac, Xcode 26 or later, and a free self-signed certificate.
+To build it you need an Apple silicon Mac and Xcode 26 or later, and for a permission that lasts a free self-signed certificate.
 
 **Minimum version: macOS 26.0**, for headless translation. Better translation needs 26.4. Apple's Hindi OCR needs 27; Tesseract covers it on 26.
 
@@ -97,12 +97,12 @@ The app reads the real list at run time from the API and never hard-codes it. Ap
 
 | Problem | Consequence | Mitigation |
 |---|---|---|
-| Unsigned or ad-hoc builds change identity every build | macOS forgets the Screen Recording grant after **each update** | Sign every build with **one self-signed certificate** and a fixed bundle ID |
-| Not notarized | A downloaded app is blocked on first open | User goes to System Settings, Privacy & Security, **Open Anyway**, then *Open*. [P] Expect this **once per downloaded version**, not once ever. [T] We document it with pictures |
-| Official Homebrew refuses it | Casks must pass Gatekeeper checks [P]. Alacritty was disabled on 1 September 2026 for this reason [P] | GitHub Releases, or our own Homebrew tap |
+| Unsigned or ad-hoc builds change identity every build | macOS forgets the Screen Recording grant after **each update** | Sign every build with **one self-signed certificate** and a fixed bundle ID. This is what the owner does on their own Mac. The disk image on GitHub is ad-hoc signed, so there the grant is lost ([release steps](#release-steps)) |
+| Not notarized | A downloaded app is blocked on first open | User goes to System Settings, Privacy & Security, **Open Anyway**, then *Open*. [P] Expect this **once per downloaded version**, not once ever. [T] The [setup guide](11-setup.md#way-a-download-it) has the steps |
+| Official Homebrew refuses it | Casks must pass Gatekeeper checks [P]. Alacritty was disabled on 1 September 2026 for this reason [P] | GitHub Releases. Our own Homebrew tap would work too, but needs a repository of its own, so it is left out for now |
 | No team ID | The hardened runtime loads only libraries signed by Apple or by the same team [P]. We have no team. In [S5](spikes/S5.md#why-static-libraries) a library signed with **the app's own certificate** was refused once this check was on. llama.cpp's ready-made XCFramework is such a library [P] | llama.cpp and Tesseract are **static** libraries inside our own binary. This works |
-| Sparkle does not fit | It is a dynamic framework, needs an extra sandbox exception, and by default accepts an update if **either** its own key or the code signature is valid [P] | No automatic updates until there is a Developer ID. The app only says that a new version exists |
-| Leaked certificate cannot be revoked | Someone could sign a fake Overgloss that inherits the Screen Recording grant | Keep it offline, never in CI. Sign releases by hand |
+| Sparkle does not fit | It is a dynamic framework, needs an extra sandbox exception, and by default accepts an update if **either** its own key or the code signature is valid [P] | No automatic updates until there is a Developer ID, and no check for new versions |
+| Leaked certificate cannot be revoked | Someone could sign a fake Overgloss that inherits the Screen Recording grant | Keep it offline, never in CI. So releases made on GitHub don't have it |
 | Certificate expires | A replacement is a new identity, so **every user loses the grant** | Make it valid for 10 years or more. Certificate Assistant's default is believed to be one year [T] |
 
 Several projects report that a self-signed certificate keeps the permission across updates, but most had **not confirmed it** on two installed releases. [S] [S1](spikes/S1.md) showed that two builds signed with the same certificate have the same identity for macOS, and a build with another certificate doesn't. That the permission really stays needs a test on a real Mac; the steps are on that page. If it fails, users re-grant permission after every update.
@@ -115,10 +115,31 @@ For the public: it costs trust. A screen-reading app that macOS warns about is a
 
 ### Release steps
 
-1. Create the certificate once with `scripts/make-signing-cert.sh`. It is valid for 20 years. Move the backup it makes to an offline disk and write down the expiry date. By hand it is Keychain Access, *Certificate Assistant*, *Create a Certificate*, type *Code Signing*, *Let me override defaults*, with a validity of at least 3,650 days.
-2. Build and sign on your own Mac: `OVERGLOSS_IDENTITY="Overgloss Signing" scripts/build-app.sh`. The script turns on the hardened runtime and the sandbox.
-3. Package as a DMG. Publish SHA-256 checksums with the release.
-4. Test the DMG by **downloading it in a browser** on a second Mac. A local copy skips Gatekeeper and hides problems.
+**What we do now.** GitHub builds each release from a tag. Nobody's Mac and no secret is needed.
+
+1. On `main`: set the number in `VERSION`, add it to `CHANGELOG.md`, and write `docs/releases/<version>.md`, which becomes the text of the release.
+2. Try it without publishing: *Actions*, *Release*, *Run workflow*. The disk image is attached to the run for 7 days.
+3. Push the tag: `git tag v0.9.0 && git push origin v0.9.0`.
+4. `.github/workflows/release.yml` checks that the tag, the number and the branch fit together, builds the app, tests it, makes the disk image with `scripts/make-dmg.sh`, and runs `scripts/check-dmg.sh` on the copy inside. Then it publishes the disk image, its SHA-256 checksum, and GitHub's signed statement of which commit it was made from.
+5. Download the disk image **in a browser** and open it. A local copy skips Gatekeeper and hides problems.
+
+If a run fails, start it again. A draft from the earlier run is replaced; a published release is never changed. For a fix, use a new number.
+
+**What this signature means.** The build on GitHub is signed *ad hoc*: macOS can see that the app is complete, but not who made it.
+
+| | Ad hoc, from GitHub (now) | Our certificate, on the owner's Mac | Developer ID and notarization |
+|---|---|---|---|
+| First start | *Open Anyway* | *Open Anyway* if downloaded, nothing if built there [T] | A normal question |
+| Permission after an update | Lost | Stays [T] | Stays |
+| Who can check where it came from | Anyone, with `gh attestation verify` | Nobody but the owner | macOS |
+| Cost | None | None, but the certificate must be kept safe for 20 years | A paid account |
+
+**If the owner wants to sign releases.** Then the permission would survive updates for everyone who downloads them. It takes:
+
+1. The certificate, made once with `scripts/make-signing-cert.sh` on the owner's Mac. It is valid for 20 years. Move the backup it makes to an offline disk and write down the expiry date. **It never goes to GitHub**, also not as a secret: whoever has it can make an app that inherits the permission, and it can't be revoked.
+2. On that Mac, from the tagged commit: `OVERGLOSS_IDENTITY="Overgloss Signing" scripts/build-app.sh`, then `scripts/make-dmg.sh` and `scripts/check-dmg.sh dist/Overgloss-<version>.dmg`.
+3. Publishing that disk image by hand instead of the one from the workflow. It then has no statement from GitHub, because GitHub didn't build it. The release text has to say so.
+4. Doing this for **every** release from then on. Changing between the two ways costs everyone the permission once more.
 
 ## Security settings
 

@@ -1,6 +1,8 @@
 # 8. Implementation plan
 
-Phases are ordered so the riskiest unknowns are settled first and each phase leaves something usable. Sizes are relative (S, M, L). There are no dates, because they depend on who builds it and how much time they have.
+How Overgloss was built, phase by phase, what was checked, and what is still open. **All phases are written. 0.9.0 is the first release; [1.0](#phase-4-release) waits for people who use it.** What only a person at a real Mac can check is collected in the [checklist for your Mac](12-check-on-your-mac.md).
+
+The phases were ordered so that the riskiest unknowns were settled first. Sizes are relative (S, M, L).
 
 ```mermaid
 flowchart LR
@@ -12,8 +14,10 @@ flowchart LR
     Pre --> P2b[2b Read more scripts]
     P2b --> P3[3 Better overlay]
     P3 --> P5[5 Live mode]
-    P5 --> P4[4 Release 1.0]
-    P4 --> P6[6 Later]
+    P5 --> P6[6 Glossary, history,<br/>read aloud, cloud]
+    P6 --> P4[4 Release 0.9.0]
+    P4 --> B([Testers])
+    B --> R1([1.0])
 ```
 
 **The smallest useful version is 1b**, because Korean comes first and Apple should handle all of it. Languages Apple lacks, such as Bengali, start working in 2a (translating into them) and 2b (reading them).
@@ -50,7 +54,7 @@ They ran on GitHub's hosted Mac, macOS 26.7. That Mac can't answer questions abo
 
 ### Testing with one Mac
 
-The plan assumes one 16 GB Mac. What it can't cover:
+The owner has one 16 GB Mac. What it can't cover:
 
 | Need | Answer |
 |---|---|
@@ -219,21 +223,38 @@ The code for F10 to F12 is written. The "done when" line holds for all 20 made-u
 
 **Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text. A word that is too long for its button even at 9 pt is drawn over the button's edge.
 
-## Phase 4: release 1.0 (M)
+## Phase 4: release
 
-1. Signed DMG and own Homebrew tap. Releases are signed by hand; the certificate is never in CI.
-2. "New version available" check, if the user agreed to it. It opens the download page.
-3. *Report a problem*: helps the user find the macOS crash report and shows its contents before anything is shared.
-4. Install guide with pictures of the Gatekeeper steps.
-5. Check `PRIVACY.md` against the [architecture](04-architecture.md#privacy-boundary), and publish the ["check it yourself"](04-architecture.md#privacy-anyone-can-check) steps.
-6. Beta with 10 to 20 people across several languages.
-7. **Decide again on the Developer Program**, using what the beta shows about install problems.
+1. A disk image with a checksum, built on GitHub from a tag, and GitHub's statement of where it comes from.
+2. *Report a problem*.
+3. Setup guide, UI guide, and all docs checked against the code.
+4. Korean lines that break between words.
 
-**Done when** the manual checklist passes on two macOS versions, and testers report no unresolved crash or privacy bug over 14 days of use.
+**The first release is 0.9.0, not 1.0**, because nobody has used it on a real Mac yet.
+
+**1.0 needs:**
+
+- the [checklist for your Mac](12-check-on-your-mac.md), passed on two versions of macOS;
+- a beta with 10 to 20 people across several languages, who report no unresolved crash or privacy bug over 14 days of use;
+- a new decision on the Apple Developer Program, using what the beta shows about install problems.
+
+**Left out, compared with the plan:**
+
+| Planned | Why not |
+|---|---|
+| A check for new versions, if the user agreed | The app makes no request that nobody asked for. People can watch the releases on GitHub ([D52](04-architecture.md#changes-made-for-the-release)) |
+| Our own Homebrew tap | It needs a repository of its own and an update with every release ([D53](04-architecture.md#changes-made-for-the-release)) |
+| Releases signed by hand with the certificate | GitHub builds them, and the certificate must never be there. The [platform notes](03-macos-platform.md#release-steps) say what it takes if the owner wants to sign |
+| Finding the macOS crash report for the user | The sandbox keeps the app out of that folder. The [setup guide](11-setup.md#troubleshooting) says where it is |
+| Pictures of the Gatekeeper steps | Hosted Macs can't show them. The setup guide has the words |
+
+### Status of phase 4
+
+STATUS4
 
 ## Phase 5: live mode (L)
 
-Feature F18. It was planned for after 1.0 and is now part of it, so it comes before phase 4 ([D13](04-architecture.md#changes-made-after-review)).
+Feature F18. It was planned for after 1.0 and moved before the release ([D13](04-architecture.md#changes-made-after-review)).
 
 1. Frame stream, change detection, settling.
 2. Near-match cache and flicker control.
@@ -293,13 +314,11 @@ The helper with the local AI takes another 119% while subtitles change, because 
 - Over a video, a ticked language that needs Tesseract makes every reading slower. How much isn't measured.
 - The area stays where it is when its window moves. There is one area at a time.
 
-## Phase 6: later
+## Phase 6: glossary, history, read aloud, cloud (L)
 
-- Better reading for scripts still at Beta.
-- Automatic updates with Sparkle, once there is a Developer ID.
-- A cloud engine with the user's own key, blocklist and redaction (F15, F17): written, see below. Azure, DeepL and others are not in this release.
-- Glossary (F16), local history (F20), read aloud (F21): written, see below.
-- Windows, reusing the core's rules, prompts and fixtures.
+Glossary (F16), local history (F20), read aloud (F21), and a cloud engine with the user's own key, a list of apps and redaction (F15, F17).
+
+**Later, not planned in detail:** better reading for scripts still at Beta; Azure, DeepL and other cloud engines; automatic updates with Sparkle, once there is a Developer ID; Windows, reusing the core's rules, prompts and fixtures.
 
 ### Status of phase 6
 
@@ -340,13 +359,13 @@ The code for F15, F16, F17, F20 and F21 is written.
 
 | Risk | Likelihood | Impact | Response |
 |---|---|---|---|
-| Builder is new to Swift and AppKit | High | High | Skeleton first; keep logic in the pure core |
+| Nobody has used it on a real Mac | Certain today | High | 0.9.0 instead of 1.0; the [checklist](12-check-on-your-mac.md) first, then a few testers |
 | Hy-MT3 is weak on less common languages | Medium | High | S4 and per-language checks; support levels; engines are swappable |
 | The 7B is too slow on a base 16 GB Mac | High | High | S4; choose the model by measured speed; show partial text |
 | Tesseract does much worse on real screens | Medium | High | 6 of 22 languages pass on drawn screens, and 7 more miss only on one or two numbers or on English in the line ([S7](spikes/S7.md)); real windows are still to be tried; PaddleOCR-VL as backup |
 | We can't find the lines Vision misses | Low | High | Our line finder finds 97% or more on drawn screens. Photos, games and handwriting are untried |
 | Many languages, few fluent testers | High | Medium | Preview after 2a; honest support levels |
-| Self-signed updates lose permission | Medium | High | S1 first; the Developer Program is the way out |
+| Updates lose the permission | Certain with the disk image from GitHub, not tested with the certificate | High | Item 7 of the checklist; build and sign it yourself; the Developer Program is the way out |
 | Signing certificate expires | Certain if left at the default | High | Create it with 10 years or more and note the date |
 | People abandon setup at the Gatekeeper warning | High for the public | High | Clear guide; notarize before a wide launch |
 | A macOS update changes capture prompts | Medium | High | Test each beta; keep the system-picker fallback |
@@ -360,11 +379,3 @@ The code for F15, F16, F17, F20 and F21 is written.
 - No new network use outside the gateway, no user text in logs.
 - Docs updated when behaviour or a decision changes.
 - Works in light and dark mode, and from the keyboard.
-
-## First week
-
-1. Try SwiftyCrow on Korean apps and write down what it does poorly.
-2. Install Xcode and get a signed, empty menu bar app running.
-3. Run the Korean part of **S2**: does Vision read it, and are Apple's translations good enough? Everything in phase 1 rests on this.
-4. Run **S1**, with a virtual Mac as the clean machine.
-5. If time allows, start **S4** from the command line, with Korean for comparison and one language Apple lacks.
