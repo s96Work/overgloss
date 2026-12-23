@@ -95,6 +95,10 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: scripts/test-local-ai.sh models
+      - name: Follow changing subtitles in live mode, and measure what that costs
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: scripts/test-live.sh
       - name: Print small versions of the test pictures
         if: always()
         # For reviewers who can't reach the artifact. These are pictures of our own views and test text.

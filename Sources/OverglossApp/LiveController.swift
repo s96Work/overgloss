@@ -38,6 +38,8 @@ final class LiveController {
     private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
 
     var isRunning: Bool { session != nil }
+    /// How much was done since the area was chosen. Counts only.
+    var work: LiveWork { get async { await session?.done ?? LiveWork() } }
     var isPaused: Bool { !pauses.isEmpty || failure != nil }
 
     init(

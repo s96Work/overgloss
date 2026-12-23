@@ -1,0 +1,310 @@
+import AppKit
+@testable import OverglossCore
+import OverglossTestSupport
+import Testing
+
+@testable import OverglossApp
+@testable import OverglossMac
+
+/// Another program's window with subtitles, which we tell what to show.
+@MainActor
+final class Subtitles {
+    let area: CGRect
+    private let program = Process()
+    private let input = Pipe(), output = Pipe()
+    private var received = ""
+
+    /// `area` is in points from the top left of the main display.
+    init(_ area: CGRect) throws {
+        self.area = area
+        // Next to the test bundle.
+        program.executableURL = Bundle(for: Subtitles.self).bundleURL.deletingLastPathComponent()
+            .appendingPathComponent("SubtitlePlayer")
+        program.arguments = [area.minX, area.minY, area.width, area.height].map { "\($0)" }
+        program.standardInput = input
+        program.standardOutput = output
+        try program.run()
+        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let text = String(decoding: handle.availableData, as: UTF8.self)
+            Task { @MainActor in self?.received += text }
+        }
+    }
+
+    var isReady: Bool { received.contains("READY") }
+    var clicks: Int { received.components(separatedBy: "CLICK").count - 1 }
+
+    func send(_ command: String) { try? input.fileHandleForWriting.write(contentsOf: Data("\(command)\n".utf8)) }
+    func show(_ lines: String...) { send("SHOW \(lines.joined(separator: "|"))") }
+
+    func close() {
+        output.fileHandleForReading.readabilityHandler = nil
+        try? input.fileHandleForWriting.close()
+        if program.isRunning { program.terminate() }
+    }
+}
+
+/// The processor time this process used, in seconds.
+private func processorTime() -> Double {
+    var usage = rusage()
+    getrusage(RUSAGE_SELF, &usage)
+    func seconds(_ time: timeval) -> Double { Double(time.tv_sec) + Double(time.tv_usec) / 1_000_000 }
+    return seconds(usage.ru_utime) + seconds(usage.ru_stime)
+}
+
+/// What ScreenCaptureKit sent.
+private final class FrameCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reports: [LiveCapture.Report] = []
+    func add(_ report: LiveCapture.Report) { lock.withLock { reports.append(report) } }
+    /// Since the last time somebody asked.
+    func take() -> String {
+        let taken = lock.withLock { () -> [LiveCapture.Report] in
+            defer { reports = [] }
+            return reports
+        }
+        let real = taken.filter(\.hasPicture)
+        let dirty = real.isEmpty ? 0 : real.map(\.dirty).reduce(0, +) / Double(real.count)
+        return "\(taken.count) frames, \(real.count) with a picture, \(Int((dirty * 100).rounded()))% of it redrawn"
+    }
+}
+
+@MainActor
+extension WindowTests.ScreenTests {
+    private nonisolated static let subtitles = [
+        "오늘은 어디로 갈까요": "Where shall we go today?", "저는 바다를 보고 싶어요": "I want to see the ocean.",
+        "기차는 벌써 떠났어요": "The train has already left.", "그럼 버스를 타고 갑시다": "Then let us take the bus.",
+        "창문을 조금 열어 주세요": "Please open the window a little.", "밖에 비가 오고 있어요": "It is raining outside.",
+        "우산을 가져왔어야 했는데": "I should have brought an umbrella.", "걱정하지 마세요 곧 그칠 거예요": "Do not worry, it will stop soon.",
+        "저기 작은 식당이 보여요": "I can see a small restaurant.", "따뜻한 국수를 먹고 싶네요": "I would like some warm noodles.",
+        "3번 자리에 앉으세요": "Please sit at table number three.", "4번 자리에 앉으세요": "Please sit at table number four.",
+    ]
+    private static let order = [
+        "오늘은 어디로 갈까요", "저는 바다를 보고 싶어요", "기차는 벌써 떠났어요", "그럼 버스를 타고 갑시다", "창문을 조금 열어 주세요", "밖에 비가 오고 있어요",
+        "우산을 가져왔어야 했는데", "걱정하지 마세요 곧 그칠 거예요", "저기 작은 식당이 보여요", "따뜻한 국수를 먹고 싶네요", "3번 자리에 앉으세요", "4번 자리에 앉으세요",
+    ]
+
+    @Test("live mode over another program's subtitles: each one is drawn once, clicks go through, and it can pause and stop")
+    func liveArea() async throws {
+        TestApp.run()
+        let backdrop = try makeBackdrop()
+        defer { backdrop.close() }
+        let screen = try #require(NSScreen.screens.first), id = try #require(screen.displayNumber)
+        let film = try Subtitles(CGRect(x: 160, y: 140, width: 680, height: 260))
+        defer { film.close() }
+        #expect(await wait(20) { film.isReady })
+
+        let answers = Self.subtitles, engine = FakeEngine { job, output in
+            for segment in job.segments {
+                // Two lines of a subtitle are one block.
+                let found = answers.filter { segment.text.contains($0.key) }.map(\.value).sorted()
+                output.yield(TranslatedBlock(id: segment.id, text: found.isEmpty ? "?? \(segment.text)" : found.joined(separator: " ")))
+            }
+        }
+        let model = try await makeModel(engine), windows = AppWindows(model: model), frames = FrameCount()
+        let translation = TranslationController(model: model, windows: windows)
+        let live = LiveController(
+            model: model, windows: windows, translation: translation, capture: LiveCapture { frames.add($0) })
+        let menu = StatusMenu(
+            model: model, live: live,
+            actions: StatusMenu.Actions(
+                translateArea: {}, translateDisplay: {}, translateWindow: {}, pickContent: {}, openSettings: {}, openSetup: {}))
+        func titles() -> [String] {
+            let items = NSMenu()
+            menu.menuNeedsUpdate(items)
+            return items.items.map(\.title).filter { $0.contains("Live") }
+        }
+        defer {
+            live.stop()
+            overlayPanels.forEach { $0.onCancel() }
+        }
+        #expect(titles() == ["Live Area…"])
+
+        // From the menu, with a real drag. The upper part of the picture stays out.
+        let area = CGRect(x: 170, y: 290, width: 660, height: 100), around = film.area.insetBy(dx: -40, dy: -70)
+        film.show(Self.order[0])
+        if CGPreflightPostEventAccess() {
+            live.start()
+            let isSelecting = await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
+            try #require(isSelecting)
+            #expect(await wait { self.ownWindows().contains { $0.level == 100 } })
+            await pump(0.7)
+            mouse(.mouseMoved, area.origin)
+            mouse(.leftMouseDown, area.origin)
+            await pump(0.2)
+            mouse(.leftMouseDragged, CGPoint(x: area.midX, y: area.midY))
+            await pump(0.2)
+            mouse(.leftMouseDragged, CGPoint(x: area.maxX, y: area.maxY))
+            await pump(0.2)
+            mouse(.leftMouseUp, CGPoint(x: area.maxX, y: area.maxY))
+        } else {
+            let geometry = DisplayGeometry(id: id, frame: screen.frame, scale: screen.backingScaleFactor), scale = geometry.scale
+            live.follow(
+                DisplayRegion(
+                    display: geometry,
+                    pixels: CGRect(x: area.minX * scale, y: area.minY * scale, width: area.width * scale, height: area.height * scale)))
+        }
+        #expect(await wait(10) { live.isRunning })
+        let canvas = try #require(live.canvas)
+        var drawn: [String] = []
+        canvas.onChange = { if case .draw(let block) = $0 { drawn.append(block.fullText) } }
+        #expect(await wait(20) { canvas.plan.count == 1 })
+        #expect(titles() == ["Pause Live Area", "Stop Live Area"])
+        #expect(live.badge.problem == nil)
+        await pump(0.5)
+        #expect(live.badge.title == "Live: Korean to English")
+        try photograph(around, "live-area-first")
+        #expect(NSApp.keyWindow == nil, "live mode took the keyboard")
+
+        // Changing subtitles, first over a picture that stands still, then over one that moves.
+        var waits: [Double] = [], problems: [String] = []
+        for isMoving in [false, true] {
+            film.send("MOVE \(isMoving ? 1 : 0)")
+            _ = frames.take()
+            let cpu = processorTime(), start = Date(), before = await live.work
+            for round in 0..<(isMoving ? 2 : 1) {
+                for index in Self.order.indices {
+                    let line = Self.order[index], second = Self.order[(index + 5) % Self.order.count]
+                    // Every fifth has two lines, and every third comes after a gap.
+                    let lines = index % 5 == 4 ? [line, second] : [line]
+                    if index % 3 == 2 {
+                        film.send("HIDE")
+                        await pump(1)
+                    }
+                    drawn = []
+                    let shown = Date()
+                    film.send("SHOW \(lines.joined(separator: "|"))")
+                    let expected = lines.compactMap { answers[$0] }
+                    let isThere = await wait(8) { expected.allSatisfy { text in canvas.plan.contains { $0.fullText.contains(text) } } }
+                    if isThere { waits.append(Date().timeIntervalSince(shown)) }
+                    let name = "\(isMoving ? "moving" : "still") \(round).\(index)"
+                    if !isThere { problems.append("\(name): not shown, \(canvas.plan.map(\.fullText))") }
+                    if isMoving, round == 0, index == 4 || index == 10 { try photograph(around, "live-area-moving-\(index)") }
+                    await pump(1.5)
+                    print("LIVEMODE \(name): \(drawn)")
+                    if Set(drawn).count < drawn.count { problems.append("\(name): drawn again, \(drawn)") }
+                    if index == 4 && !isMoving { try photograph(around, "live-area-two-lines") }
+                }
+            }
+            let time = Date().timeIntervalSince(start), work = await live.work
+            print("LIVEMODE changing, \(isMoving ? "moving" : "still") picture: \(Int(time)) s, processor "
+                + "\(String(format: "%.1f", (processorTime() - cpu) / time * 100))% (debug build), \(frames.take()), "
+                + "\(work.readings - before.readings) readings of \(String(format: "%.1f", (work.reading - before.reading) / .milliseconds(1) / Double(max(1, work.readings - before.readings)))) ms, "
+                + "\(work.translations - before.translations) translations")
+        }
+        waits.sort()
+        print("LIVEMODE wait: \(waits.map { String(format: "%.2f", $0) })")
+        #expect(problems.isEmpty, "\(problems)")
+        #expect(waits.count > 30)
+        let sent = await engine.jobs.flatMap(\.segments).map(\.text)
+        #expect(!sent.contains { text in answers.values.contains { text.contains($0.prefix(12)) } }, "our own overlay was translated")
+        #expect(await live.work.echoes == 0)
+
+        // A click on a translation reaches the program below it.
+        let ocean = try #require(answers[Self.order[1]])
+        film.send("MOVE 0")
+        film.show(Self.order[1])
+        #expect(await wait(8) { canvas.plan.map(\.fullText) == [ocean] })
+        await pump(2)
+        let shownAt = try #require(canvas.plan.first).frame
+        if CGPreflightPostEventAccess() {
+            let clicks = film.clicks
+            mouse(.mouseMoved, CGPoint(x: shownAt.midX, y: shownAt.midY))
+            mouse(.leftMouseDown, CGPoint(x: shownAt.midX, y: shownAt.midY))
+            mouse(.leftMouseUp, CGPoint(x: shownAt.midX, y: shownAt.midY))
+            #expect(await wait(3) { film.clicks == clicks + 1 }, "the overlay kept a click")
+        }
+
+        // Nothing changes: this has to cost next to nothing.
+        _ = frames.take()
+        drawn = []
+        let atRest = await live.work
+        let idle = await share(of: 20)
+        print("LIVEMODE nothing changes: processor \(idle)%, \(frames.take())")
+        #expect(await live.work == atRest)
+        #expect(drawn.isEmpty)
+        #expect(idle < 3, "the target of phase 5")
+
+        // The badge pauses. Another program's window has its place in the capture, so nothing of it stays in memory.
+        let badge = try #require(live.badgeView), panel = try #require(badge.window)
+        let top = screen.frame.height - panel.frame.maxY, jobs = await engine.jobs.count
+        let button = CGPoint(x: panel.frame.maxX - 40, y: top + panel.frame.height / 2)
+        if CGPreflightPostEventAccess() {
+            mouse(.mouseMoved, button)
+            mouse(.leftMouseDown, button)
+            mouse(.leftMouseUp, button)
+            #expect(await wait(3) { live.isPaused }, "the pause button at \(button) of \(panel.frame)")
+        }
+        if !live.isPaused { live.togglePause() }
+        #expect(await wait(5) { canvas.plan.isEmpty })
+        #expect(titles() == ["Resume Live Area", "Stop Live Area"])
+        await pump(0.5)
+        try photograph(around, "live-area-paused")
+        _ = frames.take()
+        print("LIVEMODE paused: processor \(await share(of: 10))%, \(frames.take())")
+        live.togglePause()
+        #expect(await wait(10) { canvas.plan.map(\.fullText) == [ocean] })
+        #expect(await engine.jobs.count == jobs, "it was translated before")
+
+        // The screen locks while the display sleeps: only when both are over does it go on. The user's own pause stays.
+        live.pause(.displayAsleep)
+        live.pause(.screenLocked)
+        live.resume(.displayAsleep)
+        #expect(live.isPaused)
+        live.resume(.screenLocked)
+        #expect(!live.isPaused)
+        #expect(await wait(10) { canvas.plan.count == 1 })
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        #expect(live.isPaused)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(!live.isPaused)
+
+        // Other languages and rules count at once.
+        #expect(await wait(10) { canvas.plan.count == 1 })
+        model.settings.target = LanguageTag(bcp47: "fr")
+        #expect(await wait(10) { live.badge.title == "Live: Korean to French" })
+
+        live.stop()
+        #expect(!live.isRunning && titles() == ["Live Area…"])
+        #expect(!NSApp.windows.contains { $0 is LivePanel && $0.isVisible })
+        await pump(1)
+        _ = frames.take()
+        print("LIVEMODE stopped: processor \(await share(of: 10))%")
+        #expect(frames.take().hasPrefix("0 frames"))
+    }
+
+    /// The processor time this process uses while we wait, in percent of one core.
+    private func share(of seconds: Double) async -> Double {
+        let cpu = processorTime(), start = Date()
+        await pump(seconds)
+        return ((processorTime() - cpu) / Date().timeIntervalSince(start) * 10_000).rounded() / 100
+    }
+
+    @Test("the badge and a problem on it", arguments: [false, true])
+    func liveProblem(isDark: Bool) async throws {
+        TestApp.run()
+        NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        let backdrop = try makeBackdrop(isDark: isDark)
+        defer {
+            backdrop.close()
+            NSApp.appearance = nil
+        }
+        let screen = try #require(NSScreen.screens.first), id = try #require(screen.displayNumber), scale = screen.backingScaleFactor
+        let film = try Subtitles(CGRect(x: 160, y: 140, width: 680, height: 160))
+        defer { film.close() }
+        #expect(await wait(20) { film.isReady })
+        film.show(Self.order[2])
+        let model = try await makeModel(Self.engine([:], support: .needsDownload)), windows = AppWindows(model: model)
+        let live = LiveController(
+            model: model, windows: windows, translation: TranslationController(model: model, windows: windows))
+        defer { live.stop() }
+        let geometry = DisplayGeometry(id: id, frame: screen.frame, scale: scale)
+        live.follow(
+            DisplayRegion(
+                display: geometry,
+                pixels: CGRect(x: 170 * scale, y: 190 * scale, width: 660 * scale, height: 100 * scale)))
+        #expect(await wait(20) { live.badge.problem == .pairNotDownloaded(from: .korean, to: .english) })
+        #expect(live.canvas?.plan.isEmpty == true)
+        await pump(0.5)
+        try photograph(film.area.insetBy(dx: -40, dy: -70), "live-area-download-\(isDark ? "dark" : "light")")
+    }
+}
