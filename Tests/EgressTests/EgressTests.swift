@@ -245,7 +245,7 @@ struct DownloaderTests {
         let bench = Bench()
         let server = try LocalServer { LocalServer.file(bench.content, $0) }
         let item = try bench.item(server)
-        await #expect(throws: EgressError.notEnoughSpace(needed: item.bytes, free: 1000)) {
+        await #expect(throws: EgressError.notEnoughSpace(needed: item.bytes + Downloader.reserve, free: 1000)) {
             try await run(bench.downloader(free: 1000), item)
         }
         #expect(server.requests.isEmpty)
@@ -272,6 +272,122 @@ struct DownloaderTests {
         try downloader.remove(item)
         #expect(downloader.partialBytes(of: item) == 0)
         #expect(!bench.exists(bench.part))
+    }
+
+    #if os(Linux)
+    @Test("a disk that fills up on the way is named")
+    func diskFills() async throws {
+        let bench = Bench()
+        let server = try LocalServer { LocalServer.file(bench.content, $0) }
+        let item = try bench.item(server)
+        // Writing to /dev/full always answers "no space left".
+        try FileManager.default.createSymbolicLink(atPath: bench.part.path, withDestinationPath: "/dev/full")
+        await #expect { try await run(bench.downloader(), item) } throws: { error in
+            if case .notEnoughSpace? = error as? EgressError { true } else { false }
+        }
+        #expect(!bench.exists(bench.file))
+    }
+    #elseif os(macOS)
+    @Test("a disk that fills up on the way is named, and what came is kept")
+    func diskFills() async throws {
+        let bench = Bench(bytes: 6_000_000)
+        let server = try LocalServer { LocalServer.file(bench.content, $0) }
+        let item = try bench.item(server)
+        let image = bench.folder.appendingPathComponent("small.dmg").path, disk = bench.folder.appendingPathComponent("disk")
+        func hdiutil(_ arguments: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            process.arguments = arguments
+            try process.run()
+            process.waitUntilExit()
+            #expect(process.terminationStatus == 0)
+        }
+        try hdiutil(["create", "-quiet", "-size", "4m", "-fs", "HFS+", "-volname", "small", image])
+        try hdiutil(["attach", "-quiet", "-nobrowse", "-mountpoint", disk.path, image])
+        defer { try? hdiutil(["detach", "-quiet", "-force", disk.path]) }
+        let downloader = Downloader(
+            folder: disk, policy: EgressPolicy(hosts: ["127.0.0.1"], downloadSuffixes: [], scheme: "http"),
+            idleTimeout: .seconds(5), freeSpace: { _ in nil })
+        await #expect { try await run(downloader, item) } throws: { error in
+            if case .notEnoughSpace? = error as? EgressError { true } else { false }
+        }
+        #expect(downloader.partialBytes(of: item) > 0 && downloader.file(for: item) == nil)
+    }
+    #endif
+
+    @Test("two downloads of one file at once: the second is refused and can't harm the first")
+    func twice() async throws {
+        let bench = Bench()
+        let half = bench.content.count / 2
+        let server = try LocalServer { _ in
+            [
+                .text("HTTP/1.1 200 OK\r\nContent-Length: \(bench.content.count)\r\n\r\n"), .send(bench.content.prefix(half)),
+                .wait(.milliseconds(500)), .send(bench.content.dropFirst(half)),
+            ]
+        }
+        let item = try bench.item(server)
+        let first = Task { try await run(bench.downloader(), item) }
+        while bench.downloader().partialBytes(of: item) < Int64(half) { try await Task.sleep(for: .milliseconds(5)) }
+        // Another copy of the app, so another downloader.
+        await #expect(throws: EgressError.inUse) { try await run(bench.downloader(), item) }
+        #expect(try await first.value.last == .finished(bench.file))
+        #expect(try Data(contentsOf: bench.file) == bench.content)
+        #expect(server.requests.count == 1)
+    }
+
+    @Test("a part that is too large, or whole but damaged, doesn't get through")
+    func badParts() async throws {
+        let bench = Bench()
+        let server = try LocalServer { LocalServer.file(bench.content, $0) }
+        let item = try bench.item(server)
+        try (bench.content + Data(count: 10)).write(to: bench.part)
+        _ = try await run(bench.downloader(), item)
+        #expect(try Data(contentsOf: bench.file) == bench.content)
+        #expect(server.requests.first?.headers["range"] == nil)
+
+        try bench.downloader().remove(item)
+        try Data(count: bench.content.count).write(to: bench.part)
+        await #expect(throws: EgressError.wrongChecksum) { try await run(bench.downloader(), item) }
+        #expect(!bench.exists(bench.part) && !bench.exists(bench.file))
+        // Quit after the last byte, before the check: nothing is asked for again.
+        try bench.content.write(to: bench.part)
+        let before = server.requests.count
+        _ = try await run(bench.downloader(), item)
+        #expect(server.requests.count == before && bench.exists(bench.file))
+    }
+
+    @Test("a file removed while it is downloaded doesn't start over")
+    func removedMeanwhile() async throws {
+        let bench = Bench()
+        let half = bench.content.count / 2
+        let server = try LocalServer { _ in
+            [
+                .text("HTTP/1.1 200 OK\r\nContent-Length: \(bench.content.count)\r\n\r\n"), .send(bench.content.prefix(half)),
+                .wait(.milliseconds(300)), .send(bench.content.dropFirst(half)),
+            ]
+        }
+        let item = try bench.item(server)
+        let work = Task { try await run(bench.downloader(), item) }
+        while bench.downloader().partialBytes(of: item) < Int64(half) { try await Task.sleep(for: .milliseconds(5)) }
+        try bench.downloader().remove(item)
+        await #expect(throws: EgressError.fileProblem) { try await work.value }
+        #expect(server.requests.count == 1)
+    }
+
+    @Test("an answer that continues somewhere else is refused")
+    func wrongRange() async throws {
+        let bench = Bench()
+        let server = try LocalServer { request in
+            guard request.headers["range"] != nil else { return LocalServer.ok(bench.content) }
+            return LocalServer.ok(
+                bench.content.dropFirst(500), status: "206 Partial Content",
+                headers: ["Content-Range: bytes 500-\(bench.content.count - 1)/\(bench.content.count)"])
+        }
+        let item = try bench.item(server)
+        try bench.content.prefix(1000).write(to: bench.part)
+        _ = try await run(bench.downloader(), item)
+        #expect(try Data(contentsOf: bench.file) == bench.content)
+        #expect(server.requests.count == 2)
     }
 
     @Test("an error page is an error, not a file")

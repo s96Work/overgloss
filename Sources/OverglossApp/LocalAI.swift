@@ -142,7 +142,13 @@ final class LocalAI {
             task.cancel()
             await task.value
         }
-        if inUse == model { await session.release() }
+        // First off the shelf, so that a translation in progress can't load it again.
+        states[model.id] = .notDownloaded
+        update()
+        // Also when it isn't in use any more: the helper may still hold it, and a deleted file in use frees no space.
+        await session.release()
+        // Meanwhile somebody may have pressed Download again.
+        guard running[model.id] == nil else { return }
         try? downloader.remove(item(model))
         states[model.id] = stateOnDisk(model)
         speeds[model.id] = nil
@@ -191,6 +197,7 @@ extension DownloadProblem {
         case .badStatus, .hostNotAllowed, .tooLarge: self = .serverRefused
         case .timedOut, .offline: self = .interrupted
         case .fileProblem: self = .disk
+        case .inUse: self = .inUse
         }
     }
 }

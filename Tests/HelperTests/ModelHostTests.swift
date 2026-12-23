@@ -125,6 +125,32 @@ struct ModelHostTests {
         #expect(host.health.open == 0)
     }
 
+    @Test("a cancel that overtakes its request still counts, and the next request runs")
+    func cancelsEarly() async throws {
+        let host = ModelHost(times: times()) { _, _ in SlowModel(length: 100) }
+        _ = await host.load("a")
+        let ticket = UUID()
+        host.cancel(ticket)
+        #expect(await host.generate(ticket) == .failure(.cancelled))
+        #expect((try? await host.generate().get())?.newTokens == 100)
+    }
+
+    @Test("switching models back and forth ends with the last one, and frees every other")
+    func switches() async throws {
+        let opened = Counter(), closed = Counter()
+        let host = ModelHost(times: times()) { _, _ in
+            opened.up()
+            return SlowModel(onEnd: { closed.up() })
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for round in 0..<20 { group.addTask { _ = await host.load(round.isMultiple(of: 2) ? "a" : "b") } }
+        }
+        _ = await host.load("b")
+        #expect(host.health.modelID == "b" && opened.value - closed.value == 1)
+        #expect((try? await host.generate(model: "b").get()) != nil)
+        #expect(await host.generate(model: "a") == .failure(.noModel))
+    }
+
     @Test("an idle model is released, a used one stays")
     func idle() async throws {
         let closed = Counter()

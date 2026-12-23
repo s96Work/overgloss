@@ -77,6 +77,25 @@ struct LlamaModelTests {
         }
     }
 
+    @Test("numbers that make no sense and huge texts end in an error or a short answer, never in a crash")
+    func nonsense() throws {
+        let model = try model()
+        for (factor, extra) in [(1e300, 0), (-1e300, 0), (1, Int.min), (1, Int.max), (0, 0)] {
+            let request = GenerateRequest(
+                modelID: "tiny", before: TinyModel.controlToken, text: "ab", after: "<s>", measured: "ab", lengthFactor: factor,
+                extraTokens: extra, sampling: Sampling(temperature: 0, topP: 0, topK: -5, repeatPenalty: 0.5, seed: .max))
+            do { #expect(try model.generate(request, shouldStop: { false }, wrote: { _ in }).newTokens <= 1024) } catch HelperFailure.tooLong {}
+        }
+        #expect(throws: HelperFailure.tooLong) {
+            try model.generate(request(String(repeating: "가", count: 2_000_000)), shouldStop: { false }, wrote: { _ in })
+        }
+        let odd = "a\u{0}b\u{FFFD}\u{10FFFF}\u{202E}"
+        #expect(try model.generate(request(odd), shouldStop: { false }, wrote: { _ in }).newTokens >= 0)
+        for size in [0, -1, Int.max] {
+            #expect(throws: HelperFailure.loadFailed) { try LlamaModel(.nullDevice, ModelSpec(id: "x", contextTokens: size)) }
+        }
+    }
+
     @Test("a damaged file is refused")
     func damaged() {
         #expect(throws: HelperFailure.loadFailed) { try model { $0 = $0.prefix($0.count / 2) } }

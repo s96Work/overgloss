@@ -23,7 +23,8 @@ jobs:
       - uses: actions/checkout@v5
       - run: scripts/check-network.sh
       - run: scripts/test-network-check.sh
-      - run: scripts/test.sh
+      # One at a time: on a busy machine, tests that measure time would fail for no reason.
+      - run: scripts/test.sh --no-parallel
 
   changes:
     name: Does this push need a Mac?

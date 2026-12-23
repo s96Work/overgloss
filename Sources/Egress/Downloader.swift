@@ -3,6 +3,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(Glibc)
+import Glibc
+#endif
 
 /// A file from the list built into the app. Its checksum decides whether it is accepted.
 public struct DownloadItem: Sendable, Hashable {
@@ -114,14 +117,21 @@ public final class Downloader: Sendable {
         if let file = file(for: item) { return report(.finished(file)) }
         try prepareFolder()
         let part = partial(item)
-        if partialBytes(of: item) > item.bytes { try? FileManager.default.removeItem(at: part) }
+        let claim = try Claim(part)
+        defer { withExtendedLifetime(claim) {} }
+        if partialBytes(of: item) > item.bytes { try claim.empty() }
 
         var tries = 0
         while partialBytes(of: item) < item.bytes {
             tries += 1
-            let isWhole = try await fetchRest(of: item, into: part, report)
-            // The server couldn't continue, so what was there is gone and the file starts over, once.
-            if !isWhole, tries > 1 { throw EgressError.wrongSize }
+            if try await fetchRest(of: item, into: part, report) {
+                // Somebody deleted the file while it was written.
+                guard partialBytes(of: item) == item.bytes else { throw EgressError.fileProblem }
+            } else {
+                // The server couldn't continue, so the file starts over, once.
+                if tries > 1 { throw EgressError.wrongSize }
+                try claim.empty()
+            }
         }
 
         report(.checking)
@@ -149,7 +159,7 @@ public final class Downloader: Sendable {
         #endif
     }
 
-    /// False when the server refused to continue and the partial file was dropped.
+    /// False when the server refused to continue, so that what is there is of no use.
     private func fetchRest(
         of item: DownloadItem, into part: URL, _ report: @escaping @Sendable (DownloadEvent) -> Void
     ) async throws -> Bool {
@@ -157,10 +167,7 @@ public final class Downloader: Sendable {
         let have = partialBytes(of: item)
         let missing = item.bytes - have
         if let free = freeSpace(folder), free < missing + Self.reserve {
-            throw EgressError.notEnoughSpace(needed: missing, free: free)
-        }
-        if !FileManager.default.fileExists(atPath: part.path) {
-            guard FileManager.default.createFile(atPath: part.path, contents: nil) else { throw EgressError.fileProblem }
+            throw EgressError.notEnoughSpace(needed: missing + Self.reserve, free: free)
         }
         let sink = try FileSink(part, startingAt: have, total: item.bytes, report)
         defer { sink.close() }
@@ -190,16 +197,32 @@ public final class Downloader: Sendable {
         do {
             _ = try await transfer.run(log: log)
         } catch EgressError.badStatus(416) {
-            try? FileManager.default.removeItem(at: part)
             return false
         } catch EgressError.wrongSize where have > 0 {
-            try? FileManager.default.removeItem(at: part)
             return false
         }
         // A connection that closes early looks like a normal end.
         guard sink.received == item.bytes else { throw EgressError.offline }
         return true
     }
+}
+
+/// Keeps a second copy of the app from writing to the same unfinished file. Ends with the process.
+private final class Claim {
+    private let descriptor: Int32
+
+    init(_ file: URL) throws {
+        descriptor = open(file.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw EgressError.fileProblem }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            throw EgressError.inUse
+        }
+    }
+
+    deinit { close(descriptor) }
+
+    func empty() throws { guard ftruncate(descriptor, 0) == 0 else { throw EgressError.fileProblem } }
 }
 
 /// Writes what arrives, and reports progress a few times a second.
@@ -240,9 +263,10 @@ private final class FileSink: @unchecked Sendable {
     func write(_ data: Data) throws {
         let news: Int64? = try lock.withLock {
             guard count + Int64(data.count) <= total else { throw EgressError.wrongSize }
-            do { try handle.write(contentsOf: data) } catch CocoaError.fileWriteOutOfSpace {
-                throw EgressError.notEnoughSpace(needed: total - count, free: 0)
-            } catch { throw EgressError.fileProblem }
+            do { try handle.write(contentsOf: data) } catch {
+                guard Self.isFull(error) else { throw EgressError.fileProblem }
+                throw EgressError.notEnoughSpace(needed: total - count + Downloader.reserve, free: 0)
+            }
             count += Int64(data.count)
             let now = ContinuousClock.now
             if let lastReport, now - lastReport < .milliseconds(200), count < total { return nil }
@@ -250,6 +274,12 @@ private final class FileSink: @unchecked Sendable {
             return count
         }
         if let news { report(.progress(received: news, total: total)) }
+    }
+
+    private static func isFull(_ error: any Error) -> Bool {
+        if (error as? CocoaError)?.code == .fileWriteOutOfSpace { return true }
+        let error = error as NSError, inner = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        return [error, inner].contains { $0?.domain == NSPOSIXErrorDomain && [ENOSPC, EDQUOT].contains(Int32($0?.code ?? 0)) }
     }
 
     func close() { try? handle.close() }

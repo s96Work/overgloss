@@ -189,7 +189,7 @@ struct DownloadTextTests {
         #expect(DownloadState.percent(5, of: 0) == 0)
         #expect(
             DownloadProblem.notEnoughSpace(needed: 5_145_531_232, free: 3_100_000_000).message(for: "The AI model")
-                == "The AI model needs 5.1 GB. You have 3.1 GB free.")
+                == "The AI model needs 5.1 GB of free space. You have 3.1 GB.")
     }
 
     @Test("AI settings survive saving, and old settings still load")

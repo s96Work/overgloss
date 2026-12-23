@@ -49,11 +49,13 @@ public enum EgressError: Error, Sendable, Equatable {
     case badStatus(Int)
     case timedOut
     case offline
-    /// Both in bytes. `needed` is what is still missing.
+    /// Both in bytes. `needed` is what is still missing, with the reserve.
     case notEnoughSpace(needed: Int64, free: Int64)
     case wrongSize
     case wrongChecksum
     case fileProblem
+    /// Another copy of the app is downloading the same file.
+    case inUse
     case tooLarge
     case cancelled
 
@@ -67,6 +69,7 @@ public enum EgressError: Error, Sendable, Equatable {
         case .wrongSize: "egress.size"
         case .wrongChecksum: "egress.checksum"
         case .fileProblem: "egress.file"
+        case .inUse: "egress.in-use"
         case .tooLarge: "egress.large"
         case .cancelled: "egress.cancelled"
         }
