@@ -53,6 +53,41 @@ extension WindowTests {
             #expect((canvas.accessibilityChildren() ?? []).allSatisfy { ($0 as? NSView)?.isAccessibilityElement() == true })
         }
 
+        @Test("holding Option shows the original, letting go the translation")
+        func peek() async throws {
+            let (overlay, panel, _) = try await open(.article)
+            defer { overlay.close() }
+            let canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+            func hold(_ flags: NSEvent.ModifierFlags) throws {
+                panel.sendEvent(
+                    try #require(
+                        NSEvent.keyEvent(
+                            with: .flagsChanged, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber,
+                            context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 58)))
+            }
+            try hold([])
+            #expect(!canvas.isPeeking)
+            try hold(.option)
+            #expect(canvas.isPeeking)
+            // With another key it is a shortcut.
+            try hold([.option, .command])
+            #expect(!canvas.isPeeking)
+            try hold([])
+            #expect(!canvas.isPeeking)
+        }
+
+        @Test("⌘F opens the list with the cursor in its search field")
+        func searchFocus() async throws {
+            let (overlay, panel, _) = try await open(.article)
+            defer { overlay.close() }
+            #expect(press("f", .command, in: panel))
+            for _ in 0..<40 where !(panel.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(panel.firstResponder is NSTextView)
+            // Hidden and opened again by its button, it leaves the focus alone.
+            overlay.change(style: .inPlace)
+            #expect(overlay.sidePanelView == nil && overlay.sidePanel.searchRequests == 0)
+        }
+
         @Test("side panel: opens by style, by key and when there is no room, and marks the chosen block")
         func sidePanel() async throws {
             var (overlay, panel, _) = try await open(.article)

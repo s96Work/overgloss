@@ -264,8 +264,18 @@ extension WindowTests.ScreenTests {
         if let screen = NSScreen.screens.first?.frame { try photograph(CGRect(origin: .zero, size: screen.size), "live-window") }
         // Holding Option shows the original, letting go the translation.
         let canvas = try #require(overlayPanels.first?.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+        // Nobody let go of the shortcut's own Control and Option yet, and the app waits for that.
+        modifier(0x3A, [])
+        await pump(0.3)
+        var flags: [UInt] = []
+        let watcher = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+            MainActor.assumeIsolated { flags.append(event.modifierFlags.rawValue) }
+            return event
+        }
         modifier(0x3A, .maskAlternate)
         #expect(await wait(2) { canvas.isPeeking })
+        watcher.map(NSEvent.removeMonitor)
+        print("LIVE option: \(flags), now \(NSEvent.modifierFlags.rawValue)")
         modifier(0x3A, [])
         #expect(await wait(2) { !canvas.isPeeking })
         // The list, by keyboard: search, then Escape twice.

@@ -36,6 +36,7 @@ public enum FontEstimate {
         let dark: (share: CGFloat, blur: CGFloat) = isLightOnDark ? (0.002, 15) : (0, 0)
         let isDense = script == .hangul || script == .han || script == .kana
         let doubt: CGFloat = text.count < 6 && !isDense ? 1.05 : 1
+        if isLightOnDark, script == .thai { return strokeWidth / fontSize >= 0.075 + 0.81 / fontSize }
         let limit = (share + dark.share) * doubt + (blur + dark.blur) / (fontSize * fontSize * fontSize)
         return strokeWidth / fontSize >= limit
     }

@@ -185,7 +185,7 @@ final class OverlayController {
             host.root.addSubview(view)
             sidePanelView = view
         } else if !isOpen, let view = sidePanelView {
-            sidePanel.selection = []
+            sidePanel.closed()
             view.removeFromSuperview()
             sidePanelView = nil
             screens.first.map { _ = $0.panel.makeFirstResponder($0.root) }

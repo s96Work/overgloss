@@ -261,6 +261,19 @@ struct CoordinatorTests {
         #expect(numbers.last?.phase == .empty(.nothingToTranslate))
     }
 
+    @Test("an icon misread as one letter causes no question when the rest is clear")
+    func strayLetter() async {
+        let lines = [line("目", y: 0, width: 20), line("취소", y: 100, width: 40)]
+        let last = await finish(
+            coordinator([FakeEngine()], recognizer: FakeRecognizer(lines: lines)).start(preferences: toEnglish) { [picture()] }).last
+        #expect(last?.phase == .complete)
+        #expect(status(last, "目") == .original)
+        // Alone, it is what the user pointed at.
+        let alone = await finish(
+            coordinator([FakeEngine()], recognizer: FakeRecognizer(lines: [lines[0]])).start(preferences: toEnglish) { [picture()] }).last
+        #expect(status(alone, "目") == .failed(.unknownSource))
+    }
+
     @Test("an unknown source asks for the language; correcting it translates only those blocks")
     func correction() async {
         let engine = FakeEngine()

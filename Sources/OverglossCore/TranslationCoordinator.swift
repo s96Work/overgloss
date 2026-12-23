@@ -270,13 +270,14 @@ public actor TranslationCoordinator {
         let resolved = resolver.resolve(states.map(\.block), preferences: job.preferences) { block in
             rules.rule(for: images[block.image].app(at: block.box))?.source
         }
+        let hasKnownText = resolved.contains { $0.source.language != nil }
         return zip(states, resolved).map { state, block in
             var block = block
             for correction in job.corrections where block.source.language == correction.from {
                 block.source = LanguageGuess(language: correction.to, confidence: 1, origin: .user)
             }
             let staysOriginal =
-                !Translatable.isWorthTranslating(block.text)
+                !Translatable.isWorthTranslating(block.text) || (hasKnownText && Self.isStray(block))
                 || block.source.language?.isSameLanguage(as: job.preferences.target) == true
             if !staysOriginal, state.status != .original, state.block.source.language == block.source.language {
                 return BlockState(block: block, status: state.status)
@@ -288,6 +289,11 @@ public actor TranslationCoordinator {
             }
             return BlockState(block: block, status: staysOriginal ? .original : .waiting)
         }
+    }
+
+    /// One letter of no known language: most likely an icon that was misread.
+    private static func isStray(_ block: TextBlock) -> Bool {
+        block.source.language == nil && ScriptProfile(block.text).letters == 1
     }
 
     // MARK: - Translating

@@ -198,6 +198,7 @@ final class AreaSelectionView: NSView {
     var isPickingWindow = false {
         didSet {
             hint?.rootView = SelectionHint(isPickingWindow: isPickingWindow)
+            hint?.invalidateIntrinsicContentSize()
             window?.invalidateCursorRects(for: self)
             cursor.set()
         }
@@ -298,6 +299,8 @@ private struct SelectionHint: View {
             Label("Cancel", systemImage: "escape")
         }
         .font(.callout)
+        // The view around it may still have the other mode's width.
+        .fixedSize()
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
         .floating(Capsule())

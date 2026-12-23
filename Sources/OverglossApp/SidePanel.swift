@@ -13,7 +13,7 @@ final class SidePanelModel {
     var selection: Set<Int> = [] {
         didSet { if selection != oldValue { onSelect(selection) } }
     }
-    /// Goes up when the search field should get the focus.
+    /// Goes up when the search field should get the focus. 0 when nobody asked since the list opened.
     private(set) var searchRequests = 0
     @ObservationIgnored var onSelect: (Set<Int>) -> Void = { _ in }
 
@@ -29,10 +29,16 @@ final class SidePanelModel {
         list = BlockList()
         isWorking = false
         query = ""
-        selection = []
+        closed()
     }
 
     func search() { searchRequests += 1 }
+
+    /// The list was hidden. Opened with the mouse next time, it leaves the focus where it is.
+    func closed() {
+        selection = []
+        searchRequests = 0
+    }
 
     /// The chosen rows, or all of them.
     func text(original: Bool) -> String { list.text(of: selection, visible: visible, original: original) }
@@ -86,7 +92,8 @@ struct SidePanelView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Originals and translations")
-        .onChange(of: model.searchRequests) { isSearching = true }
+        // A task also runs when the list has just appeared: ⌘F opens it and searches in one go.
+        .task(id: model.searchRequests) { if model.searchRequests > 0 { isSearching = true } }
     }
 
     @ViewBuilder private var rows: some View {
