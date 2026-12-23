@@ -51,6 +51,7 @@ final class LiveController {
         self.capture = capture
         model.languagesChanged = { [weak self] in self?.useSettings() }
         model.cleared = { [weak self] in self?.stop() }
+        translation.willStart = { [weak self] in self?.stopChoosing() }
     }
 
     // MARK: - Starting and stopping
@@ -129,9 +130,7 @@ final class LiveController {
 
     /// Forgets the picture and the text at once.
     func stop() {
-        choosing?.cancel()
-        choosing = nil
-        selector.close()
+        stopChoosing()
         guard let session else { return }
         self.session = nil
         observers.forEach { $0.0.removeObserver($0.1) }
@@ -154,6 +153,13 @@ final class LiveController {
             await session.close()
         }
         changed()
+    }
+
+    /// A one-shot translation takes the place of an open selector. A running area goes on.
+    private func stopChoosing() {
+        choosing?.cancel()
+        choosing = nil
+        selector.close()
     }
 
     // MARK: - Pausing
@@ -281,7 +287,10 @@ final class LiveController {
         let place = ToolbarPlacement.frame(size: view.fittingSize, beside: area, in: usable)
         let frame = CGRect(
             x: full.minX + place.minX, y: full.maxY - place.maxY, width: place.width, height: place.height)
-        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        if panel.frame != frame {
+            panel.setFrame(frame, display: true)
+            panel.invalidateShadow()
+        }
     }
 
     // MARK: - Settings and the badge

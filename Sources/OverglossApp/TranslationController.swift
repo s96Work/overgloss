@@ -13,6 +13,8 @@ final class TranslationController {
     private var generation: Int?
     private var again: () -> Void = {}
     private var startedJobs = 0
+    /// Another selector may be open.
+    var willStart: () -> Void = {}
 
     private(set) lazy var overlay: OverlayController = OverlayController(
         actions: OverlayController.Actions(
@@ -124,6 +126,7 @@ final class TranslationController {
 
     private func restart(again: @escaping () -> Void, work: @escaping () async throws -> Void) {
         stop()
+        willStart()
         ContentPicker.shared.cancel()
         selector.close()
         overlay.close()
