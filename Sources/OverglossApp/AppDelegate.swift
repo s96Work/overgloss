@@ -17,11 +17,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             actions: StatusMenu.Actions(
                 translateArea: { [weak self] in self?.translation.translateArea() },
                 translateDisplay: { [weak self] in self?.translation.translateDisplay() },
+                translateWindow: { [weak self] in self?.translation.translateWindow() },
+                pickContent: { [weak self] in self?.translation.pickContent() },
                 openSettings: { [weak self] in self?.windows.showSettings() },
                 openSetup: { [weak self] in self?.windows.showSetup() }))
         model.shortcutActions = (
             area: { [weak self] in self?.translation.translateArea() },
-            display: { [weak self] in self?.translation.translateDisplay() }
+            display: { [weak self] in self?.translation.translateDisplay() },
+            window: { [weak self] in self?.translation.translateWindow() }
         )
         model.registerShortcuts()
         Task { await model.refresh() }
@@ -62,6 +65,8 @@ enum MainMenu {
         ])
         add("Edit", [
             NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+            NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+            NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
             NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
         ])
         add("Window", [

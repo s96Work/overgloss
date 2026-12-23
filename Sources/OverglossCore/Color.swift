@@ -71,6 +71,30 @@ public struct TextColors: Sendable, Equatable {
     }
 }
 
+extension TextColors {
+    /// The largest change of a background that still looks like the button next to it. Start value.
+    static let backgroundShift = 0.18
+
+    /// The same colours, changed just far enough to read well. Light text stays light and dark text dark:
+    /// where the text alone can't reach `ratio`, such as white on macOS's blue, the background moves a little too.
+    public func readable(ratio: Double = 4.5) -> TextColors {
+        if text.contrast(with: background) >= ratio { return self }
+        // With hardly any difference there is no telling which of the two was lighter.
+        guard text.contrast(with: background) > 1.2 else { return TextColors(text: text.readable(on: background, ratio: ratio), background: background) }
+        let isLight = text.luminance > background.luminance
+        let end: PixelColor = isLight ? .white : .black, away: PixelColor = isLight ? .black : .white
+        for step in 1...20 {
+            let candidate = text.mixed(with: end, amount: Double(step) / 20)
+            if candidate.contrast(with: background) >= ratio { return TextColors(text: candidate, background: background) }
+        }
+        for step in 1...18 {
+            let candidate = background.mixed(with: away, amount: Self.backgroundShift * Double(step) / 18)
+            if end.contrast(with: candidate) >= ratio { return TextColors(text: end, background: candidate) }
+        }
+        return TextColors(text: text.readable(on: background, ratio: ratio), background: background)
+    }
+}
+
 /// Reads text and background colours off the picture.
 public enum ColorSampler {
     /// `box` is the text's box in the picture's pixels.

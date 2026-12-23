@@ -117,7 +117,7 @@ struct LocalAIViewTests {
     func windowList() {
         func window(_ pid: Int32, _ layer: Int, _ frame: CGRect, alpha: Double = 1, owner: String = "Notes") -> [String: Any] {
             [
-                kCGWindowOwnerName as String: owner,
+                kCGWindowNumber as String: NSNumber(value: 1), kCGWindowOwnerName as String: owner,
                 kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer, kCGWindowAlpha as String: alpha,
                 kCGWindowBounds as String: frame.dictionaryRepresentation as NSDictionary,
             ]
@@ -130,8 +130,9 @@ struct LocalAIViewTests {
             window(5, 0, CGRect(x: 1200, y: 100, width: 300, height: 200), alpha: 0), window(5, 0, display),
             window(5, -2_147_483_600, display), window(6, 20, CGRect(x: 1100, y: 540, width: 600, height: 60), owner: "Dock"),
         ]
+        let windows = ScreenWindowList.parse(all, displays: [display], mainHeight: 600, ourselves: 7, app: { _ in nil })
         #expect(
-            WindowList.frames(all, bounds: display, scale: 2, ourselves: 7) == [
+            ScreenWindowList.areas(windows, on: DisplayGeometry(id: 1, frame: display, scale: 2)).map(\.frame) == [
                 CGRect(x: 200, y: 200, width: 160, height: 400), CGRect(x: 400, y: 200, width: 600, height: 400),
                 CGRect(x: 0, y: 0, width: 1600, height: 1200),
             ])

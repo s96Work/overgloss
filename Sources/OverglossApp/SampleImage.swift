@@ -95,6 +95,6 @@ enum SampleImage {
         let display = DisplayGeometry(id: 0, frame: CGRect(origin: .zero, size: size), scale: scale)
         return CapturedImage(
             source: CGImagePixels(image), placement: ImagePlacement(display: display),
-            windows: [CGRect(x: 0, y: 0, width: image.width, height: image.height)])
+            windows: [AppArea(frame: CGRect(x: 0, y: 0, width: image.width, height: image.height), app: nil)])
     }
 }

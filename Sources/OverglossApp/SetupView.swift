@@ -12,15 +12,20 @@ struct SetupView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(28)
+            GeometryReader { space in
+                ScrollView {
+                    // Short steps sit in the middle, long ones scroll.
+                    VStack(spacing: 18) { content }
+                        .padding(.horizontal, 36)
+                        .padding(.vertical, 20)
+                        .frame(maxWidth: .infinity, minHeight: space.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
             Divider()
             footer
         }
-        .frame(width: 560, height: 500)
+        .frame(width: 560, height: 510)
     }
 
     @ViewBuilder private var content: some View {
@@ -39,7 +44,7 @@ struct SetupView: View {
         HStack {
             if step != .welcome { Button("Back") { move(-1) } }
             Spacer()
-            Text("Step \(index + 1) of \(steps.count)").font(.callout).foregroundStyle(.secondary)
+            StepDots(index: index, count: steps.count)
             Spacer()
             if index == steps.count - 1 {
                 Button("Done") {
@@ -79,11 +84,13 @@ private struct StepHeader: View {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(.tint).accessibilityHidden(true)
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 40)).foregroundStyle(.tint).accessibilityHidden(true)
             Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 440)
     }
 }
 
@@ -92,12 +99,11 @@ private struct WelcomeStep: View {
         StepHeader(
             symbol: "character.bubble", title: "Translate anything on your screen",
             text: "Press a shortcut, pick an area, and the translation appears on top of the original text.")
-        VStack(alignment: .leading, spacing: 10) {
+        Card {
             Label("Everything is read and translated on this Mac.", systemImage: "lock.fill")
             Label("Overgloss goes online only to download an AI model you ask for.", systemImage: "wifi.slash")
             Label("Pictures and text are forgotten when you close a translation.", systemImage: "trash")
         }
-        .padding(.top, 4)
     }
 }
 
@@ -108,7 +114,7 @@ private struct TargetStep: View {
         StepHeader(
             symbol: "globe", title: "Which language do you want to read?",
             text: "Overgloss translates into this language. You can change it at any time from the menu bar.")
-        TargetPicker(model: model)
+        Card { TargetPicker(model: model) }
     }
 }
 
@@ -117,13 +123,16 @@ struct TargetPicker: View {
 
     var body: some View {
         let choices = model.translatable.isEmpty ? [model.settings.target] : model.translatable
-        Picker("Translate into", selection: $model.settings.target) {
-            if !choices.contains(model.settings.target) {
-                Text(model.settings.target.displayName()).tag(model.settings.target)
+        LabeledContent("Translate into") {
+            Picker("Translate into", selection: $model.settings.target) {
+                if !choices.contains(model.settings.target) {
+                    Text(model.settings.target.displayName()).tag(model.settings.target)
+                }
+                ForEach(choices, id: \.self) { Text($0.displayName()).tag($0) }
             }
-            ForEach(choices, id: \.self) { Text($0.displayName()).tag($0) }
+            .labelsHidden()
+            .fixedSize()
         }
-        .frame(maxWidth: 340)
         if !model.canTranslateIntoTarget {
             Label(
                 "This Mac can’t translate into \(model.settings.target.displayName()) yet. Choose another language for now.",
@@ -163,17 +172,17 @@ private struct PermissionStep: View {
                     hasAsked = true
                 }
             }
-            VStack(alignment: .leading, spacing: 6) {
+            Card {
                 Text("If macOS doesn’t ask:").font(.headline)
                 Text("1. Open System Settings, Privacy & Security, Screen & System Audio Recording.")
                 Text("2. Turn on Overgloss. If it isn’t in the list, click + and choose it.")
                 Text("3. Come back here. macOS may want Overgloss to reopen first.")
             }
-            .fixedSize(horizontal: false, vertical: true)
             if hasAsked { Button("Quit and Reopen Overgloss") { Relauncher.relaunch() } }
         }
         Text("macOS may ask again from time to time whether Overgloss should keep this permission. That is normal.")
-            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .task {
                 // The system doesn't tell us about the change, so look while this step is open.
                 while !Task.isCancelled, !model.isPermitted {
@@ -204,7 +213,7 @@ private struct ReadsStep: View {
         StepHeader(
             symbol: "text.viewfinder", title: "Which languages do you often see?",
             text: "Overgloss detects the language by itself. Ticking the ones you meet helps with short labels, and prepares their downloads.")
-        ReadsList(model: model)
+        Card { ReadsList(model: model) }
     }
 }
 
@@ -217,8 +226,8 @@ struct ReadsList: View {
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(model.sourceChoices, id: \.self) { language in
-                    Toggle(
-                        language.displayName(),
+                    CheckRow(
+                        title: language.displayName(),
                         isOn: Binding(
                             get: { model.settings.reads.contains { $0.isSameLanguage(as: language) } },
                             set: { model.setReads(language, $0) }))
@@ -247,7 +256,7 @@ private struct DownloadsStep: View {
         StepHeader(
             symbol: "arrow.down.circle", title: "Get the languages",
             text: explanation)
-        NeededDownloads(model: model)
+        Card { NeededDownloads(model: model) }
         if model.needsAI, model.ai.inUse == nil {
             Text("The AI model comes from huggingface.co. The site sees your internet address and which file you get, never your text.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -279,7 +288,7 @@ private struct ShortcutsStep: View {
         StepHeader(
             symbol: "keyboard", title: "Your shortcuts",
             text: "They work in every app. Click one to change it.")
-        ForEach(AppModel.ShortcutSlot.allCases, id: \.self) { ShortcutRow(model: model, slot: $0) }
+        Card { ForEach(AppModel.ShortcutSlot.allCases, id: \.self) { ShortcutRow(model: model, slot: $0) } }
     }
 }
 
@@ -299,7 +308,7 @@ private struct TryItStep: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         }
-        HStack {
+        HStack(spacing: 10) {
             Button("Translate This") { run += 1 }.disabled(isRunning)
             if isRunning { ProgressView().controlSize(.small) }
             if let problem = snapshot?.problem {

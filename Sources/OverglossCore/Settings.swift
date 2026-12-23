@@ -33,6 +33,8 @@ public struct Shortcut: Sendable, Equatable, Hashable, Codable {
     public static let translateArea = Shortcut(keyCode: 0x11, modifiers: [.control, .option])
     /// ⌃⌥F
     public static let translateDisplay = Shortcut(keyCode: 0x03, modifiers: [.control, .option])
+    /// ⌃⌥W
+    public static let translateWindow = Shortcut(keyCode: 0x0D, modifiers: [.control, .option])
 }
 
 public enum SetupStep: String, Sendable, Codable, CaseIterable {
@@ -52,6 +54,9 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var reads: [LanguageTag] = []
     public var areaShortcut: Shortcut? = .translateArea
     public var displayShortcut: Shortcut? = .translateDisplay
+    public var windowShortcut: Shortcut? = .translateWindow
+    public var displayStyle: DisplayStyle = .inPlace
+    public var appRules: [AppRule] = []
     /// Where setup continues after a restart.
     public var setupStep: SetupStep = .welcome
     public var engine: EnginePreference = .automatic
@@ -62,7 +67,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     public init() {}
 
-    public var preferences: LanguagePreferences { LanguagePreferences(target: target, reads: reads) }
+    public var preferences: LanguagePreferences { LanguagePreferences(target: target, reads: reads, appRules: appRules) }
 
     public init(from decoder: any Decoder) throws {
         // A missing or unreadable value falls back to its default, so an older or newer
@@ -73,6 +78,9 @@ public struct AppSettings: Sendable, Equatable, Codable {
         reads = (try? values.decode([LanguageTag].self, forKey: .reads)) ?? defaults.reads
         areaShortcut = Self.shortcut(values, .areaShortcut, defaults.areaShortcut)
         displayShortcut = Self.shortcut(values, .displayShortcut, defaults.displayShortcut)
+        windowShortcut = Self.shortcut(values, .windowShortcut, defaults.windowShortcut)
+        displayStyle = (try? values.decode(DisplayStyle.self, forKey: .displayStyle)) ?? defaults.displayStyle
+        appRules = ((try? values.decode([Tolerant<AppRule>].self, forKey: .appRules)) ?? []).compactMap(\.value)
         setupStep = (try? values.decode(SetupStep.self, forKey: .setupStep)) ?? defaults.setupStep
         engine = (try? values.decode(EnginePreference.self, forKey: .engine)) ?? defaults.engine
         aiModel = try? values.decode(String.self, forKey: .aiModel)
@@ -86,6 +94,9 @@ public struct AppSettings: Sendable, Equatable, Codable {
         // Written even when nil, so that "no shortcut" survives.
         try values.encode(areaShortcut, forKey: .areaShortcut)
         try values.encode(displayShortcut, forKey: .displayShortcut)
+        try values.encode(windowShortcut, forKey: .windowShortcut)
+        try values.encode(displayStyle, forKey: .displayStyle)
+        try values.encode(appRules, forKey: .appRules)
         try values.encode(setupStep, forKey: .setupStep)
         try values.encode(engine, forKey: .engine)
         try values.encodeIfPresent(aiModel, forKey: .aiModel)
@@ -93,7 +104,8 @@ public struct AppSettings: Sendable, Equatable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case target, reads, areaShortcut, displayShortcut, setupStep, engine, aiModel, aiSpeeds
+        case target, reads, areaShortcut, displayShortcut, windowShortcut, displayStyle, appRules, setupStep
+        case engine, aiModel, aiSpeeds
     }
 
     private static func shortcut(

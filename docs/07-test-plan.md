@@ -15,7 +15,9 @@ This is strict for `OverglossCore` and the engine adapters. Drawing and permissi
 | Unit | Grouping, language choice, routing, fitting, cache, coordinates | Nothing (Linux works) | Every commit |
 | Engine contract | Every engine behaves the same way | Fake server; a Mac for Apple and llama.cpp | Every commit, or nightly for real models |
 | Integration | OCR on fixture images, capture of a test window | A Mac | Every pull request |
-| Overlay snapshots | Rendered blocks match approved pictures | A Mac, fixed OS version | Every pull request |
+| Layout with random input | 120 made-up layouts: nothing overlaps, leaves the screen or gets smaller than 9 pt | Linux or a Mac | Every pull request |
+| Overlay snapshots | Every made-up screen (`ScreenFixture`) in light and dark, compared with `Tests/MacTests/Approved`. A failing test prints the new picture in the log | A Mac, fixed OS version | Every pull request |
+| Overlay rules | On the same screens: no overlap, nothing under 9 pt, contrast, shared sizes, centred and right-to-left text | Linux with made-up font widths, a Mac with real fonts | Every pull request |
 | End to end | Shortcut to overlay on a sample window | A Mac with permission granted | Before each release |
 | Translation quality | Accuracy across languages and engines | Models, fluent speakers, a key for the AI judge | Weekly, and before changing a model or prompt |
 | Manual | Gatekeeper, permission prompts, multiple displays | A clean Mac, real or [virtual](08-implementation-plan.md#testing-with-one-mac) | Before each release |
@@ -189,7 +191,9 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 - [ ] `codesign -d -r -` shows the same requirement as the last release; the certificate has over a year left
 - [ ] Two displays with different scales, one placed to the left
 - [ ] Full-screen app, Stage Manager, several Spaces
-- [ ] Dark and light mode, Increase Contrast, VoiceOver
+- [ ] Dark and light mode, Increase Contrast, Reduce Transparency, VoiceOver through the overlay and the side panel
+- [ ] Refuse Screen Recording, then *Pick a Window…*: does Apple's picker give us a picture?
+- [ ] Translate a window behind others, one half off the screen, and one across two displays
 - [ ] Wi-Fi off: on-device modes all work
 - [ ] Protected video shows the right message
 - [ ] Newest macOS release and the oldest supported one

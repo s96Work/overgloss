@@ -3,26 +3,34 @@ import OverglossCore
 import OverglossMac
 import SwiftUI
 
-/// Lets the user pick an area on the frozen picture of every display.
+/// Lets the user pick an area or a window on the frozen picture of every display.
 @MainActor
 final class AreaSelector {
     enum Outcome: Equatable {
         /// In global points, origin bottom left. Can span displays.
         case area(CGRect)
         case display(UInt32)
+        case window(ScreenWindow)
     }
 
     private var panels: [OverlayPanel] = []
     private var views: [AreaSelectionView] = []
     private var answer: CheckedContinuation<Outcome?, Never>?
     private var anchor: CGPoint?
+    private var windows: [ScreenWindow] = []
+    /// Space switches between dragging an area and clicking a window.
+    private(set) var isPickingWindow = false
     private(set) var selection: CGRect? {
         didSet { views.forEach { $0.show(selection) } }
     }
+    private(set) var window: ScreenWindow? {
+        didSet { if window != oldValue { views.forEach { $0.show(window?.frame, isWindow: true) } } }
+    }
 
-    /// Returns nil when the user cancelled.
-    func select(on shots: [CapturedImage]) async -> Outcome? {
+    /// `windows` are the ones on the pictures, front first. Returns nil when the user cancelled.
+    func select(on shots: [CapturedImage], windows: [ScreenWindow] = []) async -> Outcome? {
         close()
+        self.windows = windows
         for shot in shots {
             guard let screen = DisplayList.screen(shot.placement.display.id),
                 let pixels = shot.source as? CGImagePixels
@@ -54,13 +62,21 @@ final class AreaSelector {
         views = []
         anchor = nil
         selection = nil
+        window = nil
+        windows = []
+        isPickingWindow = false
         if waiting != nil { NSCursor.arrow.set() }
         waiting?.resume(returning: outcome)
     }
 
     // MARK: - Mouse, in global points
 
+    func hovered(over point: CGPoint) {
+        if isPickingWindow { window = WindowPicker.window(at: point, in: windows) }
+    }
+
     func began(at point: CGPoint) {
+        guard !isPickingWindow else { return hovered(over: point) }
         anchor = point
         selection = CGRect(origin: point, size: .zero)
     }
@@ -73,6 +89,10 @@ final class AreaSelector {
     }
 
     func ended() {
+        if isPickingWindow {
+            if let window { finish(.window(window)) }
+            return
+        }
         anchor = nil
         guard let area = selection, area.width >= SelectionPlanner.minimumSide, area.height >= SelectionPlanner.minimumSide
         else {
@@ -88,6 +108,11 @@ final class AreaSelector {
     func handle(_ event: NSEvent, on display: DisplayGeometry) -> Bool {
         let step: CGFloat = event.modifierFlags.contains(.option) ? 1 : 10
         let resizes = event.modifierFlags.contains(.shift)
+        if event.charactersIgnoringModifiers == " " {
+            pickWindows(!isPickingWindow)
+            return true
+        }
+        if isPickingWindow { return handleWindowKey(event) }
         switch event.specialKey {
         case .carriageReturn?, .enter?, .newline?:
             if let area = selection { finish(.area(area)) } else { finish(.display(display.id)) }
@@ -98,6 +123,36 @@ final class AreaSelector {
         default: return false
         }
         return true
+    }
+
+    /// `windows` replaces the list, for tests.
+    func pickWindows(_ isOn: Bool, among windows: [ScreenWindow]? = nil) {
+        if let windows { self.windows = windows }
+        anchor = nil
+        selection = nil
+        window = nil
+        isPickingWindow = isOn
+        views.forEach { $0.isPickingWindow = isOn }
+        guard isOn else { return announce(AreaSelectionView.instructions) }
+        hovered(over: NSEvent.mouseLocation)
+        announce("Choose a window. Arrow keys go through them, Return translates.")
+    }
+
+    private func handleWindowKey(_ event: NSEvent) -> Bool {
+        switch event.specialKey {
+        case .carriageReturn?, .enter?, .newline?:
+            if let window { finish(.window(window)) } else { NSSound.beep() }
+        case .rightArrow?, .downArrow?, .tab?: stepWindow(forward: true)
+        case .leftArrow?, .upArrow?, .backTab?: stepWindow(forward: false)
+        default: return false
+        }
+        return true
+    }
+
+    func stepWindow(forward: Bool) {
+        window = WindowPicker.next(after: window?.id, forward: forward, in: windows)
+        guard let window, let index = windows.firstIndex(of: window) else { return }
+        announce("\(window.app.map(AppNames.name) ?? "Window"), \(index + 1) of \(windows.count)")
     }
 
     /// Moves the area, or its bottom right corner with Shift.
@@ -133,12 +188,22 @@ final class AreaSelector {
 @MainActor
 final class AreaSelectionView: NSView {
     static let instructions =
-        "Drag over the text. Arrow keys place an area, Shift and arrow keys resize it, Return translates it or the whole display, Escape cancels."
+        "Drag over the text, or press Space to choose a window. Arrow keys place an area, Shift and arrow keys resize it, Return translates it or the whole display, Escape cancels."
 
     let display: DisplayGeometry
     private weak var selector: AreaSelector?
     private let dim = CAShapeLayer()
     private let border = CAShapeLayer()
+    private var hint: PassiveHostingView<SelectionHint>?
+    var isPickingWindow = false {
+        didSet {
+            hint?.rootView = SelectionHint(isPickingWindow: isPickingWindow)
+            hint?.invalidateIntrinsicContentSize()
+            window?.invalidateCursorRects(for: self)
+            cursor.set()
+        }
+    }
+    private var cursor: NSCursor { isPickingWindow ? .pointingHand : .crosshair }
 
     init(image: CGImage, display: DisplayGeometry, selector: AreaSelector) {
         self.display = display
@@ -147,11 +212,12 @@ final class AreaSelectionView: NSView {
         wantsLayer = true
         layer?.contents = image
         layer?.contentsGravity = .resize
-        dim.fillColor = NSColor.black.withAlphaComponent(0.35).cgColor
+        let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        dim.fillColor = NSColor.black.withAlphaComponent(highContrast ? 0.6 : 0.35).cgColor
         dim.fillRule = .evenOdd
         border.fillColor = nil
         border.strokeColor = NSColor.white.cgColor
-        border.lineWidth = 1.5
+        border.lineWidth = highContrast ? 3 : 1.5
         for sublayer in [dim, border] {
             sublayer.frame = bounds
             layer?.addSublayer(sublayer)
@@ -168,7 +234,8 @@ final class AreaSelectionView: NSView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     private func addHint() {
-        let hint = PassiveHostingView(rootView: SelectionHint())
+        let hint = PassiveHostingView(rootView: SelectionHint(isPickingWindow: false))
+        self.hint = hint
         hint.translatesAutoresizingMaskIntoConstraints = false
         addSubview(hint)
         NSLayoutConstraint.activate([
@@ -177,10 +244,12 @@ final class AreaSelectionView: NSView {
         ])
     }
 
-    /// `selection` is in global points.
-    func show(_ selection: CGRect?) {
+    /// `selection` is in global points. A window is tinted: part of it may lie behind others.
+    func show(_ selection: CGRect?, isWindow: Bool = false) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        border.fillColor = isWindow ? NSColor.controlAccentColor.withAlphaComponent(0.25).cgColor : nil
+        border.strokeColor = isWindow ? NSColor.controlAccentColor.cgColor : NSColor.white.cgColor
         let path = CGMutablePath()
         path.addRect(bounds)
         var hole: CGPath?
@@ -197,8 +266,17 @@ final class AreaSelectionView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
-    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: cursor) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        // Displays without the keyboard focus get no mouse moves otherwise.
+        guard trackingAreas.isEmpty else { return }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseMoved(with event: NSEvent) {
+        cursor.set()
+        selector?.hovered(over: NSEvent.mouseLocation)
+    }
     override func mouseDown(with event: NSEvent) { selector?.began(at: NSEvent.mouseLocation) }
     override func mouseDragged(with event: NSEvent) { selector?.moved(to: NSEvent.mouseLocation) }
     override func mouseUp(with event: NSEvent) { selector?.ended() }
@@ -211,16 +289,21 @@ final class AreaSelectionView: NSView {
 }
 
 private struct SelectionHint: View {
+    let isPickingWindow: Bool
+
     var body: some View {
         HStack(spacing: 14) {
-            Text("Drag over the text")
-            Label("Whole display", systemImage: "return")
+            Text(isPickingWindow ? "Click a window" : "Drag over the text")
+            Label(isPickingWindow ? "Drag instead" : "Window", systemImage: "space")
+            if !isPickingWindow { Label("Whole display", systemImage: "return") }
             Label("Cancel", systemImage: "escape")
         }
         .font(.callout)
+        // The view around it may still have the other mode's width.
+        .fixedSize()
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-        .background(.regularMaterial, in: Capsule())
+        .floating(Capsule())
         .accessibilityHidden(true)
     }
 }

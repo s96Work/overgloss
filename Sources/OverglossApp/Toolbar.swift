@@ -19,6 +19,11 @@ final class ToolbarModel {
     private(set) var source: LanguageTag?
     private(set) var target: LanguageTag?
     private var translatedCount = 0
+    /// The side panel is open.
+    var hasSidePanel = false
+    /// The originals show instead of the translations.
+    var isPeeking = false
+    let appRule = AppRuleModel()
     var sourceChoices: [LanguageTag] = []
     var targetChoices: [LanguageTag] = []
 
@@ -30,6 +35,8 @@ final class ToolbarModel {
         isSourceChosen = false
         isWorking = true
         canCopy = false
+        hasSidePanel = false
+        isPeeking = false
         source = nil
         target = nil
         translatedCount = 0
@@ -86,6 +93,7 @@ struct ToolbarView: View {
         case changeTarget(LanguageTag)
         case correctSource(SourceCorrection)
         case download(LanguagePair)
+        case toggleSidePanel, togglePeek, pickContent, openAppRules
         case downloadModel, useSmallerModel
         case useNow(EngineID)
     }
@@ -94,27 +102,51 @@ struct ToolbarView: View {
     let perform: (Action) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let problem = model.problem { problemRow(problem) }
-            HStack(spacing: 10) {
-                status
-                if model.canCopy { copyMenu }
-                if model.target != nil { languageMenu }
-                Button { perform(.close) } label: { Image(systemName: "xmark") }
-                    .keyboardShortcut(.cancelAction)
-                    .help("Close (Esc)")
-                    .accessibilityLabel("Close")
+        EqualRows(spacing: 10) {
+            if let problem = model.problem, model.title.isEmpty {
+                // Nothing else to say, so one row is enough.
+                HStack(spacing: 10) {
+                    problemRow(problem)
+                    buttons
+                }
+            } else {
+                HStack(spacing: 10) {
+                    status
+                    Spacer(minLength: 6)
+                    buttons
+                }
+                if let problem = model.problem { problemRow(problem) }
             }
         }
         .buttonStyle(.borderless)
         .menuStyle(.borderlessButton)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+        .floating(RoundedRectangle(cornerRadius: 12))
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Translation")
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if model.canCopy {
+            Button { perform(.togglePeek) } label: { Image(systemName: model.isPeeking ? "eye.fill" : "eye") }
+                .help("Show the original (hold ⌥)")
+                .accessibilityLabel(model.isPeeking ? "Show the translation" : "Show the original")
+            Button { perform(.toggleSidePanel) } label: { Image(systemName: "sidebar.right") }
+                .foregroundStyle(model.hasSidePanel ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .help(model.hasSidePanel ? "Hide the side panel" : "Show a list to read and search (⌘F)")
+                .accessibilityLabel(model.hasSidePanel ? "Hide the side panel" : "Show the side panel")
+            copyMenu
+        }
+        if model.target != nil {
+            languageMenu
+            AppRuleMenu(model: model.appRule, languages: model.sourceChoices)
+        }
+        Button { perform(.close) } label: { Image(systemName: "xmark") }
+            .keyboardShortcut(.cancelAction)
+            .help("Close (Esc)")
+            .accessibilityLabel("Close")
     }
 
     @ViewBuilder private var status: some View {
@@ -138,6 +170,12 @@ struct ToolbarView: View {
             Text(problem.userMessage)
                 .frame(maxWidth: 360, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if problem == .permissionMissing {
+                Button("Pick a Window…") { perform(.pickContent) }
+                    .buttonStyle(.bordered)
+                    .help("Choose one window in Apple’s own picker instead")
+            }
             if let action = problem.suggestedAction { button(for: action) }
             if let engine = model.readyNow {
                 Button("Use Local AI Now") { perform(.useNow(engine)) }.buttonStyle(.bordered)
@@ -154,6 +192,8 @@ struct ToolbarView: View {
         case .download(let source, let target):
             Button(action.title) { perform(.download(LanguagePair(source: source, target: target))) }
                 .buttonStyle(.borderedProminent)
+        case .openAppRules:
+            Button(action.title) { perform(.openAppRules) }.buttonStyle(.bordered)
         case .downloadModel:
             Button(action.title) { perform(.downloadModel) }.buttonStyle(.borderedProminent)
         case .useSmallerModel:

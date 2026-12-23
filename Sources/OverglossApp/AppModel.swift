@@ -18,11 +18,12 @@ struct LanguagePair: Hashable, Identifiable {
 @Observable
 final class AppModel {
     enum ShortcutSlot: UInt32, CaseIterable {
-        case area = 1, display = 2
+        case area = 1, display = 2, window = 3
         var title: String {
             switch self {
             case .area: "Translate an area"
             case .display: "Translate the display"
+            case .window: "Translate the front window"
             }
         }
     }
@@ -33,6 +34,7 @@ final class AppModel {
             store.save(settings)
             if settings.areaShortcut != oldValue.areaShortcut
                 || settings.displayShortcut != oldValue.displayShortcut
+                || settings.windowShortcut != oldValue.windowShortcut
             {
                 registerShortcuts()
             }
@@ -61,7 +63,8 @@ final class AppModel {
     @ObservationIgnored let log: DiagnosticsLog
     @ObservationIgnored let coordinator: TranslationCoordinator
     @ObservationIgnored let capture: any ScreenCapturing = ScreenCaptureService()
-    @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void) = ({}, {})
+    @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
+        ({}, {}, {})
     @ObservationIgnored private let engine: any TranslationEngine
     @ObservationIgnored private let checkPermission: () -> Bool
     @ObservationIgnored private let recognizer: VisionTextRecognizer
@@ -173,6 +176,7 @@ final class AppModel {
         switch slot {
         case .area: settings.areaShortcut
         case .display: settings.displayShortcut
+        case .window: settings.windowShortcut
         }
     }
 
@@ -180,21 +184,24 @@ final class AppModel {
         switch slot {
         case .area: settings.areaShortcut = shortcut
         case .display: settings.displayShortcut = shortcut
+        case .window: settings.windowShortcut = shortcut
         }
     }
 
     func registerShortcuts() {
         shortcutProblems = [:]
-        if let area = settings.areaShortcut, area == settings.displayShortcut {
-            shortcutProblems[.display] = "Both actions use the same shortcut."
-        }
+        var used: Set<Shortcut> = []
         for slot in ShortcutSlot.allCases {
+            if let shortcut = shortcut(slot), !used.insert(shortcut).inserted {
+                shortcutProblems[slot] = "Another action uses the same shortcut."
+            }
             let isDuplicate = shortcutProblems[slot] != nil
             do {
                 try HotKeyCenter.shared.set(isDuplicate ? nil : shortcut(slot), slot: slot.rawValue) { [weak self] in
                     switch slot {
                     case .area: self?.shortcutActions.area()
                     case .display: self?.shortcutActions.display()
+                    case .window: self?.shortcutActions.window()
                     }
                 }
             } catch {

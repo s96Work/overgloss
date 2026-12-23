@@ -46,9 +46,9 @@ struct NearbyTextTests {
     func cropping() throws {
         let whole = CapturedImage(
             source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina),
-            windows: [CGRect(x: 100, y: 50, width: 300, height: 200)])
+            windows: [AppArea(frame: CGRect(x: 100, y: 50, width: 300, height: 200), app: nil)])
         let part = try #require(whole.cropped(to: CGRect(x: 80, y: 40, width: 200, height: 200)))
-        #expect(part.windows == [CGRect(x: 20, y: 10, width: 300, height: 200)])
+        #expect(part.windows.map(\.frame) == [CGRect(x: 20, y: 10, width: 300, height: 200)])
     }
 }
 
@@ -71,7 +71,7 @@ struct DockTests {
     func icons() async throws {
         let whole = CapturedImage(
             source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina),
-            windows: [CGRect(x: 0, y: 0, width: 300, height: 600)], dock: CGRect(x: 0, y: 500, width: 800, height: 100))
+            windows: [AppArea(frame: CGRect(x: 0, y: 0, width: 300, height: 600), app: nil)], dock: CGRect(x: 0, y: 500, width: 800, height: 100))
         let lines = [
             line("변경한 내용을 저장할까요", y: 100, width: 260), line("창 안에 있는 자막", y: 540, width: 200),
             TextLine(text: "메모 앱", box: CGRect(x: 500, y: 540, width: 60, height: 20)),
@@ -106,7 +106,8 @@ struct LocalAICoordinatorTests {
 
     private func windowed(_ windows: [CGRect] = [CGRect(x: 0, y: 0, width: 800, height: 600)]) -> CapturedImage {
         CapturedImage(
-            source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina), windows: windows)
+            source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina),
+            windows: windows.map { AppArea(frame: $0, app: nil) })
     }
 
     private func ai(_ support: PairSupport = .ready, _ behaviour: @escaping FakeEngine.Behaviour = FakeEngine.echo) -> FakeEngine {

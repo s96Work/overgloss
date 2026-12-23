@@ -113,7 +113,7 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 - [ ] A network monitor shows no connections, apart from a model download the user started
 - [ ] Text in real app windows, instead of text we drew
 
-**Known limits:** Korean words split in the middle of a longer word get a space. A translation starts where the original started, so a longer word in a button is no longer centred. The app speaks English only.
+**Known limits:** Korean words split in the middle of a longer word get a space. The app speaks English only.
 
 ## Phase 2a: translate into more languages (L)
 
@@ -178,6 +178,27 @@ Features F10 to F12.
 4. Overlay snapshot tests and the accessibility pass.
 
 **Done when**, across all fixtures, no translated boxes overlap, no text is under 9 pt, and contrast is at least 4.5:1.
+
+### Status of phase 3
+
+The code for F10 to F12 is written. The "done when" line holds for all 20 made-up screens in light and dark, among them a menu bar, a dense table, narrow buttons, columns in both directions, and Bengali, Khmer, Burmese and Urdu, whose letters need more height. It holds on Linux with estimated letter widths and on a Mac with the real fonts.
+
+**Checked on GitHub's hosted Mac (macOS 26.7, one display at 1x):**
+
+- The overlay over all 20 screens, compared with approved pictures.
+- With posted keys and clicks over TextEdit: the front window by its shortcut, a window chosen with `Space` and a click, holding `⌥`, the list opened with `⌘F`, searched by typing, reached with `↓` and `Tab`, copied from with `⌘C` and left with `Esc`, and "never translate this app".
+- Bold and normal text told apart in the samples of eight scripts and Urdu, and normal text never taken for bold in five more, at 11 to 56 pixels, light and dark.
+- Vision reads our vertical Japanese, and it comes out as columns.
+- VoiceOver's list of translations is complete and in reading order, read by a test and not heard by a person.
+
+**Not checked by anyone yet:**
+
+- [ ] The system's content picker with the Screen Recording permission refused. Apple says it needs none ([platform notes](03-macos-platform.md#the-screen-recording-permission))
+- [ ] VoiceOver, Increase Contrast, Reduce Motion and Reduce Transparency with a person at the Mac
+- [ ] Two displays, a Retina display, a full-screen app
+- [ ] Vertical text, buttons and tables in real apps, instead of ones we drew
+
+**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text. A word that is too long for its button even at 9 pt is drawn over the button's edge, and one that only just fits can cover the button's round corners.
 
 ## Phase 4: release 1.0 (M)
 

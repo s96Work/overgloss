@@ -129,6 +129,8 @@ send the new and replaced lines as a second batch
 
 All numbers are *start values*.
 
+Before grouping, `WideGaps` takes apart lines that are really several labels, such as "File Edit" in a menu bar or two cells of a table: Vision reads them as one line. It measures the empty columns in the picture. A gap of 1.25 font sizes or more, at least 2.2 times as wide as the other spaces, separates labels. A bullet or number stays with its item.
+
 | Rule | Why |
 |---|---|
 | Measure by width, not "Vision found something" | In "Firefox খুলুন" Vision reads "Firefox" confidently. Without this, the Bengali would never be read |
@@ -163,7 +165,7 @@ Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeT
 
 Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. When a line ended on purpose, the block is first cut at its widest distance (at least 1.2 times the usual one), and only separated line by line if that doesn't explain it. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first. A short last line without tall letters has a flat box; the missing height does not count as gap.
 
-Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped.
+Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped. Vision has a field for the direction but left it empty on macOS 26.7, so a Chinese, Japanese or Korean line of two or more letters whose box is 1.5 times taller than wide counts as vertical.
 
 **Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it may wrap anywhere: join without a space when the next line starts with a particle or verb ending that never stands alone, such as `세요`, `니다` or `에서`, otherwise with one. A break in the middle of a longer word still gets a wrong space. The first idea was to look words up in the Mac's spelling dictionary. That doesn't work: it accepts any Korean syllables as a word. For repairing hyphens in languages with a real dictionary it does work (`WordChecking`).
 
@@ -187,6 +189,7 @@ Then:
 
 - The detector calls Nepali Hindi and Assamese Bengali, at up to 1.00 ([S2](spikes/S2.md#language-detector)). Its confidence is no help there.
 - **Persian and Urdu**: the detector never recognised Persian; it said Urdu or Arabic at 0.99 and more. Decide by letters first (*start rule*): any of `ٹ ڈ ڑ ں ے ہ ھ` means Urdu; otherwise `پ چ ژ گ ی ک` means Persian; neither means Arabic. A letter counts when it makes up 3% of the text, so that one foreign name doesn't decide. Other languages of this script are only considered when ticked. Labels too short for the detector are decided the same way.
+- **Stray letters**: one letter of no known language beside text of a known one is most likely a misread icon, and is left alone without a question.
 - **Leftovers**: "OK" or "Wi-Fi" beside recognised text, in the target's script and with no ticked language that uses it, counts as the target language and is left alone. It must not cause a "couldn't tell which language" message.
 - Same language as the target: leave the block alone. Different variants, such as Simplified and Traditional Chinese, count as different.
 - Han characters with no kana are the known hard case: a Japanese label can look Chinese. Rule 5 handles most of these.
@@ -334,12 +337,16 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 
 For each block:
 
-1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, use a blurred patch with a tint.
-2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1.
-3. **Size**: binary search between 60% and 100% of the original height, never under 9 pt.
-4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover. (The panel must allow tooltips while the app is inactive, which it always is.)
+1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, a blurred patch with a tint would look better; it is not built.
+2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1. Light text stays light and dark text stays dark: white on macOS's blue buttons only reaches 4:1, so there the background gets up to 18% darker instead. Only where that isn't enough, as with white on yellow, does the text change sides.
+3. **Size**: between 60% and 100% of the original's font size, never under 9 pt. The font size comes from the width of the line and its letters; the height of Vision's box depends on which letters are in it (22 to 36 pixels for the same font) and is only a limit.
+   **Siblings share one size.** Labels of the same size in one column or row, such as menu items and table cells, all take the smallest size any of them needs.
+4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. A label in a low bar, such as the clock in the menu bar, gets smaller before it hangs below the bar. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. A button's label stays inside the button, unless one word is too long even at 9 pt. After that, cut with "…", no higher than the lines that are left, show the full text on hover, and open the side panel. (The panel must allow tooltips while the app is inactive, which it always is.)
 5. **Direction**: taken from the script, not a language list, so Pashto, Sindhi, Uyghur, Yiddish and others work too. Vertical originals become horizontal unless the target is Chinese or Japanese. Traditional Mongolian is written vertically and is not offered as a target for now.
-6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get extra height, as parts of the font's height: above the letters 0.2 for Thai, Lao and Tibetan and 0.1 for Vietnamese; mostly below them for Khmer (0.6), Burmese (0.6), Urdu (0.4) and Bengali (0.2). A test draws sentences with stacked marks and fails if ink leaves the measured box or two lines touch.
+6. **Weight**: strokes much thicker than normal for the font size mean bold. The stroke width is twice the ink's area divided by its outline, from the pixels under the longest line, always at the picture's full size, because the slightest shrinking blurs normal text into bold text. The limits per script were measured with the system font from 11 to 56 pixels; light text on dark and small text look thicker and have higher ones.
+7. **Alignment**: text on a plate with straight edges on all four sides, such as a button, stays centred on it. A straight stroke of a letter can look like such an edge, so a plate that ends right where other text begins doesn't count. Otherwise a block follows the edge or the middle it shares with its neighbours. Right-to-left labels in one column share their right edge.
+8. **Last line**: a short word alone on the last line gets a no-break space before it when that costs no size and leaves no short word alone on the line above.
+9. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get extra height, as parts of the font's height: above the letters 0.2 for Thai, Lao and Tibetan and 0.1 for Vietnamese; mostly below them for Khmer (0.6), Burmese (0.6), Urdu (0.4) and Bengali (0.2). A test draws sentences with stacked marks and fails if ink leaves the measured box or two lines touch.
 
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 
