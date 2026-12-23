@@ -33,7 +33,7 @@ CI runs the Linux tests one after another (`--no-parallel`). Some measure time, 
 
 `scripts/test.sh` runs the tests and fails when they stop half way. `swift test` alone reports success then: a posted mouse event once stopped the main run loop, which ends the process with status 0.
 
-Hosted Mac time is limited while the repository is private, so the Mac job runs on pushes to phase branches that change code, not on every pull request. The core runs on Linux for every pull request.
+The Mac job is slow, so it runs on pushes to phase branches that change code, not on every pull request. The core runs on Linux for every pull request.
 
 ## First tests to write, in order
 
