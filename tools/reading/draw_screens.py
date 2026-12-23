@@ -9,7 +9,7 @@ chart and window buttons. Beside each picture (PGM) is a .tsv with the box and t
 
 Needs Pillow with raqm, and the Noto fonts (Ubuntu: fonts-noto-core).
 """
-import os, random, sys
+import os, random, re, sys
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -46,16 +46,28 @@ def runs(text, lang):
     out = []
     for c in text:
         latin = lang not in ("el",) and ord(c) < 0x250
-        if c in " ?.,":
+        if c in " .,":
             latin = out[-1][0] if out else latin
+        if c == "?":  # not every Noto font has one
+            latin = True
         if out and out[-1][0] == latin:
             out[-1][1] += c
         else:
             out.append([latin, c])
-    if lang in RTL:  # the space after "27.3 GB" is on its left
+    if lang in RTL:
+        # A number keeps its place among right-to-left words, so "27.3 GB" shows as "GB 27.3".
+        split = []
+        for latin, t in out:
+            number = re.match(r"([\d.,/%]+)( )(\D.*)", t) if latin else None
+            split += [[True, number[1]], [True, "\0" + number[3]]] if number else [[latin, t]]
+        out = split
+        # The space after a word is on its left.
         for one, other in zip(out, out[1:]):
             if one[0] and one[1].endswith(" "):
                 one[1], other[1] = one[1].rstrip(), " " + other[1]
+        for part in out:
+            if part[1].startswith("\0"):
+                part[1] = part[1][1:] + " "
     return out
 
 
