@@ -54,38 +54,61 @@ struct LiveText {
         var outcome = Outcome()
 
         // 1. Lines whose letters didn't change, whatever was read there now.
+        // A line that was still fading when it was first read has the same letters in other colours now.
+        for index in old.indices where old[index].mask?.verdict(plane) != .same {
+            let line = old[index].line
+            guard let now = open.first(where: { Self.isOver($0.box, line.box) })?.colors,
+                old[index].mask?.matches(plane, in: now) == true
+            else { continue }
+            old[index].mask = InkMask(of: line.box, colors: now, in: plane)
+        }
         let verdicts = old.map { $0.mask?.verdict(plane) }
         let unmoved = zip(old, verdicts).filter { $1 == .same }.map(\.0)
-        let steady = unmoved.filter { entry in
+        var steady = unmoved.filter { entry in
             let here = open.filter { Self.isOver($0.box, entry.line.box) }
             return here.isEmpty || Self.isExplained(here, by: unmoved.map(\.line))
         }
         old.removeAll { entry in steady.contains { $0.line.box == entry.line.box } }
-        open.removeAll { line in steady.contains { Self.isOver($0.line.box, line.box) } }
-        kept += steady.map { Entry(line: $0.line, mask: $0.mask) }
 
         // 2. Lines that all moved by the same distance, as in a chat. Those whose words were read well say how far,
         // and the others are found by their letters.
-        for (dx, dy) in Self.steps(from: old.map(\.line), to: open) {
-            var exact = CGPoint(x: dx, y: dy)
-            var moved: [(old: Int, line: TextLine)] = []
-            for (index, entry) in old.enumerated() {
-                guard let mask = entry.mask, let found = mask.find(plane, near: exact, reach: 5) else { continue }
-                exact = found
-                moved.append((index, entry.line.shifted(by: found)))
+        // The distance that explains most comes first: one short word fits in more than one place.
+        while true {
+            let new = open.filter { line in !steady.contains { Self.isOver($0.line.box, line.box) } }
+            let guesses = Self.steps(from: old.map(\.line), to: new).map { step in
+                var exact = CGPoint(x: step.0, y: step.1)
+                var moved: [(old: Int, line: TextLine)] = []
+                for (index, entry) in old.enumerated() {
+                    guard let mask = entry.mask, let found = mask.find(plane, near: exact, reach: 5) else { continue }
+                    exact = found
+                    moved.append((index, entry.line.shifted(by: found)))
+                }
+                guard !moved.isEmpty else { return moved }
+                // In a chat that scrolled, the next message can begin with the same word as the one before.
+                for (index, entry) in steady.enumerated() {
+                    guard let found = entry.mask?.find(plane, near: exact, reach: 5) else { continue }
+                    let line = entry.line.shifted(by: found)
+                    if open.contains(where: { Self.isOver($0.box, line.box) }) { moved.append((old.count + index, line)) }
+                }
+                return moved
             }
+            guard var moved = guesses.max(by: { Self.length($0.map(\.line)) < Self.length($1.map(\.line)) }) else { break }
             let places = moved.map(\.line)
             moved.removeAll { move in
                 let here = open.filter { Self.isOver($0.box, move.line.box) }
                 return !here.isEmpty && !Self.isExplained(here, by: places)
             }
-            guard !moved.isEmpty else { continue }
+            guard !moved.isEmpty else { break }
             open.removeAll { line in moved.contains { Self.isOver($0.line.box, line.box) } }
             kept += moved.map { Entry(line: $0.line, mask: InkMask(of: $0.line.box, colors: $0.line.colors, in: plane)) }
             let gone = Set(moved.map(\.old))
+            steady = steady.enumerated().filter { !gone.contains(old.count + $0.offset) }.map(\.element)
             old = old.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
             outcome.hasChanged = true
         }
+
+        open.removeAll { line in steady.contains { Self.isOver($0.line.box, line.box) } }
+        kept += steady.map { Entry(line: $0.line, mask: $0.mask) }
 
         // 3. The same words, in the same place or somewhere else. The nearest pair first.
         var pairs: [(old: Int, new: Int, distance: CGFloat)] = []
@@ -118,12 +141,6 @@ struct LiveText {
                 Self.isInPlace(entry.line.box, $0.box) && TextLikeness.of(entry.line.text, $0.text) == .close(1)
             }) else { continue }
             let line = open[match]
-            if entry.mask?.matches(plane, in: line.colors) == true {
-                open.remove(at: match)
-                old.remove(at: index)
-                kept.append(Entry(line: entry.line, mask: InkMask(of: entry.line.box, colors: line.colors, in: plane)))
-                continue
-            }
             // Its letters are gone, so these are others.
             if entry.mask?.verdict(plane) == .gone { continue }
             if case .other(let before)? = entry.doubt, TextLikeness.of(before, line.text) == .same { continue }
@@ -174,20 +191,30 @@ struct LiveText {
 
     // MARK: - Comparing
 
-    /// How far lines with the same words moved, the most common distance first. No more than three.
+    private static func length(_ lines: [TextLine]) -> CGFloat { lines.reduce(0) { $0 + max($1.box.width, $1.box.height) } }
+
+    /// How far the lines may have moved, the most likely distance first. Only guesses: the letters' shapes decide.
+    /// The same words count most, but every one of them can be misread, so that places count a little as well.
     private static func steps(from old: [TextLine], to new: [TextLine]) -> [(CGFloat, CGFloat)] {
-        var found: [(x: CGFloat, y: CGFloat, count: Int)] = []
+        var found: [(x: CGFloat, y: CGFloat, weight: Int)] = []
         for before in old {
-            for now in new where TextLikeness.of(before.text, now.text) == .same {
+            for now in new {
                 let x = now.box.minX - before.box.minX, y = now.box.midY - before.box.midY
+                let weight =
+                    switch TextLikeness.of(before.text, now.text) {
+                    case .same: 2 * now.text.count
+                    case .close: now.text.count
+                    case .otherNumbers, .different: abs(x) < 6 ? 1 : 0
+                    }
+                guard weight > 0, abs(x) >= 6 || abs(y) >= 6 else { continue }
                 if let index = found.firstIndex(where: { abs($0.x - x) < 6 && abs($0.y - y) < 6 }) {
-                    found[index].count += 1
+                    found[index].weight += weight
                 } else {
-                    found.append((x, y, 1))
+                    found.append((x, y, weight))
                 }
             }
         }
-        return found.filter { abs($0.x) >= 6 || abs($0.y) >= 6 }.sorted { $0.count > $1.count }.prefix(3).map { ($0.x, $0.y) }
+        return found.sorted { $0.weight > $1.weight }.prefix(8).map { ($0.x, $0.y) }
     }
 
     /// Both readings hold the same line, although a letter may have come out differently.

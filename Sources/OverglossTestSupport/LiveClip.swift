@@ -141,6 +141,18 @@ public final class ClipReader: TextRecognizing, @unchecked Sendable {
             mistakes.boxError = 2
             return mistakes
         }
+
+        /// Still more than Vision makes with clear subtitles: about one line in twelve is misread.
+        public static var some: Mistakes {
+            var mistakes = Mistakes()
+            mistakes.lookAlike = 0.04
+            mistakes.wrongLetter = 0.02
+            mistakes.missedLine = 0.01
+            mistakes.splitLine = 0.005
+            mistakes.lostMark = 0.03
+            mistakes.boxError = 2
+            return mistakes
+        }
     }
 
     private let mistakes: Mistakes

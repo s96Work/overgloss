@@ -107,10 +107,11 @@ struct LiveClipTests {
     }
 
     @Test("42. ten minutes: nothing is drawn twice while its text is the same, and nothing of ours is translated",
-        arguments: ["subtitles", "chat"])
-    func tenMinutes(name: String) async throws {
+        arguments: ["subtitles", "chat"], ["many mistakes", "some, 1", "some, 2"])
+    func tenMinutes(name: String, reading: String) async throws {
         let clip = name == "chat" ? Self.chat : Self.subtitles
-        let reader = ClipReader(.many, seed: 5)
+        let isHarsh = reading == "many mistakes"
+        let reader = isHarsh ? ClipReader(.many, seed: 5) : ClipReader(.some, seed: UInt64(reading.dropFirst(6)) ?? 0)
         let stage = LiveStage(size: clip.size, reader: reader, isOverlayCaptured: false)
         var draws: [Int: [(time: Double, text: String, with: [Int])]] = [:], nonsense: [String] = [], drawn: Set<Int> = [], gaveWay: [String] = [], waits: [Double] = [], time = 0.0
         stage.onChange = { change in
@@ -142,19 +143,22 @@ struct LiveClipTests {
         let done = await stage.session.done
         let ids = Set(clip.shown.map(\.text.id)), missing = ids.subtracting(draws.keys)
         waits.sort()
-        print("CLIP \(name): \(ids.count) texts, \(draws.values.reduce(0) { $0 + $1.count }) drawn, \(missing.count) never, \(gaveWay.count) gave way, "
+        print("CLIP \(name), \(reading): \(ids.count) texts, \(draws.values.reduce(0) { $0 + $1.count }) drawn, \(missing.count) never, \(gaveWay.count) gave way, "
             + "\(stage.moves.count) moves, \(reader.counts.wrong) of \(reader.counts.read) lines misread, \(done), "
             + "wait \(waits[waits.count / 2]) s, longest \(waits.last ?? 0) s")
         // A line can be read in two pieces, each drawn once, at the same moment. And when the reader misses one
         // line of two at first, the sentence is another one once that line is found. That has to stay rare.
         let again = draws.values.filter { $0.contains { [first = $0[0]] in $0.time != first.time } }.sorted { $0[0].time < $1[0].time }
-        let (longer, twice) = (again.filter { $0[0].with != $0[1].with }, again.filter { $0[0].with == $0[1].with })
+        func isLonger(_ draws: [(time: Double, text: String, with: [Int])]) -> Bool {
+            draws[0].with != draws[1].with || draws[1].text.hasPrefix(draws[0].text + " ")
+        }
+        let (longer, twice) = (again.filter(isLonger), again.filter { !isLonger($0) })
         #expect(twice.isEmpty, "\(twice.count): \(twice.prefix(5))")
         #expect(longer.count <= ids.count / 50, "\(longer.count): \(longer.prefix(5))")
         #expect(gaveWay.count <= ids.count / 100, "\(gaveWay)")
         #expect(nonsense.isEmpty, "\(nonsense.prefix(5))")
         #expect(missing.count <= ids.count / 50)
-        #expect(reader.counts.wrong > 50)
+        #expect(reader.counts.wrong > (isHarsh ? 50 : 20))
         #expect(done.echoes == 0)
         let sent = await stage.engine.jobs.flatMap(\.segments).map(\.text)
         #expect(!sent.contains { $0.contains("[ko]") })
