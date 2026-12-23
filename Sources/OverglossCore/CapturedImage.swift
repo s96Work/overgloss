@@ -51,10 +51,13 @@ public struct ImagePlacement: Sendable, Equatable {
 public struct CapturedImage: Sendable {
     public let source: any PixelSource
     public let placement: ImagePlacement
+    /// Which app each part belongs to, front first. Empty when nobody knows.
+    public let apps: [AppArea]
 
-    public init(source: any PixelSource, placement: ImagePlacement) {
+    public init(source: any PixelSource, placement: ImagePlacement, apps: [AppArea] = []) {
         self.source = source
         self.placement = placement
+        self.apps = apps
     }
 
     public var size: CGSize { source.size }
@@ -64,7 +67,8 @@ public struct CapturedImage: Sendable {
         guard let part = source.cropped(to: pixels) else { return nil }
         let origin = CGPoint(x: placement.origin.x + pixels.minX, y: placement.origin.y + pixels.minY)
         return CapturedImage(
-            source: part, placement: ImagePlacement(display: placement.display, origin: origin))
+            source: part, placement: ImagePlacement(display: placement.display, origin: origin),
+            apps: apps.map { AppArea(frame: $0.frame.offsetBy(dx: -pixels.minX, dy: -pixels.minY), app: $0.app) })
     }
 
     /// Protected video and similar content is captured as solid black.

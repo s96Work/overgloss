@@ -20,6 +20,9 @@ struct SettingsTests {
         settings.reads = [.english, .japanese]
         settings.displayShortcut = nil
         settings.setupStep = .downloads
+        settings.windowShortcut = nil
+        settings.displayStyle = .sidePanel
+        settings.appRules = [AppRule(app: "com.example.chat", source: .japanese, style: .inPlace)]
         store.save(settings)
         #expect(store.load() == settings)
     }
@@ -32,6 +35,11 @@ struct SettingsTests {
         #expect(settings.setupStep == .welcome)
         #expect(settings.areaShortcut == .translateArea)
         #expect(try decode("{}") == AppSettings())
+        // One damaged rule doesn't cost the others.
+        let rules = try decode(
+            #"{"displayStyle":"hologram","appRules":[{"app":"a","isNeverTranslated":true},{"source":"ko"},{"app":"b","style":"future","source":"ko"}]}"#)
+        #expect(rules.displayStyle == .inPlace)
+        #expect(rules.appRules == [AppRule(app: "a", isNeverTranslated: true), AppRule(app: "b", source: .korean)])
     }
 
     @Test("shortcuts need a modifier other than Shift")

@@ -23,10 +23,13 @@ public struct LanguagePreferences: Sendable, Equatable {
     public var target: LanguageTag
     /// The languages ticked under "languages I read".
     public var reads: [LanguageTag]
+    /// "Always for this app".
+    public var appRules: [AppRule]
 
-    public init(target: LanguageTag, reads: [LanguageTag] = []) {
+    public init(target: LanguageTag, reads: [LanguageTag] = [], appRules: [AppRule] = []) {
         self.target = target
         self.reads = reads
+        self.appRules = appRules
     }
 }
 
@@ -63,17 +66,19 @@ public struct LanguageResolver: Sendable {
     /// The same blocks with `source` filled in.
     public func resolve(
         _ blocks: [TextBlock], preferences: LanguagePreferences, userChoice: LanguageTag? = nil,
-        appRule: LanguageTag? = nil
+        appRule: (TextBlock) -> LanguageTag? = { _ in nil }
     ) -> [TextBlock] {
         if let userChoice {
             return blocks.map { $0.with(LanguageGuess(language: userChoice, confidence: 1, origin: .user)) }
         }
-        if let appRule {
-            return blocks.map { $0.with(LanguageGuess(language: appRule, confidence: 1, origin: .appRule)) }
-        }
-
         let profiles = blocks.map { ScriptProfile($0.text) }
-        let first = zip(blocks, profiles).map { ownLanguage(of: $0, $1, preferences) }
+        let first = zip(blocks, profiles).map { block, profile -> OwnLanguage in
+            // "This app is always German" says nothing about the Korean name in it.
+            if let rule = appRule(block), profile.dominant.map(rule.scripts.contains) ?? true {
+                return .settled(LanguageGuess(language: rule, confidence: 1, origin: .appRule))
+            }
+            return ownLanguage(of: block, profile, preferences)
+        }
 
         return blocks.indices.map { index in
             let guess: LanguageGuess

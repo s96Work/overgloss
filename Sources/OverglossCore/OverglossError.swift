@@ -16,6 +16,8 @@ public enum OverglossError: Error, Sendable, Equatable {
     case unknownSource
     case unsupportedPair(from: LanguageTag?, to: LanguageTag)
     case pairNotDownloaded(from: LanguageTag, to: LanguageTag)
+    /// The user said never to translate this app.
+    case appExcluded
     case engineFailed
     case badResponse
     case cancelled
@@ -27,6 +29,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case changeTarget
         case chooseSource
         case download(from: LanguageTag, to: LanguageTag)
+        case openAppRules
 
         public var title: String {
             switch self {
@@ -35,6 +38,7 @@ public enum OverglossError: Error, Sendable, Equatable {
             case .changeTarget: "Change Target"
             case .chooseSource: "Choose Language"
             case .download: "Download…"
+            case .openAppRules: "Change"
             }
         }
     }
@@ -57,6 +61,7 @@ public enum OverglossError: Error, Sendable, Equatable {
             }
         case .pairNotDownloaded(let from, let to):
             "\(from.displayName()) to \(to.displayName()) isn’t downloaded yet."
+        case .appExcluded: "You chose never to translate this app."
         case .engineFailed: "The translation failed."
         case .badResponse: "The translation came back damaged, so the original is shown."
         case .cancelled: "Cancelled."
@@ -71,6 +76,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .alreadyInTarget, .unsupportedPair: .changeTarget
         case .unknownSource: .chooseSource
         case .pairNotDownloaded(let from, let to): .download(from: from, to: to)
+        case .appExcluded: .openAppRules
         }
     }
 
@@ -86,6 +92,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .unknownSource: "language.unknown"
         case .unsupportedPair: "route.unsupported"
         case .pairNotDownloaded: "route.download"
+        case .appExcluded: "app.excluded"
         case .engineFailed: "engine.failed"
         case .badResponse: "engine.response"
         case .cancelled: "job.cancelled"
