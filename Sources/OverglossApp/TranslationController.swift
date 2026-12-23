@@ -15,6 +15,8 @@ final class TranslationController {
     private var startedJobs = 0
     /// What the overlay shows. Gone with it.
     private var images: [CapturedImage] = []
+    /// What this capture has in the history, for each target.
+    private var kept: [LanguageTag: UUID] = [:]
 
     private(set) lazy var overlay: OverlayController = OverlayController(
         actions: OverlayController.Actions(
@@ -157,10 +159,12 @@ final class TranslationController {
         overlay.toolbar.targetChoices = model.translatable
         let app = images.first?.mainApp, rules = model.settings.appRules
         overlay.toolbar.appRule.show(app, rules)
+        overlay.toolbar.appRule.isHistoryOn = model.settings.history.isOn
         overlay.open(
             images, isWholeDisplay: isWholeDisplay, style: rules.rule(for: app)?.style ?? model.settings.displayStyle)
         startedJobs += 1
         self.images = images
+        kept = [:]
         // Loading the model takes a moment, so it starts while the text is still being read.
         if model.needsAI { Task { await model.ai.engine.prepare() } }
         await follow(await model.coordinator.start(preferences: model.settings.preferences) { images })
@@ -171,7 +175,17 @@ final class TranslationController {
             guard !Task.isCancelled else { return }
             generation = snapshot.generation
             overlay.show(snapshot)
+            if snapshot.phase.isFinished { keep(snapshot) }
         }
+    }
+
+    /// Into the history, if the user wants one. The same capture with other settings replaces what was there.
+    private func keep(_ snapshot: JobSnapshot) {
+        guard model.settings.history.isOn else { return }
+        let id = kept[snapshot.target] ?? UUID()
+        guard let entry = HistoryEntry(snapshot, id: id, date: Date(), rules: model.settings.appRules) else { return }
+        kept[snapshot.target] = id
+        model.history.record(entry)
     }
 
     /// The same text with another target or source, without a new capture.
@@ -226,13 +240,18 @@ final class TranslationController {
         let new = model.settings.appRules.rule(for: app)
         overlay.toolbar.appRule.show(app, model.settings.appRules)
         guard new != old else { return }
+        // Said too late for this capture, so it goes out again.
+        if new?.isNeverTranslated == true || new?.isKeptOutOfHistory == true, !kept.isEmpty {
+            model.history.delete(Set(kept.values))
+            kept = [:]
+        }
         if new?.isNeverTranslated == true {
             overlay.close()
             stop()
             announce("\(AppNames.name(of: app)) will not be translated. You can change this in Settings.")
         } else if new?.source != old?.source {
             translateAgain(correction: nil)
-        } else {
+        } else if new?.style != old?.style {
             overlay.change(style: new?.style ?? model.settings.displayStyle)
         }
     }

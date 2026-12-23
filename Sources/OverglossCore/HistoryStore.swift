@@ -63,7 +63,8 @@ public final class HistoryStore: @unchecked Sendable {
     /// Newest first, without the ones that are too old.
     public func entries() -> [HistoryEntry] { locked { read() } }
 
-    public var hasEntries: Bool { !entries().isEmpty }
+    /// Without reading it. An empty history has no file.
+    public var hasEntries: Bool { exists(file) }
 
     /// False when the file couldn't be changed, for example because the disk is full.
     @discardableResult
@@ -161,6 +162,19 @@ public final class HistoryStore: @unchecked Sendable {
         ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? NSNumber)?.intValue ?? 0
     }
 
+    private static func write(_ data: Data, to descriptor: Int32) -> Bool {
+        data.withUnsafeBytes { bytes in
+            var done = 0
+            while done < bytes.count {
+                let count = Foundation.write(descriptor, bytes.baseAddress.map { $0 + done }, bytes.count - done)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { return false }
+                done += count
+            }
+            return true
+        }
+    }
+
     /// Whole lines only: what couldn't be written completely is taken back.
     private func append(_ line: Data) -> Bool {
         let descriptor = open(file.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
@@ -175,7 +189,7 @@ public final class HistoryStore: @unchecked Sendable {
                 // Half a line from an earlier crash must not swallow this one.
                 if try handle.read(upToCount: 1) != Data([0x0A]) { text.insert(0x0A, at: 0) }
             }
-            try handle.write(contentsOf: text)
+            guard Self.write(text, to: descriptor) else { throw CocoaError(.fileWriteUnknown) }
             return true
         } catch {
             try? handle.truncate(atOffset: end)
@@ -196,7 +210,7 @@ public final class HistoryStore: @unchecked Sendable {
             guard let line = try? Self.encoder.encode(entry) else { continue }
             text += line + [0x0A]
         }
-        guard (try? handle.write(contentsOf: text)) != nil, (try? handle.synchronize()) != nil,
+        guard Self.write(text, to: descriptor), (try? handle.synchronize()) != nil,
             rename(unfinished.path, file.path) == 0
         else {
             try? FileManager.default.removeItem(at: unfinished)

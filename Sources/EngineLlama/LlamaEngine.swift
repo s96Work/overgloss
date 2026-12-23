@@ -25,6 +25,7 @@ public final class LlamaEngine: TranslationEngine {
         return shelf.inUse == nil ? .needsDownload : .ready
     }
 
+    public var usesTerms: Bool { true }
     public func usesContext(for text: String) -> Bool { PromptBuilder.isShort(text) }
 
     public func missing(from source: LanguageTag?, to target: LanguageTag) async -> OverglossError {
@@ -104,19 +105,25 @@ private struct Work: Sendable {
 
     func translate(_ segment: TranslationSegment, _ update: @escaping Update) async throws -> String? {
         let pieces = PromptBuilder.pieces(of: segment.text)
-        if pieces.count == 1 { return try await whole(segment.text, segment.context, update) }
-        return try await joined(pieces, update)
+        if pieces.count == 1 { return try await whole(segment.text, segment.context, segment.terms, update) }
+        return try await joined(pieces, segment.terms, update)
     }
 
-    private func whole(_ text: String, _ context: [String], _ update: @escaping Update) async throws -> String? {
+    /// First with the glossary's terms or, for a label, with what stands around it. The makers have no prompt for
+    /// both. Then without either.
+    private func whole(_ text: String, _ context: [String], _ terms: [GlossaryTerm], _ update: @escaping Update) async throws -> String? {
         let background = PromptBuilder.isShort(text) ? context : []
         let asked = DateNames.spelledOut(text, language)
         var problem: AnswerProblem?
         for attempt in 0...1 {
             let isFirst = attempt == 0
-            let used = isFirst ? background : []
-            let request = used.isEmpty ? prompts.plain(asked, seed: UInt32(attempt)) : prompts.withBackground(asked, used)
-            let check = AnswerCheck(source: text, target: prompts.target.tag, background: used, language: language)
+            let wanted = isFirst ? terms : []
+            let used = isFirst && terms.isEmpty ? background : []
+            let request =
+                !wanted.isEmpty
+                ? prompts.withTerms(asked, wanted)
+                : used.isEmpty ? prompts.plain(asked, seed: UInt32(attempt)) : prompts.withBackground(asked, used)
+            let check = AnswerCheck(source: text, target: prompts.target.tag, background: used, language: language, terms: wanted)
             switch try await ask(request, check, update) {
             case .success(let answer): return answer
             case .failure(let failed): problem = failed.problem
@@ -129,7 +136,7 @@ private struct Work: Sendable {
                 switch piece {
                 case .text(let text), .placeholder(let text): text
                 }
-            }, update, keeping: Set(Placeholders.all(in: text)))
+            }, terms, update, keeping: Set(Placeholders.all(in: text)))
     }
 
     private struct Rejected: Error { let problem: AnswerProblem }
@@ -154,7 +161,9 @@ private struct Work: Sendable {
     }
 
     /// Translates pieces one after the other and puts them together with the original's spaces.
-    private func joined(_ pieces: [String], _ update: @escaping Update, keeping kept: Set<String> = []) async throws -> String? {
+    private func joined(
+        _ pieces: [String], _ terms: [GlossaryTerm], _ update: @escaping Update, keeping kept: Set<String> = []
+    ) async throws -> String? {
         var done = ""
         for piece in pieces {
             let start = piece.prefix(while: \.isWhitespace)
@@ -164,7 +173,7 @@ private struct Work: Sendable {
                 continue
             }
             let before = done + start
-            guard let text = try await whole(inside, [], { update(before + $0) }) else { return nil }
+            guard let text = try await whole(inside, [], terms.filter { inside.contains($0.term) }, { update(before + $0) }) else { return nil }
             done = before + text + piece.dropFirst(start.count + inside.count)
         }
         return done

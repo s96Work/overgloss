@@ -4,7 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-    enum Page: CaseIterable { case general, languages, engines, overlay, shortcuts, privacy, about }
+    enum Page: CaseIterable { case general, languages, engines, glossary, overlay, shortcuts, privacy, about }
 
     let model: AppModel
     let openSetup: () -> Void
@@ -21,13 +21,14 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape", value: Page.general) { GeneralSettings(model: model, openSetup: openSetup) }
             Tab("Languages", systemImage: "globe", value: Page.languages) { LanguageSettings(model: model) }
             Tab("Engines", systemImage: "cpu", value: Page.engines) { EngineSettings(model: model) }
+            Tab("Glossary", systemImage: "character.book.closed", value: Page.glossary) { GlossarySettings(model: model) }
             Tab("Overlay", systemImage: "text.below.photo", value: Page.overlay) { OverlaySettings(model: model) }
             Tab("Shortcuts", systemImage: "keyboard", value: Page.shortcuts) { ShortcutSettings(model: model) }
             Tab("Privacy", systemImage: "lock", value: Page.privacy) { PrivacySettings(model: model) }
             Tab("About", systemImage: "info.circle", value: Page.about) { AboutSettings(model: model) }
         }
         .padding(.top, 14)
-        .frame(width: 600, height: 480)
+        .frame(width: 640, height: 480)
     }
 }
 
@@ -116,7 +117,7 @@ private struct PrivacySettings: View {
             Section("What stays on this Mac") {
                 Text("Everything on your screen. Text is read by Apple Vision or Tesseract, and translated by Apple Translation or the local AI, all on the device.")
                 Text("Overgloss goes online only to download what you asked for: an AI model from huggingface.co, or a reading language from raw.githubusercontent.com. The site sees your internet address and which file you get. macOS downloads Apple’s languages by itself when you ask for them.")
-                Text("Pictures and text are kept in memory only, until you close the translation. Finished translations are remembered until you quit, so the same text is not translated twice.")
+                Text("Pictures and text are kept in memory only, until you close the translation. The one exception is the history below, if you turn it on. Finished translations are remembered until you quit, so the same text is not translated twice.")
                 Text("Apple may collect the app’s name and the language pair, but never the text.")
             }
             Section {
@@ -127,6 +128,7 @@ private struct PrivacySettings: View {
                     }.disabled(isCleared)
                 }
             }
+            HistorySettings(model: model)
         }
         .formStyle(.grouped)
     }

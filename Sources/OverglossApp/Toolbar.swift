@@ -24,8 +24,11 @@ final class ToolbarModel {
     /// The originals show instead of the translations.
     var isPeeking = false
     let appRule = AppRuleModel()
+    let speech: ReadAloudModel
     var sourceChoices: [LanguageTag] = []
     var targetChoices: [LanguageTag] = []
+
+    init(speech: ReadAloudModel = ReadAloudModel()) { self.speech = speech }
 
     func reset() {
         title = "Reading…"
@@ -90,6 +93,7 @@ final class ToolbarModel {
 struct ToolbarView: View {
     enum Action {
         case close, copyTranslation, copyOriginal, retry, openPermission
+        case read(original: Bool)
         case changeTarget(LanguageTag)
         case correctSource(SourceCorrection)
         case download(LanguagePair)
@@ -117,6 +121,7 @@ struct ToolbarView: View {
                     buttons
                 }
                 if let problem = model.problem { problemRow(problem) }
+                if let problem = model.speech.problem { speechRow(problem) }
             }
         }
         .buttonStyle(.borderless)
@@ -138,6 +143,7 @@ struct ToolbarView: View {
                 .foregroundStyle(model.hasSidePanel ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .help(model.hasSidePanel ? "Hide the side panel" : "Show a list to read and search (⌘F)")
                 .accessibilityLabel(model.hasSidePanel ? "Hide the side panel" : "Show the side panel")
+            ReadAloudMenu(speech: model.speech) { perform(.read(original: $0)) }
             copyMenu
         }
         if model.target != nil {
@@ -160,6 +166,16 @@ struct ToolbarView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .help("Translated on this Mac. Nothing was sent anywhere.")
+        }
+    }
+
+    private func speechRow(_ problem: SpeechPlan.Problem) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.slash.fill").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(problem.userMessage)
+                .frame(maxWidth: 360, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
     }
 

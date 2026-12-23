@@ -8,6 +8,10 @@ public struct BlockList: Sendable, Equatable {
         /// Nil while it is being translated, or when it failed.
         public let translation: String?
         public let problem: String?
+        /// The language of the original, if it is known.
+        public let source: LanguageTag?
+        /// The language of the translation.
+        public let into: LanguageTag
     }
 
     public let rows: [Row]
@@ -19,7 +23,7 @@ public struct BlockList: Sendable, Equatable {
         rows = snapshot.blocks.filter { $0.status != .original }.map { state in
             Row(
                 id: state.id, original: state.block.text, translation: state.translation,
-                problem: state.error?.userMessage)
+                problem: state.error?.userMessage, source: state.block.source.language, into: snapshot.target)
         }
     }
 
@@ -36,6 +40,19 @@ public struct BlockList: Sendable, Equatable {
         let selected = visible.filter { chosen.contains($0.id) }
         return (selected.isEmpty ? visible : selected)
             .map { original ? $0.original : $0.translation ?? $0.original }.joined(separator: "\n")
+    }
+
+    /// The same rows, for reading aloud. A row without a translation is left out of the translation.
+    public func parts(of chosen: Set<Int>, visible: [Row]? = nil, original: Bool) -> [SpeechPart] {
+        let visible = visible ?? rows
+        let selected = visible.filter { chosen.contains($0.id) }
+        return (selected.isEmpty ? visible : selected).compactMap { $0.part(original: original) }
+    }
+}
+
+extension BlockList.Row {
+    public func part(original: Bool) -> SpeechPart? {
+        original ? SpeechPart(text: self.original, language: source) : translation.map { SpeechPart(text: $0, language: into) }
     }
 }
 

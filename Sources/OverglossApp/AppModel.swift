@@ -39,6 +39,7 @@ final class AppModel {
             {
                 registerShortcuts()
             }
+            if settings.history != oldValue.history { history.use(settings.history) }
             if settings.aiModel != oldValue.aiModel { ai.choose(settings.aiModel) }
             let orderChanged = settings.engine != oldValue.engine
             if orderChanged {
@@ -63,6 +64,7 @@ final class AppModel {
     let ai: LocalAI
     /// Language data for reading what Vision can't.
     let reading: ReadingLibrary
+    let history: HistoryModel
     private(set) var shortcutProblems: [ShortcutSlot: String] = [:]
 
     @ObservationIgnored let log: DiagnosticsLog
@@ -70,6 +72,7 @@ final class AppModel {
     @ObservationIgnored let capture: any ScreenCapturing = ScreenCaptureService()
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
         ({}, {}, {})
+    @ObservationIgnored var showHistory: () -> Void = {}
     @ObservationIgnored private let engine: any TranslationEngine
     @ObservationIgnored private let checkPermission: () -> Bool
     @ObservationIgnored private let recognizer: any TextRecognizing
@@ -78,6 +81,7 @@ final class AppModel {
     /// Tests pass another engine or permission.
     init(
         store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil, reading: ReadingLibrary? = nil,
+        historyFolder: URL = HistoryModel.folder,
         checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
     ) {
         // One helper process does both: it reads lines and runs the AI model.
@@ -93,6 +97,7 @@ final class AppModel {
         self.store = store
         let settings = store.load() ?? .suggested(systemLanguages: Locale.preferredLanguages)
         self.settings = settings
+        history = HistoryModel(folder: historyFolder, policy: settings.history, log: log)
         let ai = ai ?? LocalAI(helper: helper, chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
         self.ai = ai
         coordinator = Self.makeCoordinator(
@@ -126,7 +131,7 @@ final class AppModel {
         TranslationCoordinator(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
             resolver: LanguageResolver(detector: SystemLanguageDetector()), router: EngineRouter(order: engines),
-            log: log)
+            words: SystemWordSplitter(), log: log)
     }
 
     /// The pairs the ticked languages need.

@@ -30,10 +30,11 @@ extension AppRule {
     /// For example "Never translated", or "Always Japanese, in a side panel".
     var summary: String {
         if isNeverTranslated { return "Never translated" }
-        let language = source.map { "Always \($0.displayName())" }
-        guard let place = style?.title else { return language ?? "" }
-        guard let language else { return place }
-        return "\(language), \(place.prefix(1).lowercased())\(place.dropFirst())"
+        let parts = [source.map { "Always \($0.displayName())" }, style?.title, isKeptOutOfHistory ? "Not in the history" : nil]
+            .compactMap(\.self)
+        return parts.enumerated().map { index, part in
+            index == 0 ? part : "\(part.prefix(1).lowercased())\(part.dropFirst())"
+        }.joined(separator: ", ")
     }
 }
 
@@ -44,6 +45,8 @@ final class AppRuleModel {
     private(set) var app: String?
     private(set) var name = ""
     private(set) var rule: AppRule?
+    /// Only then is it worth a line in the menu.
+    var isHistoryOn = false
     @ObservationIgnored var change: (String, (inout AppRule) -> Void) -> Void = { _, _ in }
 
     func show(_ app: String?, _ rules: [AppRule]) {
@@ -81,6 +84,9 @@ struct AppRuleMenu: View {
                         ForEach(DisplayStyle.allCases, id: \.self) { style in
                             item(style.title, model.rule?.style == style) { $0.style = style }
                         }
+                    }
+                    if model.isHistoryOn || model.rule?.isKeptOutOfHistory == true {
+                        item("Keep Out of History", model.rule?.isKeptOutOfHistory == true) { $0.isKeptOutOfHistory.toggle() }
                     }
                     Divider()
                     Button("Never Translate This App") { model.set { $0.isNeverTranslated = true } }
