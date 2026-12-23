@@ -149,7 +149,7 @@ A new shortcut press in any state cancels the current job and starts again.
 | Apple lacks the language, AI model missing | "English to Bengali needs the AI model (1.9 GB)." | Download: a window with the progress. The translation follows by itself |
 | Reading language missing | "To read Bengali, Overgloss needs a small download (15 MB)." | Download |
 | Text in no language that is set up | "This text is in a language Overgloss isn’t set up to read." | Add a Language, which opens the settings |
-| No voice for the language | "This Mac has no voice for Tamil. To look for one, open System Settings, Accessibility, Read & Speak, and click ⓘ next to “System voice”." The rest is read | None |
+| No voice for the language | "This Mac has no voice for Nepali. To look for one, open System Settings, Accessibility, Read & Speak, and click ⓘ next to “System voice”." The rest is read | None |
 | The history file can't be changed | "The history couldn’t be changed. Check that the disk isn’t full, then try again.", in its window and in Settings | None |
 | Imported file isn't a list of terms | What is wrong with it, or how many rows were added, replaced and skipped | None |
 | Low memory, a smaller model exists | "Not enough free memory for this AI model." | Use the smaller model |

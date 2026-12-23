@@ -233,7 +233,10 @@ extension WindowTests {
             let speech = ReadAloudModel(speaker: NoteSpeaker(["ko-KR"])), toolbar = ToolbarModel(speech: speech)
             let coordinator = AppModel.makeCoordinator(engine: FakeEngine(), recognizer: VisionTextRecognizer(), log: NoLog())
             for await next in await coordinator.start(preferences: model.settings.preferences, capture: { [image] }) { toolbar.show(next) }
+            func height() -> CGFloat { NSHostingView(rootView: ToolbarView(model: toolbar, perform: { _ in })).fittingSize.height }
+            let plain = height()
             speech.read([SpeechPart(text: "Save", language: .english)])
+            #expect(height() > plain + 45, "the message has room for all its lines")
             #expect(speech.problem == .noVoice(.english) && !speech.isReading)
             try keep(ToolbarView(model: toolbar, perform: { _ in }), "window-speech-missing-\(look)", isDark)
             speech.read([SpeechPart(text: "저장", language: .korean)])

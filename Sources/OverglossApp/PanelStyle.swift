@@ -25,16 +25,16 @@ struct EqualRows: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        return CGSize(
-            width: sizes.map(\.width).max() ?? 0,
-            height: sizes.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, sizes.count - 1)))
+        let width = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        // Asked again with the width: only then does a text that wraps say how many lines it has.
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in subviews {
-            let height = row.sizeThatFits(.unspecified).height
+            let height = row.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
             row.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
             y += height + spacing
         }

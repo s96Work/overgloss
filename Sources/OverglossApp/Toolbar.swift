@@ -173,7 +173,7 @@ struct ToolbarView: View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.slash.fill").foregroundStyle(.secondary).accessibilityHidden(true)
             Text(problem.userMessage)
-                .frame(maxWidth: 360, alignment: .leading)
+                .frame(maxWidth: 480, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
