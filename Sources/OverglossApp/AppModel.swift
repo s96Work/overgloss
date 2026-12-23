@@ -32,6 +32,8 @@ final class AppModel {
     var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
+            // First, and on the spot: what is no longer allowed doesn't leave, whoever is still working on it.
+            cloud.rules.use(settings)
             store.save(settings)
             if settings.areaShortcut != oldValue.areaShortcut
                 || settings.displayShortcut != oldValue.displayShortcut
@@ -43,8 +45,8 @@ final class AppModel {
             if settings.aiModel != oldValue.aiModel { ai.choose(settings.aiModel) }
             let orderChanged = settings.engine != oldValue.engine || settings.usesCloud != oldValue.usesCloud
             if orderChanged || settings.cloud.model != oldValue.cloud.model {
-                let router = captureRouter
-                Task { await coordinator.use(router) }
+                // Built when it is handed over, so that the last of two quick changes counts.
+                Task { await coordinator.use(captureRouter) }
                 engineChanged()
             }
             if orderChanged || settings.preferences != oldValue.preferences {
@@ -115,8 +117,9 @@ final class AppModel {
         self.ai = ai
         let cloud = cloud ?? CloudAccount(log: log)
         self.cloud = cloud
+        cloud.rules.use(settings)
         coordinator = Self.makeCoordinator(
-            router: Self.captureRouter(Self.order(engine, ai.engine, settings.engine), cloud, settings), recognizer: recognizer, log: log, cache: cache)
+            router: Self.captureRouter(Self.order(engine, ai.engine, settings.macEngine), cloud, settings), recognizer: recognizer, log: log, cache: cache)
         ai.onChange = { [weak self] in
             guard let self else { return }
             if self.settings.aiSpeeds != self.ai.speeds { self.settings.aiSpeeds = self.ai.speeds }
@@ -128,16 +131,17 @@ final class AppModel {
         _ apple: any TranslationEngine, _ ai: any TranslationEngine, _ preference: EnginePreference
     ) -> [any TranslationEngine] {
         switch preference {
+        // The cloud isn't one of the Mac's own engines. `AppSettings.macEngine` says which of them comes first.
         case .automatic, .cloud: [apple, ai]
         case .preferAI: [ai, apple]
         }
     }
 
     /// The Mac's own engines and nothing else. Live mode uses this one: it would send a stream of text and cost money.
-    var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.engine)) }
+    var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.macEngine)) }
 
     /// For a capture. Has the cloud engine only while the user has turned it on and selected it.
-    var captureRouter: EngineRouter { Self.captureRouter(Self.order(engine, ai.engine, settings.engine), cloud, settings) }
+    var captureRouter: EngineRouter { Self.captureRouter(Self.order(engine, ai.engine, settings.macEngine), cloud, settings) }
 
     private static func captureRouter(_ order: [any TranslationEngine], _ cloud: CloudAccount, _ settings: AppSettings) -> EngineRouter {
         guard settings.usesCloud else { return EngineRouter(order: order) }
@@ -195,7 +199,7 @@ final class AppModel {
 
     /// Something the user wants to translate goes through the local AI.
     var needsAI: Bool {
-        if settings.engine == .preferAI { return true }
+        if settings.macEngine == .preferAI { return true }
         guard !appleLanguages.isEmpty else { return false }
         return !appleLanguages.contains { $0.isSameLanguage(as: settings.target) }
             || neededPairs.contains { support[$0] == .unsupported }
@@ -244,8 +248,7 @@ final class AppModel {
     /// Called after the user read what is sent, agreed, and the key worked.
     func turnOnCloud(_ model: CloudModel) {
         var new = settings
-        new.cloud.model = model
-        new.cloud.turnOn()
+        new.cloud.turnOn(model)
         new.engine = .cloud
         settings = new
     }

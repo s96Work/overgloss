@@ -14,8 +14,8 @@ struct CloudAccess: CloudTransport {
         }
     }
 
-    func send(_ body: Data, key: CloudKey) -> AsyncThrowingStream<CloudAnswer, any Error> {
-        let parts = key.use { gateway.send(body, key: $0) }
+    func send(_ body: Data, key: CloudKey, mayLeave: @escaping @Sendable () -> Bool) -> AsyncThrowingStream<CloudAnswer, any Error> {
+        let parts = key.use { gateway.send(body, key: $0, mayLeave: mayLeave) }
         return AsyncThrowingStream { output in
             let work = Task {
                 do {

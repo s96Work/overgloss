@@ -5,7 +5,10 @@ import OverglossCore
 public protocol CloudTransport: Sendable {
     /// Sends one request to the Messages API and returns the answer as it comes. Throws `OverglossError`.
     /// Ending the stream's consumer ends the request.
-    func send(_ body: Data, key: CloudKey) -> AsyncThrowingStream<CloudAnswer, any Error>
+    ///
+    /// `mayLeave` is asked once, at the last moment before anything goes out. When it says no, nothing does, and the
+    /// stream ends with `.cloud(.withdrawn(wasSent: false))`.
+    func send(_ body: Data, key: CloudKey, mayLeave: @escaping @Sendable () -> Bool) -> AsyncThrowingStream<CloudAnswer, any Error>
 }
 
 public enum CloudAnswer: Sendable, Equatable {
@@ -34,6 +37,7 @@ public enum CloudBridge {
         switch code {
         case "egress.offline": OverglossError.cloud(.offline)
         case "egress.timeout": OverglossError.cloud(.timedOut)
+        case "egress.withdrawn": OverglossError.cloud(.withdrawn(wasSent: false))
         case "egress.cancelled": CancellationError()
         // A redirect or an endless answer: not the service we know.
         default: OverglossError.cloud(.unavailable)

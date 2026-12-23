@@ -61,14 +61,18 @@ public struct CapturedImage: Sendable {
     public let placement: ImagePlacement
     /// The windows on the picture and whose they are, front first. Empty when nobody knows.
     public let windows: [AppArea]
+    /// Only the cloud guard looks at these: windows that say nothing about where text belongs, but may have some in the
+    /// picture. Sheets over a whole display, widgets on the desktop, and what came or moved while the picture was taken.
+    public let others: [AppArea]
     /// Where the Dock is, in pixels, on a picture of a whole display. Nobody asked for the letters on its
     /// icons. Somebody who drags over it did, so a part of the picture doesn't have this.
     public let dock: CGRect?
 
-    public init(source: any PixelSource, placement: ImagePlacement, windows: [AppArea] = [], dock: CGRect? = nil) {
+    public init(source: any PixelSource, placement: ImagePlacement, windows: [AppArea] = [], others: [AppArea] = [], dock: CGRect? = nil) {
         self.source = source
         self.placement = placement
         self.windows = windows
+        self.others = others
         self.dock = dock
     }
 
@@ -84,9 +88,11 @@ public struct CapturedImage: Sendable {
     public func cropped(to pixels: CGRect) -> CapturedImage? {
         guard let part = source.cropped(to: pixels) else { return nil }
         let origin = CGPoint(x: placement.origin.x + pixels.minX, y: placement.origin.y + pixels.minY)
+        func moved(_ areas: [AppArea]) -> [AppArea] {
+            areas.map { AppArea(frame: $0.frame.offsetBy(dx: -pixels.minX, dy: -pixels.minY), app: $0.app, isSystem: $0.isSystem) }
+        }
         return CapturedImage(
-            source: part, placement: ImagePlacement(display: placement.display, origin: origin),
-            windows: windows.map { AppArea(frame: $0.frame.offsetBy(dx: -pixels.minX, dy: -pixels.minY), app: $0.app, isSystem: $0.isSystem) })
+            source: part, placement: ImagePlacement(display: placement.display, origin: origin), windows: moved(windows), others: moved(others))
     }
 
     /// Protected video and similar content is captured as solid black.

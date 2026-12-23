@@ -43,6 +43,8 @@ struct CloudCoordinatorTests {
         #expect(last?.phase == .complete && last?.engines == [.claude])
         #expect(last?.cloudProvider == "Anthropic" && last?.cloudSkip == nil)
         #expect(await apple.jobs.isEmpty)
+        // With the job goes whose windows it comes from, so that the engine can look at the rules again.
+        #expect(await cloud.jobs.map(\.seen) == [ScreenApps([shot(["com.apple.Notes"])])])
     }
 
     @Test("68: without being selected it gets nothing, and the job says that nothing left the Mac")
@@ -57,6 +59,7 @@ struct CloudCoordinatorTests {
         (["com.apple.Notes", "com.apple.MobileSMS"], CloudSkip.app("com.apple.MobileSMS")),
         (["com.1password.1password"], .app("com.1password.1password")),
         ([], .unknownWindows), (["com.apple.Notes", nil], .unknownWindows),
+        (["com.apple.notificationcenterui", "com.apple.Notes"], .notification),
     ])
     func stays(apps: [String?], reason: CloudSkip) async {
         let cloud = cloud(), log = RecordingLog(), coordinator = coordinator(cloud, log: log)
@@ -88,7 +91,7 @@ struct CloudCoordinatorTests {
     }
 
     @Test("68: when nothing went out, the job doesn't say that something was sent", arguments: [
-        (CloudProblem.offline, true), (.keyMissing, true), (.keyUnreadable, true), (.tooMuchText(limit: 10_000), true), (.declined, false), (.timedOut, false),
+        (CloudProblem.offline, true), (.keyMissing, true), (.keyUnreadable, true), (.tooMuchText(limit: 10_000), true), (.withdrawn(wasSent: false), true), (.withdrawn(wasSent: true), false), (.declined, false), (.timedOut, false),
     ])
     func nothingSent(problem: CloudProblem, isHere: Bool) async {
         let cloud = cloud { _, _ in throw OverglossError.cloud(problem) }
@@ -116,7 +119,7 @@ struct CloudCoordinatorTests {
         let all: [CloudProblem] = [
             .offline, .keyMissing, .keyUnreadable, .keyNotSaved, .keyRejected, .notAllowed, .modelMissing(.opus), .notAccepted(.opus), .notAccepted(.haiku),
             .noCredit, .spendingLimit, .rateLimited(seconds: 20), .rateLimited(seconds: nil), .overloaded, .unavailable, .timedOut,
-            .declined, .cutOff, .badAnswer, .tooMuchText(limit: 10_000),
+            .declined, .cutOff, .badAnswer, .tooMuchText(limit: 10_000), .withdrawn(wasSent: false), .withdrawn(wasSent: true),
         ]
         #expect(Set(all.map(\.userMessage)).count == all.count)
         for problem in all {

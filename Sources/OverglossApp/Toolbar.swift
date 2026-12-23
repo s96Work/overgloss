@@ -90,6 +90,7 @@ final class ToolbarModel {
     private static func reason(_ skip: CloudSkip) -> String {
         switch skip {
         case .app(let app): "\(AppNames.name(of: app)) is in this area, so nothing was sent to the cloud. This was done on your Mac."
+        case .notification: "A notification or a widget is in this area, so nothing was sent to the cloud. This was done on your Mac."
         case .unknownWindows: "Overgloss couldn’t tell which apps are in this area, so nothing was sent to the cloud. This was done on your Mac."
         }
     }

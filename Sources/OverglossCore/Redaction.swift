@@ -9,18 +9,16 @@ public struct Redactor: Sendable {
 
     public init() {}
 
-    public mutating func redact(_ text: String) -> RedactedText {
+    /// `previous` is the text right before this one: a password often stands in a box of its own next to the word.
+    public mutating func redact(_ part: String, after previous: String = "") -> RedactedText {
+        let text = previous.isEmpty ? part : previous.suffix(80) + "\n" + part
+        let start = text.index(text.endIndex, offsetBy: -part.count)
         var places: [Range<String.Index>] = []
-        for place in Self.secrets(in: text).sorted(by: { ($0.lowerBound, $1.upperBound) < ($1.lowerBound, $0.upperBound) }) {
-            // Two rules can find parts of the same secret.
-            if let end = places.last?.upperBound, place.lowerBound < end {
-                let start = places[places.count - 1].lowerBound
-                places[places.count - 1] = start..<max(end, place.upperBound)
-            } else {
-                places.append(place)
-            }
+        for found in Self.secrets(in: text) where found.upperBound > start {
+            places.append(max(found.lowerBound, start)..<found.upperBound)
         }
-        var result = "", from = text.startIndex, originals: [(marker: String, text: String)] = []
+        places = Self.merged(places)
+        var result = "", from = start, originals: [(marker: String, text: String)] = []
         for place in places {
             last += 1
             let marker = "⟦\(last)⟧"
@@ -29,6 +27,20 @@ public struct Redactor: Sendable {
             from = place.upperBound
         }
         return RedactedText(text: result + text[from...], originals: originals.map { RedactedText.Original(marker: $0.marker, text: $0.text) })
+    }
+
+    private static func merged(_ found: [Range<String.Index>]) -> [Range<String.Index>] {
+        var places: [Range<String.Index>] = []
+        for place in found.sorted(by: { ($0.lowerBound, $1.upperBound) < ($1.lowerBound, $0.upperBound) }) {
+            // Two rules can find parts of the same secret.
+            if let end = places.last?.upperBound, place.lowerBound < end {
+                let start = places[places.count - 1].lowerBound
+                places[places.count - 1] = start..<max(end, place.upperBound)
+            } else {
+                places.append(place)
+            }
+        }
+        return places
     }
 
     // MARK: - What counts as a secret

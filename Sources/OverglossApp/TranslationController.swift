@@ -187,6 +187,9 @@ final class TranslationController {
         staysOnMac = false
         // Loading the model takes a moment, so it starts while the text is still being read.
         if model.needsAI, !model.settings.usesCloud { Task { await model.ai.engine.prepare() } }
+        // A setting may have changed a moment ago. Its own message to the coordinator can still be on the way.
+        await model.coordinator.use(model.captureRouter)
+        guard !Task.isCancelled else { return }
         await follow(await model.coordinator.start(preferences: preferences) { images })
     }
 
@@ -222,6 +225,8 @@ final class TranslationController {
         overlay.toolbar.appRule.show(overlay.toolbar.appRule.app, model.settings.appRules)
         showCloudRule()
         flow = Task {
+            await model.coordinator.use(model.captureRouter)
+            guard !Task.isCancelled else { return }
             await follow(
                 await model.coordinator.translateAgain(
                     preferences: preferences, correction: correction, insteadOfDownload: insteadOfDownload))
@@ -292,12 +297,12 @@ final class TranslationController {
     private func showCloudRule() {
         let rule = overlay.toolbar.appRule, settings = model.settings
         rule.isCloudOn = settings.usesCloud
-        rule.isNeverSent = rule.app.map { settings.cloud.neverSend.contains($0) } ?? false
+        rule.isNeverSent = rule.app.map { CloudGuard.isListed($0, in: settings.cloud.neverSend) } ?? false
     }
 
     /// "Never send to the cloud" takes effect at once too. What was sent already can't be called back.
     private func setNeverSent(_ app: String, _ isOn: Bool) {
-        model.settings.cloud.neverSend.removeAll { $0 == app }
+        model.settings.cloud.neverSend.removeAll { CloudGuard.isListed(app, in: [$0]) }
         if isOn { model.settings.cloud.neverSend.append(app) }
         translateAgain(correction: nil)
     }

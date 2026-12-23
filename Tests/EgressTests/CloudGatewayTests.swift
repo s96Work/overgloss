@@ -1,6 +1,7 @@
 import EngineCloud
 import Foundation
 import OverglossCore
+import OverglossTestSupport
 import Testing
 
 @testable import Egress
@@ -36,7 +37,7 @@ struct CloudGatewayTests {
 
     private func problem(_ gateway: CloudGateway) async -> EgressError? {
         do {
-            _ = try await collect(gateway.send(Data("{}".utf8), key: secret))
+            _ = try await collect(gateway.send(Data("{}".utf8), key: secret, mayLeave: { true }))
             return nil
         } catch { return error as? EgressError }
     }
@@ -71,7 +72,7 @@ struct CloudGatewayTests {
     func headers() async throws {
         let server = try LocalServer { _ in LocalServer.ok(Data("{}".utf8), headers: ["Set-Cookie: a=1; Path=/"]) }
         let records = Records(), gateway = gateway(server, records: records)
-        for _ in 0..<2 { _ = try await collect(gateway.send(Data("{\"a\":1}".utf8), key: secret)) }
+        for _ in 0..<2 { _ = try await collect(gateway.send(Data("{\"a\":1}".utf8), key: secret, mayLeave: { true })) }
         let request = try #require(server.requests.last)
         #expect(request.method == "POST" && request.path == "/v1/messages" && String(decoding: request.body, as: UTF8.self) == "{\"a\":1}")
         #expect(request.headers["x-api-key"] == secret && request.headers["authorization"] == nil)
@@ -133,7 +134,7 @@ struct CloudGatewayTests {
                 ]
         }
         var body = ""
-        for try await part in gateway(server).send(Data("{}".utf8), key: secret) {
+        for try await part in gateway(server).send(Data("{}".utf8), key: secret, mayLeave: { true }) {
             switch part {
             case .started(let status, let after, let again): #expect(status == 200 && after == nil && again == nil && body.isEmpty)
             case .data(let data):
@@ -142,7 +143,7 @@ struct CloudGatewayTests {
             }
         }
         #expect(body == "firstsecond" && wasInTime.isSet)
-        let refused = try await collect(gateway(server).send(Data(), key: secret))
+        let refused = try await collect(gateway(server).send(Data(), key: secret, mayLeave: { true }))
         #expect(refused.parts == [.started(status: 429, retryAfter: 20, shouldRetry: false)] && refused.body == "why")
     }
 
@@ -164,7 +165,7 @@ struct CloudGatewayTests {
     func cancelled() async throws {
         let server = try LocalServer { _ in [.text("HTTP/1.1 200 OK\r\n\r\na"), .wait(.seconds(20))] }
         let records = Records(), gateway = gateway(server, records: records), secret = secret
-        let work = Task { for try await _ in gateway.send(Data("{}".utf8), key: secret) {} }
+        let work = Task { for try await _ in gateway.send(Data("{}".utf8), key: secret, mayLeave: { true }) {} }
         while server.requests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         work.cancel()
         let end = ContinuousClock.now + .seconds(5)
@@ -172,13 +173,65 @@ struct CloudGatewayTests {
         #expect(records.all.count == 1)
     }
 
+    @Test("110: a request that is taken back at the last moment never leaves, and the log has nothing to say")
+    func takenBack() async throws {
+        let server = try LocalServer { _ in LocalServer.ok(Data("late".utf8)) }
+        let records = Records(), gateway = gateway(server, records: records)
+        await #expect(throws: EgressError.withdrawn) { for try await _ in gateway.send(Data("{}".utf8), key: secret, mayLeave: { false }) {} }
+        #expect(CloudBridge.error(for: EgressError.withdrawn.logCode) as? OverglossError == .cloud(.withdrawn(wasSent: false)))
+
+        // Closed by the user in the very same moment: the work ends, and doesn't wait for an answer that never comes.
+        for _ in 0..<20 {
+            let closing = Closing()
+            let work = Task {
+                for try await _ in gateway.send(Data("{}".utf8), key: secret, mayLeave: { closing.now() }) {}
+            }
+            closing.work(work)
+            _ = await work.result
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(server.requests.isEmpty && records.all.isEmpty)
+    }
+
+    /// Cancels the work while the gateway asks whether the request may leave.
+    private final class Closing: @unchecked Sendable {
+        private let lock = NSLock()
+        private var work: Task<Void, any Error>?
+        func work(_ new: Task<Void, any Error>) { lock.withLock { work = new } }
+        func now() -> Bool {
+            var found: Task<Void, any Error>?
+            while found == nil { found = lock.withLock { work } }
+            found?.cancel()
+            return true
+        }
+    }
+
+    @Test("110: turning the cloud off ends the connection in the middle of an answer")
+    func turnedOff() async throws {
+        let server = try LocalServer { _ in [.text("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: ping\n"), .wait(.seconds(20))] }
+        let records = Records(), rules = CloudRules(.cloud())
+        let key = try CloudKey(pasted: "sk-" + "ant-" + "test-" + String(repeating: "x", count: 24))
+        let engine = ClaudeEngine(model: .opus, key: { key }, transport: Bridge(gateway: gateway(server, records: records)), rules: rules)
+        let job = TranslationJob(source: .english, target: .korean, segments: [TranslationSegment(id: 9, text: "Save")], seen: .of("com.apple.Notes"))
+        let work = Task { for try await _ in engine.translate(job) {} }
+        while server.requests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        rules.use(AppSettings())
+        await #expect(throws: OverglossError.cloud(.withdrawn(wasSent: true))) { try await work.value }
+        let end = ContinuousClock.now + .seconds(5)
+        while records.all.isEmpty, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(records.all.count == 1)
+        // And nothing new leaves.
+        await #expect(throws: OverglossError.cloud(.withdrawn(wasSent: false))) { for try await _ in engine.translate(job) {} }
+        #expect(server.requests.count == 1)
+    }
+
     // MARK: - All of it together
 
     /// What the app does with the gateway. The app itself can't be built on Linux.
     private struct Bridge: CloudTransport {
         let gateway: CloudGateway
-        func send(_ body: Data, key: CloudKey) -> AsyncThrowingStream<CloudAnswer, any Error> {
-            let parts = key.use { gateway.send(body, key: $0) }
+        func send(_ body: Data, key: CloudKey, mayLeave: @escaping @Sendable () -> Bool) -> AsyncThrowingStream<CloudAnswer, any Error> {
+            let parts = key.use { gateway.send(body, key: $0, mayLeave: mayLeave) }
             return AsyncThrowingStream { output in
                 let work = Task {
                     do {
@@ -220,13 +273,13 @@ struct CloudGatewayTests {
             """
         let server = try LocalServer { _ in LocalServer.ok(Data(stream.utf8), headers: ["Content-Type: text/event-stream"]) }
         let key = try CloudKey(pasted: "sk-" + "ant-" + "test-" + String(repeating: "x", count: 24))
-        let engine = ClaudeEngine(model: .opus, key: { key }, transport: Bridge(gateway: gateway(server)))
-        let job = TranslationJob(source: .english, target: .korean, segments: [TranslationSegment(id: 9, text: "Save")])
+        let engine = ClaudeEngine(model: .opus, key: { key }, transport: Bridge(gateway: gateway(server)), rules: CloudRules(.cloud()))
+        let job = TranslationJob(source: .english, target: .korean, segments: [TranslationSegment(id: 9, text: "Save")], seen: .of("com.apple.Notes"))
         var finals: [TranslatedBlock] = []
         for try await block in engine.translate(job) where block.isFinal { finals.append(block) }
         #expect(finals == [TranslatedBlock(id: 9, text: "저장")])
         let nobody = ClaudeEngine(
-            model: .opus, key: { key }, transport: Bridge(gateway: CloudGateway(address: url("http://127.0.0.1:1/v1/messages"), policy: gateway(server).policy)))
+            model: .opus, key: { key }, transport: Bridge(gateway: CloudGateway(address: url("http://127.0.0.1:1/v1/messages"), policy: gateway(server).policy)), rules: CloudRules(.cloud()))
         await #expect(throws: OverglossError.cloud(.offline)) { for try await _ in nobody.translate(job) {} }
     }
 }

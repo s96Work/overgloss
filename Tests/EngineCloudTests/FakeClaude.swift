@@ -38,12 +38,17 @@ final class FakeClaude: CloudTransport, @unchecked Sendable {
     var requests: [Request] { lock.withLock { seen } }
     var usedKeys: [CloudKey] { lock.withLock { keys } }
 
+    /// Runs when everything is ready to go, right before the last look at the rules.
+    var beforeLeaving: @Sendable () -> Void = {}
+
     init(_ script: @escaping @Sendable (Request, Int) -> [Step] = { request, _ in FakeClaude.answer(FakeClaude.translated(request)) }) {
         self.script = script
     }
 
-    func send(_ body: Data, key: CloudKey) -> AsyncThrowingStream<CloudAnswer, any Error> {
+    func send(_ body: Data, key: CloudKey, mayLeave: @escaping @Sendable () -> Bool) -> AsyncThrowingStream<CloudAnswer, any Error> {
         AsyncThrowingStream { output in
+            beforeLeaving()
+            guard mayLeave() else { return output.finish(throwing: OverglossError.cloud(.withdrawn(wasSent: false))) }
             let work = Task {
                 do {
                     let request = try Self.read(body)

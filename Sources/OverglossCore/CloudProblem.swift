@@ -28,6 +28,8 @@ public enum CloudProblem: Sendable, Equatable {
     case badAnswer
     /// More than one request may hold. Nothing was sent.
     case tooMuchText(limit: Int)
+    /// The user turned the engine off, chose another model or put an app on the list while a capture was on its way.
+    case withdrawn(wasSent: Bool)
 
     public var userMessage: String {
         switch self {
@@ -53,6 +55,8 @@ public enum CloudProblem: Sendable, Equatable {
         case .cutOff: "Claude’s answer was cut off. Choose a smaller area."
         case .badAnswer: "A part of Claude’s answer looked wrong, so the original is shown."
         case .tooMuchText(let limit): "This is too much text for one request (more than \(limit.formatted()) characters). Nothing was sent. Choose a smaller area."
+        case .withdrawn(wasSent: false): "The cloud settings changed, so this wasn’t sent."
+        case .withdrawn(wasSent: true): "The cloud settings changed, so this was stopped. Text that was already sent can’t be called back."
         }
     }
 
@@ -65,7 +69,7 @@ public enum CloudProblem: Sendable, Equatable {
         switch self {
         case .keyMissing, .keyNotSaved, .keyRejected, .notAllowed, .modelMissing: .openCloudSettings
         case .notAccepted(let model): model.needsRetention ? .useCheaperCloudModel : .openCloudSettings
-        case .keyUnreadable, .rateLimited, .overloaded, .unavailable, .timedOut, .badAnswer: .tryAgain
+        case .keyUnreadable, .rateLimited, .overloaded, .unavailable, .timedOut, .badAnswer, .withdrawn: .tryAgain
         case .offline, .noCredit, .spendingLimit, .declined, .cutOff, .tooMuchText: .translateOnThisMac
         }
     }
@@ -73,7 +77,7 @@ public enum CloudProblem: Sendable, Equatable {
     /// It happened before anything left the Mac.
     public var isBeforeSending: Bool {
         switch self {
-        case .offline, .keyMissing, .keyUnreadable, .tooMuchText: true
+        case .offline, .keyMissing, .keyUnreadable, .tooMuchText, .withdrawn(wasSent: false): true
         default: false
         }
     }
@@ -98,6 +102,7 @@ public enum CloudProblem: Sendable, Equatable {
         case .cutOff: "cloud.cutoff"
         case .badAnswer: "cloud.response"
         case .tooMuchText: "cloud.size"
+        case .withdrawn: "cloud.withdrawn"
         }
     }
 }
