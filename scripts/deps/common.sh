@@ -32,8 +32,12 @@ fetch() {
 # configure SOURCE BUILD [cmake options]: static, release, for our macOS version.
 configure() {
   local src=$1 build=$2; shift 2
+  # Assertions hold the path of their source file. Without this the finished app would show in which folder, and so
+  # under which user name, it was built.
+  local map="\"-ffile-prefix-map=$src=$(basename "$src")\""
   local options=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-                 -DCMAKE_POLICY_DEFAULT_CMP0042=NEW)
+                 -DCMAKE_POLICY_DEFAULT_CMP0042=NEW
+                 "-DCMAKE_C_FLAGS=$map" "-DCMAKE_CXX_FLAGS=$map" "-DCMAKE_OBJC_FLAGS=$map" "-DCMAKE_OBJCXX_FLAGS=$map")
   if [ "$(uname)" = Darwin ]; then
     options+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOS_TARGET)
   fi

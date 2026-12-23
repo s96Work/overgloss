@@ -143,6 +143,11 @@ jobs:
       - name: Run the app's self-test inside its sandbox
         if: ${{ !cancelled() }}
         run: dist/Overgloss.app/Contents/MacOS/Overgloss --self-test
+      - name: Make the disk image, and check the copy inside it
+        if: ${{ !cancelled() }}
+        run: |
+          scripts/make-dmg.sh
+          scripts/check-dmg.sh "dist/Overgloss-$(cat VERSION).dmg"
       # Without the cached model the app downloads it itself, so clear the cache to test that again.
       - uses: actions/cache@v4
         if: ${{ !cancelled() }}

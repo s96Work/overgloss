@@ -1,0 +1,148 @@
+name: Release
+# A pushed tag "v0.9.0" builds the app, checks it and publishes it with the disk image, its checksum and the notes from
+# docs/releases. Everything else is a dry run: it does the same work, keeps the disk image for a week and publishes nothing.
+#
+# There are no secrets here, so the app gets an ad-hoc signature. docs/03-tech-stack.md says what that means.
+on:
+  push:
+    tags: ["v*"]
+    # Only for commits that say "[release dry run]", see the first job. A workflow can't be started by hand before it is on main.
+    branches: ["phase-4/release"]
+  workflow_dispatch:
+# Every job asks for what it needs.
+permissions: {}
+# A second run for the same tag waits. Stopping a run in the middle could leave half a release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    name: May this be released?
+    if: >-
+      github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+      || contains(github.event.head_commit.message, '[release dry run]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      publish: ${{ steps.look.outputs.publish }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: look
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION holds '$version'"; exit 1; }
+          [ -s "docs/releases/$version.md" ] || { echo "::error::docs/releases/$version.md is missing"; exit 1; }
+          grep -qF "## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md says nothing about $version"; exit 1; }
+          # Only a pushed tag publishes, and only this line can say so.
+          publish=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but VERSION says $version"; exit 1; }
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit is not on main"; exit 1; }
+            publish=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Version $version, publish: $publish" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: scripts/check-network.sh
+      - run: scripts/test-network-check.sh
+
+  build:
+    name: Build and check on macOS
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # The build number is the number of commits.
+          persist-credentials: false
+      - run: swift --version
+      # No cache: what we publish is built from the sources, whose checksums are in scripts/deps.
+      - name: Build
+        run: scripts/build-app.sh
+      - name: Run the app's self-test inside its sandbox
+        run: dist/Overgloss.app/Contents/MacOS/Overgloss --self-test
+      - name: Check that the helper can't reach the network
+        run: |
+          scripts/check-network.sh dist/Overgloss.app
+          scripts/test-sandbox.sh dist/Overgloss.app
+      - name: Make the disk image
+        run: scripts/make-dmg.sh
+      - name: Check the copy inside it
+        run: scripts/check-dmg.sh "dist/Overgloss-${{ needs.check.outputs.version }}.dmg"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: disk-image
+          path: |
+            dist/*.dmg
+            dist/*.dmg.sha256
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: [check, build]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The only job that may change anything. It runs none of our build scripts.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # A run can be started again at any time. A published release is never touched: people may have checked its checksum.
+      - name: Is it published already?
+        id: before
+        run: |
+          state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          case "$state" in
+            false) echo "$TAG is published already. Nothing was changed." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            true) echo "A draft from an earlier run is replaced."; gh release delete "$TAG" --yes ;;
+          esac
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        if: steps.before.outputs.state != 'false'
+        with:
+          name: disk-image
+          path: dist
+      - name: Check the checksum
+        if: steps.before.outputs.state != 'false'
+        working-directory: dist
+        run: sha256sum -c "Overgloss-$VERSION.dmg.sha256"
+      # Says, signed by GitHub, which commit and which workflow made the file: gh attestation verify <file> -R <repository>
+      - uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        if: steps.before.outputs.state != 'false'
+        with:
+          subject-path: dist/*.dmg
+      # A draft until everything is uploaded, so nobody ever sees half a release.
+      - name: Publish the release
+        if: steps.before.outputs.state != 'false'
+        run: |
+          file="Overgloss-$VERSION.dmg"
+          gh attestation verify "dist/$file" --repo "$GH_REPO"
+          gh release create "$TAG" --draft --verify-tag --title "Overgloss $VERSION" \
+            --notes-file "docs/releases/$VERSION.md" "dist/$file" "dist/$file.sha256"
+          mkdir uploaded
+          gh release download "$TAG" --dir uploaded
+          (cd uploaded && sha256sum -c "$file.sha256")
+          cmp "dist/$file.sha256" "uploaded/$file.sha256"
+          gh release edit "$TAG" --draft=false --latest
+          echo "Published $TAG" | tee -a "$GITHUB_STEP_SUMMARY"

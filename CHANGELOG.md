@@ -1,0 +1,31 @@
+# Changelog
+
+What changed for people who use Overgloss. Newest first. The numbers follow [semantic versioning](https://semver.org).
+
+## 0.9.0
+
+The first release. Everything planned for 1.0 is written, but nobody has used it on a real Mac yet. So far it ran only on GitHub's hosted Macs, driven by tests. That is why it is 0.9 and not 1.0. What has to happen before 1.0 is in [the plan](docs/08-implementation-plan.md#phase-4-release).
+
+**Translate what is on the screen**
+
+- Translate an area (`⌃⌥T`), a display (`⌃⌥F`) or a window (`⌃⌥W`). The translation is drawn in place, in the colours and sizes of the original, or in a list beside it.
+- Live area: follows one part of the screen, such as subtitles, and translates new text as it comes.
+- Hold `⌥` to see the original. Copy, search, or have the text read aloud.
+
+**Languages**
+
+- Apple Translation is the default. It works on the Mac, after macOS has downloaded the languages.
+- A local AI model, Hy-MT3, for languages that Apple doesn't have, such as Bengali. It is a download of 1.9 GB or more, and works on the Mac.
+- 21 more languages that macOS can't read can be read with a small download each. Most of them are marked Beta.
+- Claude in the cloud, with your own key. Off by default. This is the only way that text leaves your Mac.
+
+**Your own words, and what is kept**
+
+- A glossary: how a term is translated, or that it stays as it is.
+- A history of translations. Off by default, on this Mac only, and it can be deleted at any time.
+- Rules for single apps: another language, another display style, or never translated.
+
+**Help**
+
+- "Report a Problem…" shows a report with versions, times, counts and error codes to copy. Overgloss sends nothing by itself.
+- Korean lines break between words, not inside them.
