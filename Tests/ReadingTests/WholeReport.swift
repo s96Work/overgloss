@@ -83,6 +83,24 @@ struct WholeReport {
         }
     }
 
+    @Test("several ticked languages: the right one is found, and quickly")
+    func several() async throws {
+        let reader = LanguageData.reader(), all = try DrawnScreen.all().filter { $0.look == "2x-dark" }
+        for ticked in [["bn", "he", "hi"], ["ta", "ur", "ne", "hi"], ["he", "as", "bn"], ["ar", "fa", "ur"]] {
+            for screen in all where ticked.contains(screen.language) {
+                let start = Date(), read = try await read(screen, as: ticked.map { LanguageTag(bcp47: $0) }, reader)
+                let time = Date().timeIntervalSince(start)
+                var score = ReadingScore(), right = 0
+                for line in screen.lines {
+                    let here = read.filter { $0.box.intersects(line.box) && $0.box.midX > line.box.minX && $0.box.midX < line.box.maxX }
+                    score.add(line.text, here.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " "))
+                    if here.contains(where: { $0.languageHint?.languageCode == screen.language }) { right += 1 }
+                }
+                print("SEVERAL \(ticked) \(screen.language): \(score.text)% wrong, \(right) of \(screen.lines.count) in the right language, \(String(format: "%.1f", time)) s")
+            }
+        }
+    }
+
     @Test("English stays as Vision read it, whatever is ticked")
     func english() async throws {
         #if os(macOS)

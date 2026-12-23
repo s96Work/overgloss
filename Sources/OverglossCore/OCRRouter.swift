@@ -248,8 +248,16 @@ struct ReadingPlan: Sendable {
 
 /// Reads one line with whichever language fits, and learns from line to line which one that is.
 actor LineWork {
+    struct Reading: Sendable {
+        let text: String
+        let language: LanguageTag
+        let confidence: Double
+    }
+
     enum Outcome: Sendable {
         case read(text: String, language: LanguageTag, confidence: Double)
+        /// The same, read in several languages of one script. Which one it is depends on the whole picture.
+        case choice([Reading])
         /// Too weak by itself, but probably right if most of the picture is in this language.
         case doubtful(text: String, language: LanguageTag, confidence: Double)
         /// Read, but it isn't in any of the languages. Holds Latin text and numbers, if there were any.
@@ -265,6 +273,8 @@ actor LineWork {
     private var wins: [[LanguageTag]: Int] = [:]
     private var totals: [LanguageTag: Double] = [:]
     private var strong: [LanguageTag: Int] = [:]
+    /// Letters that only Urdu has, and all letters, in what the Urdu data read.
+    private var urduLetters = (own: 0, all: 0)
 
     init(reader: any LineReading, languages: [LanguageTag], rules: OCRRouter.Rules, readsArabic: Bool) {
         self.reader = reader
@@ -284,6 +294,10 @@ actor LineWork {
     /// Of the languages that share a script with this one, the one that fitted all lines so far best.
     func likeliest(_ language: LanguageTag) -> LanguageTag {
         let group = groups.first { $0.contains(language) } ?? [language]
+        // The Urdu data is surer of itself, also with Persian. But only Urdu has these letters.
+        if let urdu = group.first(where: { $0.languageCode == "ur" }), let persian = group.first(where: { $0.languageCode == "fa" }) {
+            return urduLetters.own * 50 >= urduLetters.all ? urdu : persian
+        }
         return group.max { totals[$0, default: 0] < totals[$1, default: 0] } ?? language
     }
 
@@ -295,6 +309,7 @@ actor LineWork {
     nonisolated func read(_ box: CGRect, in gray: GrayImage, sureText: String?) async -> Outcome {
         guard let picture = gray.line(at: box) else { return .other(nil) }
         var best: (text: String, language: LanguageTag, confidence: Double)?
+        var readings: [Reading] = []
         var weak = best, latin: String?
         var hasAnswer = false
         for group in await groups {
@@ -310,7 +325,8 @@ actor LineWork {
                     if sureText == nil, result.isMostlyOwn, result.confidence >= weak?.confidence ?? 0 { weak = (result.text, language, result.confidence) }
                     continue
                 }
-                await note(result.confidence, language)
+                await note(result, language)
+                readings.append(Reading(text: result.text, language: language, confidence: result.confidence))
                 if result.confidence > best?.confidence ?? 0 { best = (result.text, language, result.confidence) }
             }
             if let best, best.confidence >= rules.sure { break }
@@ -320,6 +336,8 @@ actor LineWork {
             return hasAnswer ? .other(latin) : .failed
         }
         await won(best.language)
+        let choice = readings.filter { $0.language.scripts.first == best.language.scripts.first }
+        if choice.count > 1 { return .choice(choice) }
         return .read(text: best.text, language: best.language, confidence: best.confidence)
     }
 
@@ -335,9 +353,19 @@ actor LineWork {
         return result.confidence >= rules.minimumOverVision
     }
 
-    private func note(_ confidence: Double, _ language: LanguageTag) {
-        totals[language, default: 0] += confidence
-        if confidence >= rules.sure { strong[language, default: 0] += 1 }
+    /// The reading in the language that fits the whole picture, unless it is much worse here.
+    func pick(_ readings: [Reading]) -> Reading? {
+        guard let best = readings.max(by: { $0.confidence < $1.confidence }) else { return nil }
+        let wanted = likeliest(best.language)
+        return readings.first { $0.language == wanted && $0.confidence >= best.confidence - 20 } ?? best
+    }
+
+    private func note(_ result: Rating, _ language: LanguageTag) {
+        totals[language, default: 0] += result.confidence
+        if result.confidence >= rules.sure { strong[language, default: 0] += 1 }
+        guard language.languageCode == "ur" else { return }
+        urduLetters.own += result.text.count { "ٹڈڑںے".contains($0) }
+        urduLetters.all += result.ownLetters
     }
 
     private func won(_ language: LanguageTag) {
@@ -403,7 +431,13 @@ private struct Delivery {
     /// A page in a language nobody can read gives a few lines of nonsense that look right.
     private mutating func dropStrays(_ work: LineWork) async {
         var lines: [LanguageTag: [Int]] = [:]
-        for case (let index, .read(_, let language, _)) in outcomes { lines[language, default: []].append(index) }
+        for (index, outcome) in outcomes {
+            switch outcome {
+            case .read(_, let language, _): lines[language, default: []].append(index)
+            case .choice(let readings): if let language = await work.pick(readings)?.language { lines[language, default: []].append(index) }
+            case .doubtful, .other, .failed: break
+            }
+        }
         for (language, indices) in lines where indices.count * 4 < outcomes.count && outcomes.count >= 8 {
             guard await !work.hasStrongLines(language) else { continue }
             for index in indices where !delivered.contains(index) { outcomes[index] = .other(nil) }
@@ -418,6 +452,9 @@ private struct Delivery {
             let text: String, language: LanguageTag, confidence: Double
             switch outcome {
             case .read(let a, let b, let c): (text, language, confidence) = (a, b, c)
+            case .choice(let readings):
+                guard let reading = await work.pick(readings) else { continue }
+                (text, language, confidence) = (reading.text, reading.language, reading.confidence)
             case .doubtful(let a, let b, let c):
                 guard await work.isAtHome(b) else { continue }
                 (text, language, confidence) = (a, b, c)

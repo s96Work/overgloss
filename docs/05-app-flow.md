@@ -102,7 +102,6 @@ A new shortcut press in any state cancels the current job and starts again.
 | Language pack missing | "Japanese isn't downloaded yet." | Download; *Use local AI now* if it is ready |
 | Apple lacks the language, AI model installed | None: the local AI is used and the toolbar says so | |
 | Apple lacks the language, AI model missing | "English to Bengali needs the AI model (1.9 GB)." | Download: a window with the progress. The translation follows by itself |
-| Script not recognised | "Overgloss couldn't read this text." | Choose language |
 | Reading language missing | "To read Bengali, Overgloss needs a small download (15 MB)." | Download |
 | Text in no language that is set up | "This text is in a language Overgloss isn’t set up to read." | Add a Language, which opens the settings |
 | Low memory, a smaller model exists | "Not enough free memory for this AI model." | Use the smaller model |
