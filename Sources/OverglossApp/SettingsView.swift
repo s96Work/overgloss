@@ -4,7 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-    enum Page: CaseIterable { case general, languages, overlay, shortcuts, privacy, about }
+    enum Page: CaseIterable { case general, languages, engines, overlay, shortcuts, privacy, about }
 
     let model: AppModel
     let openSetup: () -> Void
@@ -20,6 +20,7 @@ struct SettingsView: View {
         TabView(selection: $page) {
             Tab("General", systemImage: "gearshape", value: Page.general) { GeneralSettings(model: model, openSetup: openSetup) }
             Tab("Languages", systemImage: "globe", value: Page.languages) { LanguageSettings(model: model) }
+            Tab("Engines", systemImage: "cpu", value: Page.engines) { EngineSettings(model: model) }
             Tab("Overlay", systemImage: "text.below.photo", value: Page.overlay) { OverlaySettings(model: model) }
             Tab("Shortcuts", systemImage: "keyboard", value: Page.shortcuts) { ShortcutSettings(model: model) }
             Tab("Privacy", systemImage: "lock", value: Page.privacy) { PrivacySettings(model: model) }
@@ -84,7 +85,7 @@ private struct LanguageSettings: View {
         Form {
             Section { TargetPicker(model: model) }
             Section("Languages I read") { ReadsList(model: model) }
-            Section("On this Mac") { PairList(model: model) }
+            Section("On this Mac") { NeededDownloads(model: model) }
         }
         .formStyle(.grouped)
     }
@@ -113,7 +114,8 @@ private struct PrivacySettings: View {
     var body: some View {
         Form {
             Section("What stays on this Mac") {
-                Text("Everything. Text is read by Apple Vision and translated by Apple Translation, both on the device. Overgloss makes no network connections. macOS downloads languages when you ask for them.")
+                Text("Everything on your screen. Text is read by Apple Vision and translated by Apple Translation or the local AI, all on the device.")
+                Text("Overgloss goes online only to download an AI model you asked for, from huggingface.co. The site sees your internet address and which file you get. macOS downloads Apple’s languages by itself when you ask for them.")
                 Text("Pictures and text are kept in memory only, until you close the translation. Finished translations are remembered until you quit, so the same text is not translated twice.")
                 Text("Apple may collect the app’s name and the language pair, but never the text.")
             }
@@ -133,6 +135,7 @@ private struct PrivacySettings: View {
 private struct AboutSettings: View {
     let model: AppModel
     @State private var isShowingDiagnostics = false
+    @State private var isShowingLicences = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -149,7 +152,7 @@ private struct AboutSettings: View {
                 if let source = URL(string: "https://github.com/s96Work/overgloss") {
                     LabeledContent("Source code") { Link("github.com/s96Work/overgloss", destination: source) }
                 }
-                Text("This version contains no third-party code.").foregroundStyle(.secondary)
+                LabeledContent("Third-party licences") { Button("Show…") { isShowingLicences = true } }
             }
             Section {
                 LabeledContent("Diagnostics") { Button("Show…") { isShowingDiagnostics = true } }
@@ -159,8 +162,17 @@ private struct AboutSettings: View {
         }
         .formStyle(.grouped)
         .sheet(isPresented: $isShowingDiagnostics) {
-            DiagnosticsSheet(text: report)
+            TextSheet(title: "Diagnostics", text: report)
         }
+        .sheet(isPresented: $isShowingLicences) {
+            TextSheet(title: "Third-Party Licences", text: licences)
+        }
+    }
+
+    private var licences: String {
+        let file = Bundle.main.path(forResource: "ThirdParty", ofType: "txt")
+        let data = file.flatMap { FileManager.default.contents(atPath: $0) }
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? "Not included in this build."
     }
 
     private var report: String {
@@ -170,13 +182,14 @@ private struct AboutSettings: View {
 }
 
 /// Shows exactly what will be copied, before it is copied.
-private struct DiagnosticsSheet: View {
+private struct TextSheet: View {
+    let title: String
     let text: String
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Diagnostics").font(.headline)
+            Text(title).font(.headline)
             ScrollView {
                 Text(text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

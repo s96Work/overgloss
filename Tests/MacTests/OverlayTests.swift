@@ -178,8 +178,10 @@ extension WindowTests {
                     window(6, 0, whole), window(7, 0, small, process: 1), window(8, 0, small, alpha: 0), window(9, 3, small),
                     window(10, -1, whole),
                 ], displays: [whole], mainHeight: 900, ourselves: 1, app: { _ in "app" })
-            #expect(found.map(\.id) == [1, 6, 9])
-            #expect(found.map(\.isNormal) == [false, true, false])
+            #expect(found.map(\.id) == [1, 2, 6, 9])
+            // The menu bar's icons have text, but nobody picks one as a window.
+            #expect(found.map(\.canBePicked) == [true, false, true, true])
+            #expect(found.map(\.isNormal) == [false, false, true, false])
             #expect(found.first?.frame == CGRect(x: 100, y: 650, width: 300, height: 200))
         }
 

@@ -72,7 +72,7 @@ struct WindowPickingTests {
             AppArea(frame: CGRect(x: 0, y: 0, width: 800, height: 600), app: "notes"),
         ]
         let image = CapturedImage(
-            source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina), apps: areas)
+            source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina), windows: areas)
         #expect(image.app(at: CGRect(x: 100, y: 100, width: 50, height: 20)) == "chat")
         #expect(image.app(at: CGRect(x: 280, y: 100, width: 100, height: 20)) == "notes")
         #expect(image.mainApp == "notes")
@@ -106,7 +106,7 @@ struct AppRuleTests {
             AppArea(frame: CGRect(x: 0, y: 300, width: 800, height: 300), app: "notes"),
         ]
         let image = CapturedImage(
-            source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina), apps: areas)
+            source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina), windows: areas)
         let coordinator = TranslationCoordinator(
             recognizer: FakeRecognizer(lines: lines), grouper: BlockGrouper(words: NoWordCheck()),
             resolver: LanguageResolver(detector: FakeDetector()), router: EngineRouter(order: [engine]))

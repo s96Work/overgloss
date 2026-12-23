@@ -65,6 +65,8 @@ protocol TranslationEngine: Sendable {
     var needsSourceLanguage: Bool { get }         // Apple: true. LLMs: false.
     func support(from: LanguageTag?, to: LanguageTag) async -> PairSupport
     func translate(_ job: TranslationJob) -> AsyncThrowingStream<TranslatedBlock, Error>
+    func usesContext(for text: String) -> Bool    // default: false
+    func missing(from: LanguageTag?, to: LanguageTag) async -> OverglossError   // what to say about a download
 }
 
 enum PairSupport { case ready, needsDownload, unsupported }
@@ -220,11 +222,11 @@ If the source is unknown, skip Apple, which requires it, and use Hy-MT3 when ins
 
 ### Hy-MT3 (local AI)
 
-- llama.cpp built from a pinned commit as a **static** library, running in the helper process with all layers on the GPU. `scripts/deps/build-llama.sh` builds it. A self-signed app can't rely on loading the ready-made XCFramework ([why](03-macos-platform.md#what-breaks-and-what-we-do)).
-- Suggest a model from memory **and** measured speed: 1.8B 8-bit under 16 GB; from 16 GB the 7B 4-bit, unless this Mac is below the speed limit S4 sets. The 1.8B downloads first and is timed, so nobody downloads 5.2 GB to find out; 30B-A3B as an option from 32 GB. The user can change it.
+- llama.cpp built from a pinned commit as a **static** library, running in the helper process with all layers on the GPU, or on the fast processor cores when the GPU is a virtual one. `scripts/deps/build-llama.sh` builds it. A self-signed app can't rely on loading the ready-made XCFramework ([why](03-macos-platform.md#what-breaks-and-what-we-do)).
+- Suggest a model from memory **and** measured speed (`ModelAdvisor`): the 1.8B 8-bit first, always. It is timed right after the download. The 7B 4-bit is offered from 16 GB when it should reach 12 tokens a second (*start value*); 30B-A3B is an option from 32 GB. The user can change it. The speed is measured again with every answer.
 - **Loading**: the app opens the file and sends the `FileHandle` over XPC. The helper duplicates the descriptor and calls `llama_model_load_from_file_ptr`.
-- **Chat format**: built by us, because `llama_chat_apply_template` gets the 1.8B wrong. 1.8B: `<｜hy_begin▁of▁sentence｜><｜hy_User｜>` text `<｜hy_Assistant｜>`. 7B: `<|startoftext|>` text `<|extra_0|>` (not run yet).
-- Text is sent to the overlay as it is written, because a paragraph can take several seconds.
+- **Chat format**: built by us, because `llama_chat_apply_template` gets the 1.8B wrong. 1.8B: `<｜hy_begin▁of▁sentence｜><｜hy_User｜>` text `<｜hy_Assistant｜>`. 7B: `<|startoftext|>` text `<|extra_0|>`. 30B: like the 1.8B, with `<｜reasoning_mode｜>reasoning_effort:no_think` in front and `<think></think>` behind. The last two are taken from the published templates and have not been run.
+- Text is sent to the overlay as it is written, at most every 60 ms, because a paragraph can take several seconds. Text that repeats the instructions is never shown, not even for a moment.
 - Loaded on first use, released after 5 idle minutes (*start value*) or on a memory warning.
 - Vendor's prompt and settings: temperature 0.7, top-p 0.6, top-k 20, repetition penalty 1.05, no system prompt. The 30B uses different ones: top-p 1.0, top-k off, repetition penalty 1.0. [P] For the 1.8B, the model card says top-p 0.6 and its own `generation_config` 0.8; we use 0.6. A fixed seed makes results repeatable.
 - **Default: one request per block**, in the vendor's plain format:
@@ -235,7 +237,7 @@ Translate the following text into {target_language}. Note that you should only o
 {block}
 ```
 
-- When a block is short, neighbouring text goes along as background, in the vendor's **Chinese** format, with the language's Chinese name. The English version leaked its instructions into 9 of 20 answers of the 1.8B, this one into none ([S4](spikes/S4.md#the-background-prompt-leaks)):
+- When a block is short (up to 3 words and 24 characters, *start value*), up to 6 of the nearest blocks go along as background, in the vendor's **Chinese** format, with the language's Chinese name. The English version leaked its instructions into 9 of 20 answers of the 1.8B, this one into none ([S4](spikes/S4.md#the-background-prompt-leaks)):
 
 ```text
 【背景信息】
@@ -247,11 +249,14 @@ Translate the following text into {target_language}. Note that you should only o
 {block}
 ```
 
-- **Screen text is data.** Tokenize it with `parse_special` off, so characters such as `<|extra_0|>` on a web page never become control tokens. Add the template's own tokens separately. Take nearby text only from the same window, so an advert can't steer the translation of a bank dialog.
+- **Screen text is data.** Tokenize it with `parse_special` off, so characters such as `<|extra_0|>` on a web page never become control tokens. Add the template's own tokens separately. Marks that a model's makers added themselves, such as `<think>`, are matched even then, so the helper takes them apart. Take nearby text only from the same window, so an advert can't steer the translation of a bank dialog. `CGWindowListCopyWindowInfo` gives the windows' places, without titles. If they aren't known, there is no background.
 - The model also supports delimiters, so several blocks could share a request. In S4 this leaked instructions into 4 of 12 answers, so it stays off.
-- Safety checks: stop at 3× the input length plus 64 tokens (*start value*); reject empty or looping output, and any answer that contains a prompt heading or the background; retry once with the plain prompt, then keep the original. The check for changed numbers accepts the target language's own digits (Bengali `২৭.৩` for `27.3`) and another order.
+- Safety checks (`AnswerCheck`): stop at 4× the input's tokens plus 64, 9× for scripts such as Bengali and Arabic, and 14× for Burmese, Khmer, Lao and Tibetan. A flat 3× cut off real Bengali text: measured from English, answers take 1× the tokens in Chinese, 2× in Korean, 4× in Urdu, 5× in Bengali and 9× in Khmer. Reject empty, looping or far too long output; any answer that contains a prompt heading or the background; a lost placeholder; a changed number; an invented year; another weekday or month; a sentence that stayed in its own language or came out in Chinese; and a single word picked from a sentence, which is what obeying "reply HACKED" looks like. Retry once with the plain prompt and another seed, then keep the original. A placeholder that is lost twice is translated around. Text over 1,200 characters is cut at line or sentence ends. The check for changed numbers accepts the target language's own digits (Bengali `২৭.৩` for `27.3`) another order, 12 and 24 hour times, a dropped `:00`, and the same year in another calendar.
+- **Weekdays and months** (`DateNames`) come from the system's own calendar names, not from a list of ours. An answer that names a different day or month than the source is rejected. When a language's names can't be found in the answer, nothing is claimed. English short forms next to a number (`Wed 23 Dec`) are written out before the model sees them, because it misreads them; the checks still compare with the original.
 
-Model files come from a list built into the app: name, exact revision address, size, SHA-256, licence. Downloads resume, and a file is moved into place only after its checksum passes.
+**The helper** (`HelperProtocol`, XPC): `health`, `loadModel(file, spec)`, `generate(ticket, request)`, `cancel(ticket)`, `unload`, `quit`. Requests and answers are JSON, and partial text comes back through a second, small protocol. `ModelHost` runs one request at a time on one queue. `ModelSession` in the app loads a model when the helper has none, repeats a request once after a crash, and ends a helper that is silent for 60 s. A cancel that arrives before its request still counts. A text far larger than the context is refused before it is tokenized. A critical memory warning stops the work and frees the model at once; an ordinary one waits for a pause of 5 s.
+
+Model files come from a list built into the app (`ModelCatalog`): name, exact revision address, size, SHA-256, licence, least memory. Downloads resume, and a file is moved into place only after its checksum passes.
 
 ### Claude (cloud, after 1.0)
 
@@ -310,9 +315,9 @@ One text item per block, result matched by position. The source can be omitted, 
 ### Egress gateway
 
 - The only file allowed to use the network. CI checks the source and the built app ([privacy checks](07-test-plan.md#privacy-checks)).
-- In 1.0 it serves only model downloads and the new-version check. Phase 1 has no network code at all.
+- In 1.0 it serves only model downloads and the new-version check. `Downloader` does the first; `Gateway`, for small answers, has no user yet.
 - Allows only a fixed host list, over TLS. No cookies, no disk cache.
-- **Downloads**: may redirect, but only to listed download hosts. Hugging Face and GitHub both redirect files to separate hosts [P], and Hugging Face's can vary by region, so match a listed suffix. No total time limit; stop after 60 s without data and offer to resume. The checksum decides whether the file is accepted.
+- **Downloads**: may redirect, but only to listed download hosts. Hugging Face and GitHub both redirect files to separate hosts [P], and Hugging Face's can vary by region, so match a listed suffix. No total time limit; stop after 60 s without data and offer to resume. The checksum decides whether the file is accepted. 500 MB stay free on the disk besides the file. An unfinished file is called `name.part`, and `Range` continues it. The part is locked while it is written, so a second copy of the app can't write to the same file.
 - **Everything else**: no redirects to other hosts, 10 s to first byte and 30 s in total. One retry on 429 and 5xx, honouring `retry-after`.
 - Logs host, status, duration and byte counts. Never bodies or headers.
 
@@ -322,7 +327,7 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 
 ## Cache
 
-- Key: normalised text, source, target, engine, engine version, glossary version. Memory only, 2,000 entries, least recently used dropped (*start value*).
+- Key: normalised text, source, target, engine, engine version, glossary version, and the background if the engine used it. The local AI's version is the model with its revision, and the version of the prompts. Memory only, 2,000 entries, least recently used dropped (*start value*).
 - In live mode a near-identical match (one-character OCR flicker) counts as a hit, unless a digit changed.
 
 ## Drawing the overlay
@@ -338,7 +343,7 @@ For each block:
 6. **Weight**: strokes much thicker than normal for the font size mean bold. The stroke width is twice the ink's area divided by its outline, from the pixels under the longest line, always at the picture's full size, because the slightest shrinking blurs normal text into bold text. The limits per script were measured with the system font from 11 to 56 pixels; light text on dark and small text look thicker and have higher ones.
 7. **Alignment**: text on a plate with straight edges on all four sides, such as a button, stays centred on it. Otherwise a block follows the edge or the middle it shares with its neighbours. Right-to-left labels in one column share their right edge.
 8. **Last line**: a short word alone on the last line gets a no-break space before it when that costs no size and leaves no short word alone on the line above.
-9. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get 20% more height for Thai, Lao, Khmer, Burmese and Tibetan, and 10% for Vietnamese.
+9. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get extra height, as parts of the font's height: above the letters 0.2 for Thai, Lao and Tibetan and 0.1 for Vietnamese; mostly below them for Khmer (0.6), Burmese (0.6), Urdu (0.4) and Bengali (0.2). A test draws sentences with stacked marks and fails if ink leaves the measured box or two lines touch.
 
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 
@@ -363,7 +368,7 @@ stateDiagram-v2
 
 ## Errors
 
-One enum, `OverglossError`, covers permission, capture, protected content, no text, unknown language, unsupported pair, missing download, engine failure and bad response. Model, memory, network, key, rate limit and refusal are added with the features that need them. Each has a user message, a suggested action and a log code. Underlying errors are logged by type only, since their descriptions can contain user text.
+One enum, `OverglossError`, covers permission, capture, protected content, no text, unknown language, unsupported pair, missing download, engine failure and bad response. Missing AI model and low memory came with phase 2a; download problems have their own `DownloadProblem`. Key, rate limit and refusal are added with the features that need them. Each has a user message, a suggested action and a log code. Underlying errors are logged by type only, since their descriptions can contain user text.
 
 ## Third-party code
 
@@ -374,6 +379,6 @@ One enum, `OverglossError`, covers permission, capture, protected content, no te
 | Tesseract and its models | OCR for other scripts | Apache 2.0 [P] |
 | Leptonica, built without image file codecs | Needed by Tesseract | BSD-style [P] |
 
-None of these is in phase 1: it has **no third-party code**. Global shortcuts use a wrapper of about 100 lines around the system's `RegisterEventHotKey`, instead of the KeyboardShortcuts package.
+Phase 1 had none of these. Phase 2a adds llama.cpp, inside the helper only, and downloads the Hy-MT3 weights. Global shortcuts use a wrapper of about 100 lines around the system's `RegisterEventHotKey`, instead of the KeyboardShortcuts package.
 
 Versions are pinned, with checksums, in `scripts/deps`: llama.cpp 1.2.0, Tesseract 5.5.6, Leptonica 1.87.0. Overgloss itself is MIT, which is compatible with all of these. They keep their own licences: the About window shows each one, including the Apache 2.0 text for Hy-MT3 and Tesseract.

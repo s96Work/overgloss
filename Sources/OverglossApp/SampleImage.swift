@@ -93,6 +93,8 @@ enum SampleImage {
         }
         guard let image = context.makeImage() else { return nil }
         let display = DisplayGeometry(id: 0, frame: CGRect(origin: .zero, size: size), scale: scale)
-        return CapturedImage(source: CGImagePixels(image), placement: ImagePlacement(display: display))
+        return CapturedImage(
+            source: CGImagePixels(image), placement: ImagePlacement(display: display),
+            windows: [AppArea(frame: CGRect(x: 0, y: 0, width: image.width, height: image.height), app: nil)])
     }
 }

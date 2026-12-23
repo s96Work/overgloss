@@ -1,0 +1,73 @@
+import Foundation
+
+/// Sizes the way macOS writes them: 1.9 GB, 11 MB.
+public enum ByteText {
+    public static func short(_ bytes: Int64) -> String {
+        let value = Double(max(0, bytes))
+        if value >= 999_500_000 { return String(format: "%.1f GB", value / 1e9) }
+        if value >= 999_500 { return "\(Int((value / 1e6).rounded())) MB" }
+        return "\(Int((value / 1e3).rounded(.up))) KB"
+    }
+}
+
+/// Why a download stopped, in words for the user.
+public enum DownloadProblem: Error, Sendable, Equatable {
+    /// `needed` is what is still missing, and some room to spare.
+    case notEnoughSpace(needed: Int64, free: Int64)
+    case interrupted
+    /// The file wasn't the one we expect, and was deleted.
+    case damaged
+    case serverRefused
+    case disk
+    /// Another copy of the app is at it.
+    case inUse
+
+    public func message(for name: String) -> String {
+        switch self {
+        case .notEnoughSpace(let needed, let free):
+            "\(name) needs \(ByteText.short(needed)) of free space. You have \(ByteText.short(free))."
+        case .interrupted: "The download was interrupted. Check your connection, then resume."
+        case .damaged: "The downloaded file was damaged and has been deleted. Try again."
+        case .serverRefused: "The download server didn’t send the file. Try again later."
+        case .disk: "The file couldn’t be saved on this Mac."
+        case .inUse: "Another copy of Overgloss is downloading this file."
+        }
+    }
+}
+
+public enum DownloadState: Sendable, Equatable {
+    case notDownloaded
+    case downloading(received: Int64, total: Int64)
+    /// Comparing the finished file with its checksum.
+    case checking
+    /// Stopped, with a part of the file kept. `problem` is nil when the user paused it.
+    case paused(received: Int64, total: Int64, problem: DownloadProblem?)
+    case failed(DownloadProblem)
+    case ready
+
+    /// From 0 to 100. Never 100 before the last byte is there.
+    public static func percent(_ received: Int64, of total: Int64) -> Int {
+        guard total > 0 else { return 0 }
+        return Int((Double(min(received, total)) / Double(total) * 100).rounded(.down))
+    }
+
+    /// One line under the model's name.
+    public var text: String {
+        switch self {
+        case .notDownloaded: "Not downloaded"
+        case .downloading(let received, let total):
+            "\(Self.percent(received, of: total))%, \(ByteText.short(received)) of \(ByteText.short(total))"
+        case .checking: "Checking the file…"
+        case .paused(let received, let total, _): "Download paused at \(Self.percent(received, of: total))%"
+        case .failed: "Download failed"
+        case .ready: "Ready"
+        }
+    }
+
+    public var isBusy: Bool {
+        switch self {
+        case .downloading, .checking: true
+        default: false
+        }
+    }
+}

@@ -13,12 +13,15 @@ public struct ScreenWindow: Sendable, Equatable, Identifiable {
     public let app: String?
     /// A document or dialog, rather than a menu or a floating bar.
     public let isNormal: Bool
+    /// Not the menu bar and the like, whose text can be read but which nobody would call a window.
+    public let canBePicked: Bool
 
-    public init(id: UInt32, frame: CGRect, app: String?, isNormal: Bool = true) {
+    public init(id: UInt32, frame: CGRect, app: String?, isNormal: Bool = true, canBePicked: Bool = true) {
         self.id = id
         self.frame = frame
         self.app = app
         self.isNormal = isNormal
+        self.canBePicked = canBePicked
     }
 }
 
@@ -30,7 +33,7 @@ public enum WindowPicker {
     /// The windows worth offering on these displays.
     public static func choices(_ windows: [ScreenWindow], on displays: [DisplayGeometry]) -> [ScreenWindow] {
         windows.filter { window in
-            window.frame.width >= smallest.width && window.frame.height >= smallest.height
+            window.canBePicked && window.frame.width >= smallest.width && window.frame.height >= smallest.height
                 && displays.contains { display in
                     let seen = window.frame.intersection(display.frame)
                     return !seen.isNull && seen.width >= smallest.width && seen.height >= smallest.height
@@ -87,14 +90,14 @@ extension CapturedImage {
     /// The app under the middle of `box`, which is in the picture's pixels.
     public func app(at box: CGRect) -> String? {
         let point = CGPoint(x: box.midX, y: box.midY)
-        return apps.first {
+        return windows.first {
             $0.frame.minX <= point.x && point.x < $0.frame.maxX && $0.frame.minY <= point.y && point.y < $0.frame.maxY
         }?.app
     }
 
     /// The app that takes more than half of the picture.
     public var mainApp: String? {
-        guard !apps.isEmpty else { return nil }
+        guard !windows.isEmpty else { return nil }
         var counts: [String: Int] = [:]
         let steps = 7
         for index in 0..<(steps * steps) {

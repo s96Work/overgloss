@@ -9,6 +9,10 @@ final class ToolbarModel {
     private(set) var title = "Reading…"
     private(set) var detail = ""
     private(set) var problem: OverglossError?
+    /// Could translate now what `problem` says is missing.
+    private(set) var readyNow: EngineID?
+    /// The user said which language everything is in.
+    private(set) var isSourceChosen = false
     private(set) var isWorking = true
     private(set) var canCopy = false
     private(set) var justCopied = false
@@ -27,6 +31,8 @@ final class ToolbarModel {
         title = "Reading…"
         detail = ""
         problem = nil
+        readyNow = nil
+        isSourceChosen = false
         isWorking = true
         canCopy = false
         hasSidePanel = false
@@ -46,11 +52,14 @@ final class ToolbarModel {
     func show(_ snapshot: JobSnapshot) {
         isWorking = !snapshot.phase.isFinished
         problem = snapshot.problem
+        readyNow = problem?.isAboutDownload == true ? snapshot.readyNow : nil
+        isSourceChosen = snapshot.blocks.contains { $0.block.source.origin == .user }
         target = snapshot.target
         source = snapshot.sources.first
         translatedCount = snapshot.blocks.count { $0.translation != nil }
         canCopy = translatedCount > 0
-        detail = snapshot.engines.isEmpty ? "" : "On-device"
+        let engines = snapshot.engines.map(\.displayName)
+        detail = engines.isEmpty ? "" : "\(engines.joined(separator: ", ")) · On-device"
         switch snapshot.phase {
         case .capturing, .recognising: title = "Reading…"
         case .translating, .showing, .complete, .partial:
@@ -85,6 +94,8 @@ struct ToolbarView: View {
         case correctSource(SourceCorrection)
         case download(LanguagePair)
         case toggleSidePanel, togglePeek, pickContent, openAppRules
+        case downloadModel, useSmallerModel
+        case useNow(EngineID)
     }
 
     let model: ToolbarModel
@@ -147,7 +158,7 @@ struct ToolbarView: View {
             Label(model.detail, systemImage: "lock.fill")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .help("Translated by Apple Translation on this Mac")
+                .help("Translated on this Mac. Nothing was sent anywhere.")
         }
     }
 
@@ -166,6 +177,9 @@ struct ToolbarView: View {
                     .help("Choose one window in Apple’s own picker instead")
             }
             if let action = problem.suggestedAction { button(for: action) }
+            if let engine = model.readyNow {
+                Button("Use Local AI Now") { perform(.useNow(engine)) }.buttonStyle(.bordered)
+            }
         }
     }
 
@@ -180,6 +194,10 @@ struct ToolbarView: View {
                 .buttonStyle(.borderedProminent)
         case .openAppRules:
             Button(action.title) { perform(.openAppRules) }.buttonStyle(.bordered)
+        case .downloadModel:
+            Button(action.title) { perform(.downloadModel) }.buttonStyle(.borderedProminent)
+        case .useSmallerModel:
+            Button(action.title) { perform(.useSmallerModel) }.buttonStyle(.borderedProminent)
         case .changeTarget:
             Menu(action.title) { targetItems }.menuStyle(.button).fixedSize()
         case .chooseSource:
@@ -210,6 +228,21 @@ struct ToolbarView: View {
     private var languageMenu: some View {
         Menu {
             Menu("Translate into") { targetItems }
+            Menu("Translate from") {
+                Button {
+                    perform(.correctSource(SourceCorrection(allTo: nil)))
+                } label: {
+                    checked("Detect Automatically", !model.isSourceChosen)
+                }
+                Divider()
+                ForEach(model.sourceChoices, id: \.self) { language in
+                    Button {
+                        perform(.correctSource(SourceCorrection(allTo: language)))
+                    } label: {
+                        checked(language.displayName(), model.isSourceChosen && model.source?.isSameLanguage(as: language) == true)
+                    }
+                }
+            }
             if let source = model.source {
                 Menu("\(source.displayName()) is wrong") {
                     ForEach(model.sourceChoices.filter { !$0.isSameLanguage(as: source) }, id: \.self) { language in
@@ -232,12 +265,12 @@ struct ToolbarView: View {
             Button {
                 perform(.changeTarget(language))
             } label: {
-                if model.target?.isSameLanguage(as: language) == true {
-                    Label(language.displayName(), systemImage: "checkmark")
-                } else {
-                    Text(language.displayName())
-                }
+                checked(language.displayName(), model.target?.isSameLanguage(as: language) == true)
             }
         }
+    }
+
+    @ViewBuilder private func checked(_ title: String, _ isOn: Bool) -> some View {
+        if isOn { Label(title, systemImage: "checkmark") } else { Text(title) }
     }
 }

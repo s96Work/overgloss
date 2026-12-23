@@ -21,7 +21,7 @@ public struct ScreenCaptureService: ScreenCapturing {
 
     private static func capture(_ target: CaptureTarget) async throws -> [CapturedImage] {
         if case .window(let window) = target { return [try await picture(of: window)] }
-        let (frames, windows) = await MainActor.run { (DisplayList.frames(), ScreenWindowList.windows()) }
+        let (frames, visible) = await MainActor.run { (DisplayList.frames(), DisplayList.visibleFrames()) }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let ourselves = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         var images: [CapturedImage] = []
@@ -37,12 +37,15 @@ public struct ScreenCaptureService: ScreenCapturing {
             configuration.showsCursor = false
             configuration.captureResolution = .best
             configuration.colorSpaceName = CGColorSpace.sRGB
+            // Looked up right before the picture, so that both show the same moment.
+            let windows = await MainActor.run { ScreenWindowList.windows() }
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
             let geometry = DisplayGeometry(id: display.displayID, frame: frame, scale: scale)
+            let dock = visible[display.displayID].flatMap { geometry.dock(visible: $0) }
             images.append(
                 CapturedImage(
                     source: CGImagePixels(image), placement: ImagePlacement(display: geometry),
-                    apps: windows.map { AppArea(frame: geometry.pixels(fromGlobal: $0.frame), app: $0.app) }))
+                    windows: ScreenWindowList.areas(windows, on: geometry), dock: dock))
         }
         guard !images.isEmpty else { throw OverglossError.captureFailed }
         return images
@@ -90,7 +93,7 @@ public struct ScreenCaptureService: ScreenCapturing {
             try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration))
         let whole = CapturedImage(
             source: image, placement: ImagePlacement(display: display, origin: pixels.origin),
-            apps: [AppArea(frame: CGRect(origin: .zero, size: image.size), app: app)])
+            windows: [AppArea(frame: CGRect(origin: .zero, size: image.size), app: app)])
         let seen = CGRect(origin: .zero, size: display.pixelSize).offsetBy(dx: -pixels.minX, dy: -pixels.minY)
             .intersection(CGRect(origin: .zero, size: image.size)).integral
         guard let part = whole.cropped(to: seen) else { throw OverglossError.captureFailed }
@@ -104,6 +107,13 @@ public enum DisplayList {
     public static func frames() -> [CGDirectDisplayID: CGRect] {
         Dictionary(
             NSScreen.screens.compactMap { screen in screen.displayNumber.map { ($0, screen.frame) } },
+            uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Without the menu bar and the Dock.
+    static func visibleFrames() -> [CGDirectDisplayID: CGRect] {
+        Dictionary(
+            NSScreen.screens.compactMap { screen in screen.displayNumber.map { ($0, screen.visibleFrame) } },
             uniquingKeysWith: { first, _ in first })
     }
 

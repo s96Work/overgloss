@@ -23,6 +23,14 @@ This is strict for `OverglossCore` and the engine adapters. Drawing and permissi
 
 Hosted CI machines usually cannot grant Screen Recording or approve Apple's language downloads. Those tests run on the developer's own Mac before each merge (`make test-mac`), and capture sits behind a protocol so everything else runs without it.
 
+The local AI is tested in three steps. The rules around it run everywhere, with a scripted helper. llama.cpp itself runs with a tiny model that the test makes. The real 1.8B runs on Linux in the *Local AI* workflow (contract suite and printed samples), and inside the built app on the hosted Mac: `scripts/test-local-ai.sh` downloads it with the app's own downloader, puts a dialog on the screen, and translates it. To run it yourself: `scripts/deps/build-llama.sh`, `scripts/fetch-model.sh models`, then `OVERGLOSS_MODEL=models/Hy-MT3-1.8B-Q8_0.gguf swift test --no-parallel --filter RealModel`.
+
+To compare ways of asking the model, add `OVERGLOSS_QUALITY` (`current`, `plain`, `greedy`, `chinese`, `dates`, `spelled` or `blocks`) and use `--filter Quality`. It counts right and wrong weekdays, months and number words against the system's own names. It says nothing about style.
+
+CI runs the Linux tests one after another (`--no-parallel`). Some measure time, and fail on a busy machine.
+
+`[no mac]` in a commit message keeps a push to a phase branch from using a Mac.
+
 `scripts/test.sh` runs the tests and fails when they stop half way. `swift test` alone reports success then: a posted mouse event once stopped the main run loop, which ends the process with status 0.
 
 Hosted Mac time is limited while the repository is private, so the Mac job runs on pushes to phase branches that change code, not on every pull request. The core runs on Linux for every pull request.
@@ -169,7 +177,7 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 ## Privacy checks
 
-- CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. A search can always be fooled, so the sandbox without a network right is the real guard. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right.
+- CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. A search can always be fooled, so the real guard is the sandbox: the helper, which runs the AI, has no network right. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-sandbox.sh` signs a tiny program that tries to connect with the helper's rights (must be blocked) and with the app's (must be allowed). It also asks the helper from another program (must be refused), and `scripts/test-local-ai.sh` checks that the running helper is in a sandbox and has no socket.
 - Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. This can't show what macOS itself sends.
 - After a test run, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
 - Copied text is marked for this Mac only.

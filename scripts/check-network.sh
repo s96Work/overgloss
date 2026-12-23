@@ -29,29 +29,44 @@ fi
 
 if [ $# -gt 0 ]; then
   app="$1"
+  helper="$app/Contents/XPCServices/app.overgloss.mac.helper.xpc"
+  symbols='OBJC_CLASS_\$_(NSURLConnection|WKWebView|NSTask|NSAppleScript)|nw_[a-z_]+|CFSocket|CFHTTP|CFStreamCreatePairWithSocket'
+  symbols+='|CFReadStreamCreateForHTTP|socket$|connect$|getaddrinfo$|curl_'
+  # What Sources/Egress needs. The source check above keeps it in there.
+  downloads='OBJC_CLASS_\$_(NSURLSession|NSMutableURLRequest|NSURLRequest)|URLSession|URLRequest'
+  count=0
   while IFS= read -r binary; do
     file -b "$binary" | grep -q Mach-O || continue
-    # The system frameworks we link to directly.
-    if found="$(otool -L "$binary" | grep -E '/(Network|CFNetwork|WebKit|libcurl[^/]*|libnetwork[^/]*)( |\.|$)')"; then
+    count=$((count + 1))
+    # The system frameworks we link to directly. URLSession lives in CFNetwork, so the app has that one.
+    libraries='Network|WebKit|libcurl[^/]*|libnetwork[^/]*'
+    [ "$binary" = "$app/Contents/MacOS/Overgloss" ] || libraries+='|CFNetwork'
+    if found="$(otool -L "$binary" | grep -E "/($libraries)( |\.|$)")"; then
       echo "$binary links to a network library:" >&2
       echo "$found" >&2
       failed=1
     fi
-    if found="$(nm -u "$binary" 2>/dev/null | grep -E \
-      '_(OBJC_CLASS_\$_(NSURLSession|NSMutableURLRequest|NSURLRequest|NSURLConnection|WKWebView|NSTask|NSAppleScript)|nw_[a-z_]+|CFSocket|CFHTTP|CFStreamCreatePairWithSocket|CFReadStreamCreateForHTTP|socket$|connect$|getaddrinfo$|curl_)|URLSession|URLRequest|4DataV10contentsOf')"; then
+    forbidden="_($symbols)|4DataV10contentsOf"
+    [ "$binary" = "$app/Contents/MacOS/Overgloss" ] || forbidden+="|$downloads"
+    if found="$(nm -u "$binary" 2>/dev/null | grep -E "$forbidden")"; then
       echo "$binary uses network calls:" >&2
       echo "$found" >&2
       failed=1
     fi
   done < <(find "$app" -type f)
+  [ "$count" = 2 ] || { echo "Expected two programs in $app, the app and its helper. Found $count." >&2; failed=1; }
+
   # Read it all first: with pipefail, "grep -q" leaving early would look like "not found".
-  rights="$(codesign -d --entitlements - --xml "$app" 2>/dev/null || true)"
-  if grep -q 'com.apple.security.network' <<< "$rights"; then
-    echo "$app may use the network, by its entitlements. Nothing needs that yet." >&2
-    failed=1
-  fi
-  if ! grep -q 'com.apple.security.app-sandbox' <<< "$rights"; then
-    echo "$app is not sandboxed." >&2
+  rights() { codesign -d --entitlements - --xml "$1" 2>/dev/null || true; }
+  app_rights="$(rights "$app")" helper_rights="$(rights "$helper")"
+  for name in app helper; do
+    [ "$name" = app ] && list="$app_rights" || list="$helper_rights"
+    grep -q 'com.apple.security.app-sandbox' <<< "$list" || { echo "The $name is not sandboxed." >&2; failed=1; }
+    grep -q 'com.apple.security.network.server' <<< "$list" && { echo "The $name may accept connections." >&2; failed=1; }
+  done
+  # The helper reads text from the screen, so it must not be able to send anything.
+  if grep -q 'com.apple.security.network' <<< "$helper_rights"; then
+    echo "The helper may use the network, by its entitlements." >&2
     failed=1
   fi
 fi

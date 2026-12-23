@@ -97,7 +97,7 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 - Vision reads our Korean and English interface lines, and eight more languages, within the 2% limit, in light and dark mode.
 - Languages are right for all lines of the test set. Titles, paragraphs, columns, menus and dialogs are grouped as intended.
 - The whole path on a real screen: Korean text in a TextEdit window is captured, read, and covered in place by the overlay. `Esc` closes it. The translations in this test are prepared ones.
-- The app builds, is signed ad hoc, runs in its sandbox without the network right, and reads our sample dialogs there.
+- The app builds, is signed ad hoc, runs in its sandbox, and reads our sample dialogs there.
 - Every screen of setup, settings and the toolbar draws its text in light and dark mode.
 - The whole app with posted keys and clicks (`LiveTests.swift`): both shortcuts, dragging an area, menus and tooltips in front of the overlay, `⌘C`, `Esc`, and macOS's own question before a download. The CI log holds pictures of every setup step, every settings page and nine kinds of overlay.
 
@@ -110,7 +110,7 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 - [ ] Two displays, a Retina display, a full-screen app
 - [ ] VoiceOver
 - [ ] `scripts/make-signing-cert.sh`, and the permission surviving an update ([S1](spikes/S1.md))
-- [ ] A network monitor shows no connections
+- [ ] A network monitor shows no connections, apart from a model download the user started
 - [ ] Text in real app windows, instead of text we drew
 
 **Known limits:** Korean words split in the middle of a longer word get a space. The app speaks English only.
@@ -129,6 +129,32 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 **Done when** an English dialog appears in Bengali with the network off, within the limit S4 set, and the contract suite passes.
 
 **Then share a preview** with 5 to 10 people who speak these languages. Fluent testers are the scarcest thing this project needs, so find them early.
+
+### Status of phase 2a
+
+The code for F13 and F14 is written, and the contract suite passes with the real 1.8B.
+
+**Checked on GitHub's hosted Mac (macOS 26.7)**, with the built and signed app (`scripts/test-local-ai.sh`):
+
+- The app downloaded the 1.8B (1.9 GB) from huggingface.co itself, paused and resumed on the way, and accepted it by its SHA-256.
+- The helper loaded it from the app's open file, in its own sandbox. A program signed with the helper's rights can't connect, one with the app's rights can (`scripts/test-sandbox.sh`).
+- An English dialog of another program was read from the screen and covered in place in Bengali and in Korean, with partial text on the way: "Do you want to keep the changes you made to this document?" became "আপনি কি এই নথিতে আপনার করা পরিবর্তনগুলো রাখতে চান?" and "이 문서에 적용한 변경 사항을 유지하시겠습니까?". The CI log holds the pictures.
+- A killed helper starts again, a cancelled request stops within 2 seconds, and the model can be released.
+- About 40 tokens a second on the processor. The hosted Mac has no real GPU.
+- Bengali, Khmer, Burmese and Urdu lines stay inside their boxes and apart from each other.
+
+**Checked on Linux:** the rules for downloads against a local server, the choice of engine and model, prompts, answer checks, and llama.cpp with a tiny model. The *Local AI* workflow adds the real 1.8B.
+
+**Not checked by anyone yet.** These need a person at a real Mac:
+
+- [ ] Quality: 30 strings rated by a Bengali speaker and by a speaker of one more language ([S4](spikes/S4.md#still-open-for-the-owner))
+- [ ] Speed on a real GPU, cold and warm, and whether the numbers behind "offer the 7B" fit
+- [ ] The 7B and the 30B. Their sizes and checksums come from the publisher's site; nobody has loaded them in the app
+- [ ] The buttons for download, pause, resume and remove under a real mouse, and a download over a bad connection
+- [ ] A translation with the network off, after the model is there
+- [ ] Automatic choice next to real Apple languages: the hosted Mac has none
+
+**Known limits:** Text that is only partly covered or cut by another window is translated as far as it is visible. The model has small mistakes that no check finds, such as "free of charge" for a room that is free; S4 lists some. A wrong weekday or month is caught only when the system's own names for it can be found in the answer.
 
 ## Phase 2b: read more scripts (L)
 

@@ -20,6 +20,10 @@ public enum OverglossError: Error, Sendable, Equatable {
     case pairNotDownloaded(from: LanguageTag, to: LanguageTag)
     /// The user said never to translate this app.
     case appExcluded
+    /// The local AI could do it, once its model is here. `bytes` is the size of the suggested one.
+    case aiModelMissing(from: LanguageTag?, to: LanguageTag, bytes: Int64)
+    /// The Mac has too little free memory for the model in use.
+    case lowMemory(canUseSmallerModel: Bool)
     case engineFailed
     case badResponse
     case cancelled
@@ -32,6 +36,8 @@ public enum OverglossError: Error, Sendable, Equatable {
         case chooseSource
         case download(from: LanguageTag, to: LanguageTag)
         case openAppRules
+        case downloadModel
+        case useSmallerModel
 
         public var title: String {
             switch self {
@@ -39,8 +45,9 @@ public enum OverglossError: Error, Sendable, Equatable {
             case .tryAgain: "Try Again"
             case .changeTarget: "Change Target"
             case .chooseSource: "Choose Language"
-            case .download: "Download…"
+            case .download, .downloadModel: "Download…"
             case .openAppRules: "Change"
+            case .useSmallerModel: "Use the Smaller Model"
             }
         }
     }
@@ -65,6 +72,10 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .pairNotDownloaded(let from, let to):
             "\(from.displayName()) to \(to.displayName()) isn’t downloaded yet."
         case .appExcluded: "You chose never to translate this app."
+        case .aiModelMissing(let from, let to, let bytes):
+            "\(from.map { "\($0.displayName()) to \(to.displayName())" } ?? to.displayName()) needs the AI model (\(ByteText.short(bytes)))."
+        case .lowMemory(let canUseSmallerModel):
+            canUseSmallerModel ? "Not enough free memory for this AI model." : "Not enough free memory. Close some apps and try again."
         case .engineFailed: "The translation failed."
         case .badResponse: "The translation came back damaged, so the original is shown."
         case .cancelled: "Cancelled."
@@ -80,6 +91,16 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .unknownSource: .chooseSource
         case .pairNotDownloaded(let from, let to): .download(from: from, to: to)
         case .appExcluded: .openAppRules
+        case .aiModelMissing: .downloadModel
+        case .lowMemory(let canUseSmallerModel): canUseSmallerModel ? .useSmallerModel : .tryAgain
+        }
+    }
+
+    /// Something has to be downloaded first. Another engine may be able to do it right away.
+    public var isAboutDownload: Bool {
+        switch self {
+        case .pairNotDownloaded, .aiModelMissing: true
+        default: false
         }
     }
 
@@ -97,6 +118,8 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .unsupportedPair: "route.unsupported"
         case .pairNotDownloaded: "route.download"
         case .appExcluded: "app.excluded"
+        case .aiModelMissing: "route.model"
+        case .lowMemory: "engine.memory"
         case .engineFailed: "engine.failed"
         case .badResponse: "engine.response"
         case .cancelled: "job.cancelled"

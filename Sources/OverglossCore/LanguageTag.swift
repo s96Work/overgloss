@@ -73,11 +73,10 @@ public struct LanguageTag: Hashable, Sendable, Codable {
 
     /// The name shown to the user, in the given locale.
     public func displayName(in locale: Locale = Locale(identifier: "en")) -> String {
-        if languageCode == "zh" {
-            let isEnglish = locale.language.languageCode?.identifier == "en"
-            if isEnglish {
-                return variantScript == "Hant" ? "Chinese (Traditional)" : "Chinese (Simplified)"
-            }
+        if locale.language.languageCode?.identifier == "en" {
+            if languageCode == "zh" { return variantScript == "Hant" ? "Chinese (Traditional)" : "Chinese (Simplified)" }
+            // The system says "Bangla". The rest of the app and its documents say Bengali.
+            if languageCode == "bn" { return "Bengali" }
         }
         return locale.localizedString(forIdentifier: bcp47) ?? bcp47
     }

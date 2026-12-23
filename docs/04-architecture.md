@@ -72,6 +72,8 @@ Cloud engines, if added after 1.0, would join the translation engines and use th
 | OCR router | Reads with Vision, then Tesseract where Vision failed or can't be trusted | Run models that no ticked language needs |
 | Engine router | Apple if it supports the pair, else the local AI | Move to a less private tier |
 | Layout planner | Works out font size, weight, alignment, colour and box for each translation | Draw |
+| Local AI engine | Writes the prompts, checks the answers, tries again once | Know how the model runs, or use the network |
+| Helper process | Loads a model, runs one request at a time, stops it, frees memory | Open files, use the network, know about languages |
 | Egress gateway | Every HTTP request, against a fixed host list | Be bypassed (enforced in CI) |
 
 ## One translation, start to finish
@@ -109,6 +111,31 @@ sequenceDiagram
     Overlay->>Core: Discard images and text
 ```
 
+## Inside the local AI
+
+```mermaid
+flowchart LR
+    subgraph App["Overgloss: sandbox, outgoing network"]
+        E["EngineLlama<br/>prompts, checks, retry"] --> S["ModelSession<br/>load, crash recovery, speed"]
+        S --> X[XPCHelper]
+        L["LocalAI<br/>which models are here"] --> D["Egress<br/>download, checksum"]
+        D --> F[(Model files)]
+        S -. opens .-> F
+    end
+    subgraph Proc["Helper process: sandbox, no network, no files"]
+        H["ModelHost<br/>queue, cancel, idle release"] --> C["llama.cpp"]
+    end
+    X -- "XPC: open file, prompt" --> H
+    H -- "text so far, answer" --> X
+```
+
+1. The engine router picks Hy-MT3 for a block group. The engine writes one prompt for each block.
+2. The session sends it. If the helper says that no model is loaded, the session opens the model file, passes the **open file**, and asks again.
+3. The helper runs requests one after the other, and sends the text written so far about 16 times a second.
+4. The engine shows that text unless it looks wrong, checks the finished answer, and tries once more if a check fails. After that the original stays.
+5. If the helper crashes, macOS starts a new one and the request is repeated once. If it says nothing for 60 seconds, the app ends it.
+6. After 5 minutes without a request, or on a memory warning, the helper frees the model.
+
 ## Privacy boundary
 
 ```mermaid
@@ -137,7 +164,7 @@ macOS may move any memory to its swap file. We can't prevent that.
 
 | Request | When |
 |---|---|
-| Model download (AI or Tesseract) | User clicks Download; file verified by SHA-256 |
+| Model download (the AI's now, Tesseract's in phase 2b) | User clicks Download or Resume; file verified by SHA-256 |
 | New-version check | Only if the user agrees during setup |
 | Chosen cloud provider (after 1.0) | Cloud mode is on and the user translates |
 
@@ -188,15 +215,20 @@ overgloss/
     OverglossApp/         menu bar item, area selector, overlay, setup, settings
     EngineApple/
     OverglossTestSupport/ fakes and the engine contract, used by tests only
-    EngineLlama/          phase 2a, like the four below
-    OCRTesseract/         Tesseract wrapper
-    Helper/               the no-network process hosting both
+    EngineLlama/          the local AI, seen from the app: models, prompts, answer checks, XPC client
+    HelperCore/           what app and helper say to each other, and the helper's work without llama.cpp
+    LlamaNative/          the C++ around llama.cpp
+    LlamaRuntime/         the same as a Swift class
+    Helper/               the no-network process; phase 2b adds Tesseract to it
     Egress/               the only network code: downloads, later cloud
+    OCRTesseract/         Tesseract wrapper (phase 2b)
     EngineCloud/          after 1.0
   Tests/
     CoreTests/            fast, run on Linux and macOS
     MacTests/             need a Mac; fixtures are drawn when the tests run
-    EngineContractTests/  the same suite run against every engine
+    EgressTests/          downloads from a small server on this computer
+    HelperTests/          the helper's work, and llama.cpp with a tiny model made by the test
+    EngineLlamaTests/     prompts, checks, the engine contract; the real model when it is there
   tools/
     spikes/               throwaway experiments
     quality/              Python scripts for accuracy reports
@@ -256,6 +288,16 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D25 | We build Hy-MT3's chat format ourselves | llama.cpp picks the wrong one for the 1.8B |
 | D26 | Short blocks use the vendor's **Chinese** background prompt | The English one ended up in the translation in 9 of 20 tries, the Chinese one in none |
 | D27 | Dark images are inverted before Tesseract | Bengali with English went from 9.0% wrong to 1.2%, Hebrew from 7.7% to 0 |
+
+### Changes made while building phase 2a
+
+| # | Decision | Why |
+|---|---|---|
+| D28 | The helper gets finished prompts and returns raw text. All rules about languages, prompts and checks stay in the app | They can be tested on Linux, and the process that runs C++ stays small |
+| D29 | llama.cpp is optional in `Package.swift`: without the built library, everything but the helper builds | `swift test` keeps working on a fresh checkout |
+| D30 | A model's ID holds its revision | A new file can't inherit the old one's speed or cached translations |
+| D31 | Marks such as `<think>` in screen text are taken apart before the model sees them | llama.cpp leaves out control tokens in plain text, but not tokens a model's makers added themselves |
+| D32 | "Use local AI now" counts for one translation | The order of the engines stays what the user set |
 
 ### D1: why not Vue and Tauri, given your stack?
 

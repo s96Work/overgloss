@@ -7,6 +7,14 @@ if CommandLine.arguments.contains("--self-test") {
         exit(passed ? 0 : 1)
     }
     RunLoop.main.run()
+} else if CommandLine.arguments.contains("--self-test-ai") {
+    // The same for the local AI, with the real helper. Used by scripts/test-local-ai.sh.
+    NSApplication.shared.setActivationPolicy(.accessory)
+    Task {
+        let passed = await LocalAISelfTest(usesScreen: CommandLine.arguments.contains("--screen")).run()
+        exit(passed ? 0 : 1)
+    }
+    NSApplication.shared.run()
 } else {
     let application = NSApplication.shared
     let delegate = AppDelegate()
