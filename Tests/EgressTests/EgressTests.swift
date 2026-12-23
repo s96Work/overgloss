@@ -302,6 +302,7 @@ struct DownloaderTests {
             process.waitUntilExit()
             #expect(process.terminationStatus == 0)
         }
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
         try hdiutil(["create", "-quiet", "-size", "4m", "-fs", "HFS+", "-volname", "small", image])
         try hdiutil(["attach", "-quiet", "-nobrowse", "-mountpoint", disk.path, image])
         defer { try? hdiutil(["detach", "-quiet", "-force", disk.path]) }

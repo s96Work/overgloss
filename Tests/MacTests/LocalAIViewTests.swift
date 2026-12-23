@@ -79,16 +79,16 @@ struct LocalAIViewTests {
         let small = ModelCatalog.small, medium = ModelCatalog.medium, helper = CannedHelper()
         let ai = try ai([(small, 1), (medium, 1)], speeds: [small.id: 40, medium.id: 15], helper: helper)
         #expect(ai.inUse == medium)
-        let folder = folder
+        let file = folder.appendingPathComponent(small.fileName).path
         helper.onUnload = {
             await MainActor.run {
                 #expect(ai.state(of: small) == .notDownloaded)
-                #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(small.fileName).path))
+                #expect(FileManager.default.fileExists(atPath: file))
             }
         }
         await ai.remove(small)
         #expect(helper.unloads == 1 && ai.inUse == medium)
-        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent(small.fileName).path))
+        #expect(!FileManager.default.fileExists(atPath: file))
     }
 
     @Test("18: a target Apple lacks needs the AI model, also without any language to read")
