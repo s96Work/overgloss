@@ -29,7 +29,8 @@ struct DrawnScreen {
     static let folder = ProcessInfo.processInfo.environment["OVERGLOSS_SCREENS"].map { URL(fileURLWithPath: $0) }
 
     #if os(macOS)
-    static let canDraw = true
+    /// In a debug build this would take half an hour, so it has to be asked for.
+    static let canDraw = ProcessInfo.processInfo.environment["OVERGLOSS_MEASURE"] != nil
     private static let drawn = MacScreens.all()
     #else
     static var canDraw: Bool { folder != nil }

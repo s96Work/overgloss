@@ -88,9 +88,38 @@ jobs:
       - name: Test
         env:
           OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
-          OVERGLOSS_READING_DATA: ${{ github.workspace }}/reading-data
         # One at a time: reading pictures keeps this small machine too busy for tests that measure time.
         run: scripts/test.sh --skip-build --no-parallel
+      - name: Measure finding and reading lines in 22 languages
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          OVERGLOSS_MEASURE: 1
+          OVERGLOSS_DETAILS: 1
+          OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
+          OVERGLOSS_READING_DATA: ${{ github.workspace }}/reading-data
+        # Optimised, as the app is: this is about pixels.
+        run: scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter 'ReadingTests\.(Finding|Whole)Report'
+      - name: Compare language data
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        env:
+          OVERGLOSS_MEASURE: 1
+          OVERGLOSS_MODELS: ${{ github.workspace }}/reading-candidates
+          OVERGLOSS_SIZES: 2,3
+        run: |
+          mkdir -p reading-candidates && cd reading-candidates
+          get() { [ -f "$1.$2.traineddata" ] || curl -fsSL -o "$1.$2.traineddata" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_$2/$3/$1.traineddata"; }
+          for name in eng pan ell hin fas urd khm hye sin guj mya amh lao mar ben; do
+            get $name fast 87416418657359cb625c412a48b6e1d6d41c29bd
+            get $name best e12c65a915945e4c28e237a9b52bc4a8f39a0cec
+          done
+          cd ..
+          lab=""
+          for pair in pa:pan el:ell hi:hin fa:fas ur:urd km:khm hy:hye si:sin gu:guj my:mya am:amh lo:lao mr:mar; do
+            lab+="$pair.fast+eng.fast,$pair.best+eng.fast,"
+          done
+          OVERGLOSS_LAB="${lab}hi:mar.fast+eng.fast,bn:ben.fast+eng.fast,bn:ben.best+eng.fast" scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter 'ReadingTests\.Lab'
       - name: Assemble the app
         if: always()
         run: scripts/build-app.sh
