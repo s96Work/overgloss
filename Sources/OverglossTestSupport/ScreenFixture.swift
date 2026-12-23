@@ -351,7 +351,7 @@ public struct ScreenFixture: Sendable {
         } + [button("다시 시도", CGRect(x: 30, y: 90, width: 72, height: 24)), button("확인", CGRect(x: 110, y: 90, width: 40, height: 24))]
         return ScreenFixture(
             name: "narrow", size: CGSize(width: 480, height: 150), elements: buttons.map(\.0), plates: buttons.map(\.1),
-            answers: ["취소": "Cancel", "저장": "Save", "설정": "Preferences", "삭제": "Delete", "다시": "Try again later", "확인": "OK"])
+            answers: ["취소": "Cancel", "저장": "Save", "설정": "Preferences", "삭제": "Delete", "다시": "Try it again", "확인": "OK"])
     }()
 
     /// The blue of macOS's default buttons, on which white has a contrast of only 4.

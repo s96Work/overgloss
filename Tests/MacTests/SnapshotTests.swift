@@ -188,9 +188,11 @@ extension WindowTests {
             }
         }
 
+        private nonisolated static let untuned = ["সংরক্ষণ করুন", "फ़ाइल सहेजें", "שמירת הקובץ", "Αποθήκευση", "រក្សាទុក", "محفوظ کریں"]
+
         @Test("bold text has thicker strokes than normal text in every script and size")
         func strokes() throws {
-            for text in ["Save the file", "ÜBERSICHT", "저장하지 않으면", "変更を保存", "ファイルを開く", "Сохранить", "الإعدادات", "การตั้งค่า"] {
+            for text in ["Save the file", "ÜBERSICHT", "저장하지 않으면", "変更を保存", "ファイルを開く", "Сохранить", "الإعدادات", "การตั้งค่า"] + Self.untuned {
                 for size: CGFloat in [11, 13, 18, 28] {
                     for (scale, isDark) in [(1, false), (2, false), (1, true), (2, true)] as [(CGFloat, Bool)] {
                         let shares = try [NSFont.Weight.regular, .medium, .semibold, .bold].map { weight in
@@ -199,8 +201,9 @@ extension WindowTests {
                                 size: CGSize(width: 400, height: 60),
                                 lines: [Page.Line(text: text, origin: CGPoint(x: 20, y: 14), font: font)], isDark: isDark, scale: scale)
                             let drawn = NSAttributedString(string: text, attributes: [.font: font]).size()
+                            // Vision's boxes start between two pixels.
                             let box = CGRect(
-                                x: 20 * scale, y: 14 * scale, width: drawn.width * scale, height: drawn.height * scale)
+                                x: 20 * scale - 0.37, y: 14 * scale + 0.61, width: drawn.width * scale, height: drawn.height * scale)
                             let source = page.image().source
                             let colors = try #require(ColorSampler.colors(of: box, in: source))
                             let found = AppearanceReader.read(box, isVertical: false, colors: colors, in: source)
@@ -212,7 +215,8 @@ extension WindowTests {
                         let isBold = shares.map {
                             FontEstimate.isBold(strokeWidth: $0 * size * scale, fontSize: size * scale, text: text, isLightOnDark: isDark)
                         }
-                        #expect(!isBold[0] && isBold[3], "\(text) \(size) at \(scale)x \(isDark ? "dark" : "light")")
+                        // Nobody set limits for these scripts. Bold may look normal there, but not the other way round.
+                        #expect(!isBold[0] && (isBold[3] || Self.untuned.contains(text)), "\(text) \(size) at \(scale)x \(isDark ? "dark" : "light")")
                     }
                 }
             }

@@ -7,6 +7,9 @@ final class OverlayPanel: NSPanel {
     /// Returns true when it used the key.
     var onKeyEquivalent: (NSEvent) -> Bool = { _ in false }
 
+    /// Gets every key before the view with the focus does. Returns true when it used the key.
+    var onKeyDown: (NSEvent) -> Bool = { _ in false }
+
     /// Called when a modifier key goes down or up.
     var onModifiers: (NSEvent.ModifierFlags) -> Void = { _ in }
 
@@ -48,6 +51,7 @@ final class OverlayPanel: NSPanel {
     /// Seen here, whichever view has the focus.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .flagsChanged { onModifiers(event.modifierFlags) }
+        if event.type == .keyDown, onKeyDown(event) { return }
         super.sendEvent(event)
     }
 

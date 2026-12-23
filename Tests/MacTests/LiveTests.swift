@@ -289,6 +289,20 @@ extension WindowTests.ScreenTests {
         #expect(await wait(3) { controller.overlay.sidePanel.query == "pass" })
         #expect(controller.overlay.sidePanel.visible.count == 1)
         if let screen = NSScreen.screens.first?.frame { try photograph(CGRect(origin: .zero, size: screen.size), "live-side-panel") }
+        // Down into the rows and copy that one, back with ⌘F, and out again with Tab.
+        let focused = { self.overlayPanels.first?.firstResponder }
+        press(0x7D, [.maskSecondaryFn, .maskNumericPad])
+        #expect(await wait(2) { controller.overlay.sidePanel.selection.count == 1 && !(focused() is NSTextView) })
+        press(8, .maskCommand)
+        await pump(0.3)
+        #expect(NSPasteboard.general.string(forType: .string) == "Enter your password again")
+        press(0x03, .maskCommand)
+        #expect(await wait(2) { focused() is NSTextView })
+        press(0x30)
+        #expect(await wait(2) { !(focused() is NSTextView) })
+        print("LIVE after Tab: \(focused().map { "\(type(of: $0))" } ?? "nothing")")
+        press(0x03, .maskCommand)
+        #expect(await wait(2) { focused() is NSTextView })
         press(53)
         #expect(await wait(3) { controller.overlay.sidePanel.query.isEmpty })
         #expect(controller.overlay.isVisible)

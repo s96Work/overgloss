@@ -83,6 +83,20 @@ extension WindowTests {
             #expect(press("f", .command, in: panel))
             for _ in 0..<40 where !(panel.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(50)) }
             #expect(panel.firstResponder is NSTextView)
+            // The down arrow leaves the field for the first row that was found.
+            func down() throws -> NSEvent {
+                try #require(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0,
+                        windowNumber: panel.windowNumber, context: nil, characters: "\u{F701}", charactersIgnoringModifiers: "\u{F701}",
+                        isARepeat: false, keyCode: 125))
+            }
+            overlay.sidePanel.query = "settings"
+            panel.sendEvent(try down())
+            #expect(overlay.sidePanel.selection == Set(overlay.sidePanel.visible.prefix(1).map(\.id)))
+            for _ in 0..<40 where panel.firstResponder is NSTextView { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(!(panel.firstResponder is NSTextView), "\(String(describing: panel.firstResponder))")
+            overlay.sidePanel.query = ""
             // Hidden and opened again by its button, it leaves the focus alone.
             overlay.change(style: .inPlace)
             #expect(overlay.sidePanelView == nil && overlay.sidePanel.searchRequests == 0)
@@ -101,7 +115,16 @@ extension WindowTests {
             #expect(canvas.marked == [row.id])
             #expect(press("c", .command, in: panel))
             #expect(NSPasteboard.general.string(forType: .string) == row.translation)
+            // A search narrows what is copied, and one without a match leaves the clipboard alone.
+            overlay.sidePanel.selection = []
+            overlay.sidePanel.query = "budget"
+            #expect(press("c", .command, in: panel))
+            #expect(NSPasteboard.general.string(forType: .string) == "Budget")
+            #expect(press("c", [.command, .shift], in: panel))
+            #expect(NSPasteboard.general.string(forType: .string) == "예산")
             overlay.sidePanel.query = "zzz"
+            #expect(press("c", .command, in: panel))
+            #expect(NSPasteboard.general.string(forType: .string) == "예산")
             #expect(press("\u{1B}", [], in: panel))
             #expect(overlay.sidePanel.query.isEmpty && overlay.isVisible)
             // With the cursor in the search field, Escape takes this way.

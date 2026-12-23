@@ -170,6 +170,8 @@ final class TranslationController {
     private func translateAgain(correction: SourceCorrection?, insteadOfDownload: EngineID? = nil) {
         flow?.cancel()
         generation = nil
+        // The rules may have changed in Settings meanwhile.
+        overlay.toolbar.appRule.show(overlay.toolbar.appRule.app, model.settings.appRules)
         flow = Task {
             await follow(
                 await model.coordinator.translateAgain(

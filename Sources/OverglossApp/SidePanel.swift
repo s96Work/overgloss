@@ -15,6 +15,8 @@ final class SidePanelModel {
     }
     /// Goes up when the search field should get the focus. 0 when nobody asked since the list opened.
     private(set) var searchRequests = 0
+    /// Goes up when the rows should get the focus.
+    private(set) var rowRequests = 0
     @ObservationIgnored var onSelect: (Set<Int>) -> Void = { _ in }
 
     var visible: [BlockList.Row] { list.matching(query) }
@@ -34,10 +36,17 @@ final class SidePanelModel {
 
     func search() { searchRequests += 1 }
 
+    /// From the search field into the rows, starting at the first.
+    func goToRows() {
+        if selection.isDisjoint(with: visible.map(\.id)), let first = visible.first { selection = [first.id] }
+        rowRequests += 1
+    }
+
     /// The list was hidden. Opened with the mouse next time, it leaves the focus where it is.
     func closed() {
         selection = []
         searchRequests = 0
+        rowRequests = 0
     }
 
     /// The chosen rows, or all of them.
@@ -52,7 +61,8 @@ struct SidePanelView: View {
 
     @Bindable var model: SidePanelModel
     let perform: (Action) -> Void
-    @FocusState private var isSearching: Bool
+    private enum Place { case search, rows }
+    @FocusState private var focus: Place?
 
     init(model: SidePanelModel, perform: @escaping (Action) -> Void) {
         self.model = model
@@ -64,7 +74,7 @@ struct SidePanelView: View {
             HStack(spacing: 10) {
                 TextField("Search", text: $model.query, prompt: Text("Search"))
                     .textFieldStyle(.roundedBorder)
-                    .focused($isSearching)
+                    .focused($focus, equals: .search)
                     .accessibilityLabel("Search original and translation")
                 Menu {
                     Button("Copy Translation") { perform(.copy(model.text(original: false))) }
@@ -93,7 +103,8 @@ struct SidePanelView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Originals and translations")
         // A task also runs when the list has just appeared: ⌘F opens it and searches in one go.
-        .task(id: model.searchRequests) { if model.searchRequests > 0 { isSearching = true } }
+        .task(id: model.searchRequests) { if model.searchRequests > 0 { focus = .search } }
+        .task(id: model.rowRequests) { if model.rowRequests > 0 { focus = .rows } }
     }
 
     @ViewBuilder private var rows: some View {
@@ -115,6 +126,7 @@ struct SidePanelView: View {
                         Button("Copy Original") { perform(.copy(row.original)) }
                     }
             }
+            .focused($focus, equals: .rows)
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
         }

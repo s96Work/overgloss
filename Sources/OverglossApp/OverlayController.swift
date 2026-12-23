@@ -81,6 +81,7 @@ final class OverlayController {
         let panel = OverlayPanel(screen: screen, content: root)
         panel.onCancel = { [weak self] in self?.cancel() }
         panel.onKeyEquivalent = { [weak self] in self?.handleKey($0) ?? false }
+        panel.onKeyDown = { [weak self] in self?.goToRows($0) ?? false }
         panel.onModifiers = { [weak self] in self?.modifiersChanged($0) }
         screens.append(Screenful(panel: panel, root: root, canvas: canvas, display: display))
     }
@@ -267,25 +268,43 @@ final class OverlayController {
             guard toolbar.canCopy else { return false }
             setSidePanel(true)
             sidePanel.search()
-        case ("\u{1B}", []): cancel()
+        // While a word is being composed, in Japanese for example, Escape belongs to the input method.
+        case ("\u{1B}", []):
+            guard searchEditor?.hasMarkedText() != true else { return false }
+            cancel()
         default: return false
         }
         return true
     }
 
+    /// The search field's editor, while the cursor is there.
+    private var searchEditor: NSTextView? { screens.first?.panel.firstResponder as? NSTextView }
+
+    /// The down arrow leads from the search field into the rows it found.
+    private func goToRows(_ event: NSEvent) -> Bool {
+        guard event.specialKey == .downArrow, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+            let editor = searchEditor, !editor.hasMarkedText(), !sidePanel.visible.isEmpty
+        else { return false }
+        sidePanel.goToRows()
+        return true
+    }
+
     private func copyTranslation() {
         guard let snapshot, toolbar.canCopy, !copySearchText() else { return }
-        copy(sidePanel.selection.isEmpty ? snapshot.translatedText : sidePanel.text(original: false))
+        copy(isListNarrowed ? sidePanel.text(original: false) : snapshot.translatedText)
     }
 
     private func copyOriginal() {
         guard let snapshot, !snapshot.blocks.isEmpty else { return }
-        copy(sidePanel.selection.isEmpty ? snapshot.originalText : sidePanel.text(original: true))
+        copy(isListNarrowed ? sidePanel.text(original: true) : snapshot.originalText)
     }
+
+    /// Rows were chosen or searched for, so copying is about those.
+    private var isListNarrowed: Bool { sidePanelView != nil && (!sidePanel.selection.isEmpty || !sidePanel.query.isEmpty) }
 
     /// While typing in the search field, ⌘C is about the marked part of it.
     private func copySearchText() -> Bool {
-        guard let editor = screens.first?.panel.firstResponder as? NSTextView, editor.selectedRange().length > 0,
+        guard let editor = searchEditor, editor.selectedRange().length > 0,
             let part = Range(editor.selectedRange(), in: editor.string)
         else { return false }
         copy(String(editor.string[part]))
@@ -293,6 +312,8 @@ final class OverlayController {
     }
 
     private func copy(_ text: String) {
+        // A search that found nothing must not empty the clipboard.
+        guard !text.isEmpty else { return NSSound.beep() }
         LocalPasteboard.copy(text)
         toolbar.confirmCopy()
         announce("Copied")
