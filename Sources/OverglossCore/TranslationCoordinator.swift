@@ -37,6 +37,8 @@ public actor TranslationCoordinator {
         var readingFailed = false
         /// Some text belongs to an app the user never wants translated.
         var hasExcludedText = false
+        /// Requests to a cloud engine that went out, or may still.
+        var cloudRequests = 0
         var readingDone = false
         var nextID = 0
         let started = ContinuousClock.now
@@ -406,7 +408,10 @@ public actor TranslationCoordinator {
         var isCloud = false
         if case .cloud(let provider) = engine.privacy {
             isCloud = true
-            publish(number) { $0.snapshot.cloudProvider = provider }
+            publish(number) {
+                $0.snapshot.cloudProvider = provider
+                $0.cloudRequests += 1
+            }
         }
         // Fixed for the whole job, also when another model is chosen meanwhile.
         let version = engine.version, glossary = job?.glossary.version ?? 0
@@ -456,6 +461,12 @@ public actor TranslationCoordinator {
         }
         if isCloud, failure == .engineFailed { failure = .cloud(.timedOut) }
         guard isCurrent(number) else { return }
+        if case .cloud(let problem) = failure, problem.isBeforeSending {
+            publish(number) {
+                $0.cloudRequests -= 1
+                if $0.cloudRequests == 0 { $0.snapshot.cloudProvider = nil }
+            }
+        }
         fail(number, remaining.map(\.id).filter { open[$0] != nil }, with: failure)
     }
 

@@ -214,12 +214,12 @@ struct CloudSections: View {
     let model: AppModel
     @State private var isAskingToRemove = false
     @State private var isChangingKey = false
+    @State private var isAskingAboutRetention = false
     @State private var isChoosingApp = false
 
     var body: some View {
-        @Bindable var model = model
         Section {
-            Picker("Model", selection: $model.settings.cloud.model) {
+            Picker("Model", selection: choice) {
                 ForEach(CloudModel.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             LabeledContent("Your key") {
@@ -243,6 +243,11 @@ struct CloudSections: View {
             Text("The key is deleted from this Mac. It stays valid until you delete it in the Claude Console.")
         }
         .sheet(isPresented: $isChangingKey) { CloudSetupView(model: model) }
+        .confirmationDialog("Use Claude Opus 5.6?", isPresented: $isAskingAboutRetention) {
+            Button("Use Opus 5.6") { model.settings.cloud.model = .opus }
+        } message: {
+            Text("With this model, Anthropic keeps the text you send for up to 30 days. This can’t be turned off. It also costs about 40 times as much as Haiku 5.5.")
+        }
         Section {
             LabeledContent {
                 Text("Always").foregroundStyle(.secondary)
@@ -265,6 +270,19 @@ struct CloudSections: View {
         }
         .fileImporter(isPresented: $isChoosingApp, allowedContentTypes: [.application]) { result in
             if case .success(let place) = result, let app = Bundle(url: place)?.bundleIdentifier { add(app) }
+        }
+    }
+
+    /// Haiku's text isn't kept, Opus's is. Whoever agreed to the first hasn't agreed to the second.
+    private var choice: Binding<CloudModel> {
+        Binding {
+            model.settings.cloud.model
+        } set: { new in
+            if new.needsRetention, !model.settings.cloud.model.needsRetention {
+                isAskingAboutRetention = true
+            } else {
+                model.settings.cloud.model = new
+            }
         }
     }
 

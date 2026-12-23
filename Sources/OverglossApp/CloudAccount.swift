@@ -68,6 +68,10 @@ final class CloudAccount {
             used: { [weak self] model, count in Task { @MainActor in self?.onUse(model, count) } })
     }
 
+    /// After an update macOS may ask whether the new version may read the key. Better right after the start than under
+    /// an open overlay. What it says doesn't matter here: a request says it again.
+    func readKeyEarly() async { _ = try? await holder.read() }
+
     /// Tries a pasted key with the fixed test sentence, and keeps it when it works. Without a new one it tries the old one.
     /// Returns whether the engine can be turned on.
     func tryKey(_ pasted: String, model: CloudModel, target: LanguageTag) async -> Bool {

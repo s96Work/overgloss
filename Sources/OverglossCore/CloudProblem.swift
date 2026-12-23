@@ -70,6 +70,14 @@ public enum CloudProblem: Sendable, Equatable {
         }
     }
 
+    /// It happened before anything left the Mac.
+    public var isBeforeSending: Bool {
+        switch self {
+        case .offline, .keyMissing, .keyUnreadable, .tooMuchText: true
+        default: false
+        }
+    }
+
     public var logCode: String {
         switch self {
         case .offline: "cloud.offline"

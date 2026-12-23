@@ -87,6 +87,15 @@ struct CloudCoordinatorTests {
         #expect(await cloud.jobs.count == 1)
     }
 
+    @Test("68: when nothing went out, the job doesn't say that something was sent", arguments: [
+        (CloudProblem.offline, true), (.keyMissing, true), (.keyUnreadable, true), (.tooMuchText(limit: 10_000), true), (.declined, false), (.timedOut, false),
+    ])
+    func nothingSent(problem: CloudProblem, isHere: Bool) async {
+        let cloud = cloud { _, _ in throw OverglossError.cloud(problem) }
+        let last = await finish(await coordinator(cloud).start(preferences: toEnglish) { [shot(["a.b"])] })
+        #expect(last?.problem == .cloud(problem) && (last?.cloudProvider == nil) == isHere)
+    }
+
     @Test("69: what was shown from an answer that ended badly goes away again")
     func takenBack() async {
         let cloud = cloud { job, output in

@@ -366,7 +366,7 @@ A key that belongs to a whole organisation instead of one workspace also needs a
 - `CloudKey` holds it. It prints as `<redacted>`, shows nothing to `dump` or a debugger's mirror, and isn't `Codable`. Only `use { }` gives the letters out: to the gateway and to the Keychain.
 - `KeychainStore` keeps it as a generic password in the **login keychain**, label *Overgloss: Claude API key*. The newer data protection keychain needs an entitlement that only a developer account gives. The login keychain is never synced by iCloud. It is a file encrypted with the login password, and is part of backups.
 - macOS remembers which app wrote it, by signature. With the same self-signed certificate, an update should read it without a question. **With an ad hoc signature every build is a new app, so macOS asks for the login password after each update.** *Deny* gives `keyUnreadable`, with a way to try again or enter the key again.
-- The app reads it at the first request and keeps it in memory until it quits, so macOS asks at most once.
+- The app reads it when it starts, if the engine is on, and keeps it in memory until it quits. So macOS asks at most once, and not while an overlay covers its question.
 - Whether there is a key is looked up without reading it. If it was deleted in Keychain Access, the engine is turned off.
 
 ### Azure Translator, DeepL and others
