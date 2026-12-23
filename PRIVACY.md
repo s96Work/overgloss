@@ -25,7 +25,7 @@ Apart from the history, nothing on your screen, no text and no translation is ev
 
 ## The history
 
-It is **off** until you turn it on in Settings, *Privacy*. While it is off, no history file exists.
+It is **off** until you turn it on in Settings, *Privacy*. Until then, no history file exists.
 
 - It holds text only. Pictures are never saved, nor the name of the app you were in.
 - It holds the text and translation of **everything you translate**. Overgloss can't recognise passwords, private windows or confidential messages: if you translate one, it is saved too. To leave an app out, use the window button in the toolbar and choose *Keep Out of History* or *Never Translate This App*.
@@ -63,5 +63,5 @@ A later version will be able to look for a new version, only after you agree. Th
 2. Look at the helper's permissions: `codesign -d --entitlements - /Applications/Overgloss.app/Contents/XPCServices/app.overgloss.mac.helper.xpc`. The sandbox is on, and there is no `com.apple.security.network` entry. The app itself has one, `network.client`, for the downloads.
 3. Run `scripts/check-network.sh /Applications/Overgloss.app` from the source folder. It fails if there is network code outside `Sources/Egress`, or any in the helper. The same check runs on every change.
 4. Watch the app with a network monitor while you translate.
-5. With the history off, look for its folder: `ls ~/Library/Containers/app.overgloss.mac/Data/Library/Application\ Support/Overgloss/`. There is no `History.noindex`.
+5. If you never turned the history on, look for its folder: `ls ~/Library/Containers/app.overgloss.mac/Data/Library/Application\ Support/Overgloss/`. There is no `History.noindex`.
 6. Settings, *About*, *Diagnostics* shows everything the app has noted, each download request included.

@@ -236,7 +236,8 @@ extension WindowTests {
             func height() -> CGFloat { NSHostingView(rootView: ToolbarView(model: toolbar, perform: { _ in })).fittingSize.height }
             let plain = height()
             speech.read([SpeechPart(text: "Save", language: .english)])
-            #expect(height() > plain + 45, "the message has room for all its lines")
+            // It has two lines, 42 points with the space above. Measured as one line it would get 26.
+            #expect(height() > plain + 35, "the message has room for all its lines")
             #expect(speech.problem == .noVoice(.english) && !speech.isReading)
             try keep(ToolbarView(model: toolbar, perform: { _ in }), "window-speech-missing-\(look)", isDark)
             speech.read([SpeechPart(text: "저장", language: .korean)])

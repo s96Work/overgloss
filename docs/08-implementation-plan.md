@@ -257,7 +257,7 @@ The code for F16, F20 and F21 is written. The cloud engines are not started.
 **Checked:**
 
 - The glossary with the real 1.8B on Linux, in five languages: it uses the wished words, and also where they don't fit ([measurements](06-technical-design.md#glossary)). An entry can be limited to whole texts for that reason.
-- On GitHub's hosted Mac (macOS 26.7): the glossary answers a button that Vision read; the system finds words in Chinese, Japanese and Thai; the history writes no file while it is off, and an app that is left out stays out, over the whole path from a picture to the file; the file and its folder are left out of backups; `⌘R`, `⇧⌘R`, `Esc` and a block's own menu start and stop reading; one of the Mac's own voices speaks two words and says when it is done.
+- On GitHub's hosted Mac (macOS 26.7): the glossary answers a button that Vision read; the system finds words in Japanese and Thai; the history writes no file while it is off, and an app that is left out stays out, over the whole path from a picture to the file; the file and its folder are left out of backups; `⌘R`, `⇧⌘R`, `Esc` and a block's own menu start and stop reading; one of the Mac's own voices speaks two words and says when it is done.
 
 **Not checked by anyone yet:**
 
