@@ -33,7 +33,7 @@ struct DrawnScreen {
     #if os(macOS)
     /// In a debug build this would take half an hour, so it has to be asked for.
     static let canDraw = ProcessInfo.processInfo.environment["OVERGLOSS_MEASURE"] != nil
-    private static let drawn = MacScreens.all(round: ProcessInfo.processInfo.environment["OVERGLOSS_ROUND"].flatMap(Int.init) ?? 0)
+    private static let drawn = MacScreens.all(round: MacScreens.round)
     #else
     static var canDraw: Bool { folder != nil }
     #endif

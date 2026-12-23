@@ -32,6 +32,9 @@ struct MacScreens {
         }
     }
 
+    /// The one to measure now.
+    static let round = ProcessInfo.processInfo.environment["OVERGLOSS_ROUND"].flatMap(Int.init) ?? 0
+
     /// Every round has other words in other places. What was tuned on one round is measured on another.
     static func all(round: Int) -> [DrawnScreen] {
         var codes: [String] = []
