@@ -112,9 +112,15 @@ struct LiveClipTests {
         let clip = name == "chat" ? Self.chat : Self.subtitles
         let reader = ClipReader(.many, seed: 5)
         let stage = LiveStage(size: clip.size, reader: reader, isOverlayCaptured: false)
-        var draws: [Int: [(time: Double, text: String, with: [Int])]] = [:], nonsense: [String] = [], waits: [Double] = [], time = 0.0
+        var draws: [Int: [(time: Double, text: String, with: [Int])]] = [:], nonsense: [String] = [], drawn: Set<Int> = [], gaveWay: [String] = [], waits: [Double] = [], time = 0.0
         stage.onChange = { change in
             guard case .draw(let block) = change else { return }
+            // The one exception, see docs/05: a translation that had grown over a free place gives way to text
+            // that appears there. Its words stay, so the same block is laid out again.
+            guard drawn.insert(block.id).inserted else {
+                gaveWay.append("\(time) s \(block.fullText)")
+                return
+            }
             let frame = CGRect(x: block.frame.minX * 2, y: block.frame.minY * 2, width: block.frame.width * 2, height: block.frame.height * 2)
             let under = stage.texts.filter { text in
                 let shared = text.box.intersection(frame)
@@ -136,7 +142,7 @@ struct LiveClipTests {
         let done = await stage.session.done
         let ids = Set(clip.shown.map(\.text.id)), missing = ids.subtracting(draws.keys)
         waits.sort()
-        print("CLIP \(name): \(ids.count) texts, \(draws.values.reduce(0) { $0 + $1.count }) drawn, \(missing.count) never, "
+        print("CLIP \(name): \(ids.count) texts, \(draws.values.reduce(0) { $0 + $1.count }) drawn, \(missing.count) never, \(gaveWay.count) gave way, "
             + "\(stage.moves.count) moves, \(reader.counts.wrong) of \(reader.counts.read) lines misread, \(done), "
             + "wait \(waits[waits.count / 2]) s, longest \(waits.last ?? 0) s")
         // A line can be read in two pieces, each drawn once, at the same moment. And when the reader misses one
@@ -145,6 +151,7 @@ struct LiveClipTests {
         let (longer, twice) = (again.filter { $0[0].with != $0[1].with }, again.filter { $0[0].with == $0[1].with })
         #expect(twice.isEmpty, "\(twice.count): \(twice.prefix(5))")
         #expect(longer.count <= ids.count / 50, "\(longer.count): \(longer.prefix(5))")
+        #expect(gaveWay.count <= ids.count / 100, "\(gaveWay)")
         #expect(nonsense.isEmpty, "\(nonsense.prefix(5))")
         #expect(missing.count <= ids.count / 50)
         #expect(reader.counts.wrong > 50)
