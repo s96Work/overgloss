@@ -13,8 +13,12 @@ struct ReadingSelfTest {
     let helper: XPCHelper
     let log: DiagnosticsLog
 
-    /// Languages, and words one of which a right translation of the script's dialog has.
-    private static let windows = [("bn", ["change", "keep", "save"]), ("he", ["change", "keep", "save"])]
+    /// Languages, words of which the script's dialog has one in each line, and words one of which a right
+    /// translation of it has.
+    private static let windows = [
+        ("bn", ["নথির", "প্রতিবেদন", "বাতিল", "রাখুন"], ["change", "keep", "save"]),
+        ("he", ["השינויים", "דוח", "ביטול", "שמירה"], ["change", "keep", "save"]),
+    ]
 
     func run(usesScreen: Bool, check: (Bool, String) -> Void) async {
         let reading = ReadingLibrary(helper: helper, log: log)
@@ -25,10 +29,10 @@ struct ReadingSelfTest {
 
         await together(reading, check)
         guard usesScreen else { return }
-        for (code, words) in Self.windows {
+        for (code, marks, words) in Self.windows {
             say("WINDOW \(code)")
             try? await Task.sleep(for: .seconds(5))
-            await window(LanguageTag(bcp47: code), words, reading, check)
+            await window(LanguageTag(bcp47: code), marks, words, reading, check)
         }
     }
 
@@ -57,7 +61,7 @@ struct ReadingSelfTest {
     }
 
     private func window(
-        _ language: LanguageTag, _ words: [String], _ reading: ReadingLibrary, _ check: (Bool, String) -> Void
+        _ language: LanguageTag, _ marks: [String], _ words: [String], _ reading: ReadingLibrary, _ check: (Bool, String) -> Void
     ) async {
         let name = language.displayName()
         guard let id = DisplayList.underPointer, let shot = try? await ScreenCaptureService().snapshot(.display(id)).first else {
@@ -82,7 +86,10 @@ struct ReadingSelfTest {
             }
         }
         let ours = last?.blocks.filter { $0.block.source.language == language } ?? []
-        for state in ours { say("  \(language.bcp47): \(state.block.text) => \(state.translation ?? "(none)")") }
+        // Only the script's own dialog, never what else is on the screen.
+        for state in ours where marks.contains(where: { state.block.text.contains($0) }) {
+            say("  \(language.bcp47): \(state.block.text) => \(state.translation ?? "(none)")")
+        }
         say("  read after \(firstRead.map { "\($0)" } ?? "never"), done after \(ContinuousClock.now - start), \(last?.blocks.count ?? 0) blocks")
         let english = ours.compactMap(\.translation).joined(separator: " ").lowercased()
         check(words.contains { english.contains($0) }, "the \(name) window on the screen into English")

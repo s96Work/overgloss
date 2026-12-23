@@ -44,25 +44,9 @@ final class ReadingLibrary {
 
     /// Both files together, as one download.
     func state(of entry: ReadingLanguage) -> DownloadState {
-        let all = parts(of: entry).map { ($0, states[$0] ?? .notDownloaded) }
-        if all.allSatisfy({ $0.1 == .ready }) { return .ready }
-        // English alone doesn't make another language half downloaded.
-        guard all.contains(where: { $0.1.isBusy }) || all[0].1 != .notDownloaded else { return .notDownloaded }
-        var received: Int64 = 0, total: Int64 = 0, isBusy = false, problem: DownloadProblem?
-        for (data, state) in all {
-            total += data.bytes
-            switch state {
-            case .ready: received += data.bytes
-            case .checking: (received, isBusy) = (received + data.bytes, true)
-            case .downloading(let part, _): (received, isBusy) = (received + part, true)
-            case .paused(let part, _, let why): (received, problem) = (received + part, problem ?? why)
-            case .failed(let why): problem = problem ?? why
-            case .notDownloaded: break
-            }
-        }
-        if isBusy { return .downloading(received: received, total: total) }
-        return received == 0 && problem != nil
-            ? .failed(problem ?? .interrupted) : .paused(received: received, total: total, problem: problem)
+        let english = ReadingCatalog.english
+        return DownloadState.together(
+            own: states[entry.data] ?? .notDownloaded, entry.data.bytes, shared: states[english] ?? .notDownloaded, english.bytes)
     }
 
     // MARK: - Downloading

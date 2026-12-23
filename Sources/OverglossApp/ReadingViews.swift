@@ -83,14 +83,15 @@ struct ReadingRow: View {
         case .notDownloaded:
             Button("Download") { reading.download(entry) }.accessibilityLabel("Download the data for reading \(name)")
         case .downloading:
-            Button("Pause") { reading.pause(entry) }
+            Button("Pause") { reading.pause(entry) }.accessibilityLabel("Pause the download for reading \(name)")
         case .checking:
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).accessibilityLabel("Checking the data for reading \(name)")
         case .paused:
-            Button("Resume") { reading.download(entry) }
+            Button("Resume") { reading.download(entry) }.accessibilityLabel("Resume the download for reading \(name)")
             Button("Delete", role: .destructive) { Task { await reading.remove(entry) } }
+                .accessibilityLabel("Delete the data for reading \(name)")
         case .failed:
-            Button("Try Again") { reading.download(entry) }
+            Button("Try Again") { reading.download(entry) }.accessibilityLabel("Try the download for reading \(name) again")
         case .ready:
             Button("Remove") { Task { await reading.remove(entry) } }.accessibilityLabel("Remove the data for reading \(name)")
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)

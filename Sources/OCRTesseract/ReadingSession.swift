@@ -44,8 +44,12 @@ public actor ReadingSession {
             do {
                 let helper = helper
                 let result = try await withLimit { try await helper.readLine(request, pixels: pixels) }
+                // The helper reads what is on the screen, so the app doesn't trust its numbers either.
+                func inside(_ number: Int, _ end: Int) -> Int { min(max(number, 0), end) }
                 return result.words.map {
-                    ReadWord(ReadTextRepair.repaired($0.text), confidence: $0.confidence, left: $0.left, right: $0.right)
+                    ReadWord(
+                        ReadTextRepair.repaired($0.text), confidence: inside($0.confidence, 100),
+                        left: inside($0.left, request.width), right: inside($0.right, request.width))
                 }
             } catch HelperFailure.noModel where loads < 2 {
                 loads += 1

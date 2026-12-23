@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <vector>
 
@@ -22,6 +24,9 @@ thread_local std::string wanted;
 thread_local const char *model = nullptr;
 thread_local int64_t model_size = 0;
 
+// Opening a model sets variables all readers share, such as the file for messages. So nobody reads meanwhile.
+std::shared_mutex settings;
+
 bool read_model(const char *path, std::vector<char> *out) {
     std::string name = path;
     if (name.substr(name.find_last_of('/') + 1) != wanted) return false;
@@ -30,7 +35,9 @@ bool read_model(const char *path, std::vector<char> *out) {
 }
 }  // namespace
 
-og_reader *og_reader_open(const char *name, const void *data, int64_t size) {
+og_reader *og_reader_open(const char *name, const void *data, int64_t size) try {
+    if (!data || size <= 0) return nullptr;
+    std::unique_lock<std::shared_mutex> alone(settings);
     setMsgSeverity(L_SEVERITY_NONE);
     wanted = std::string(name) + ".traineddata";
     model = static_cast<const char *>(data);
@@ -43,11 +50,19 @@ og_reader *og_reader_open(const char *name, const void *data, int64_t size) {
         "/", 0, name, tesseract::OEM_LSTM_ONLY, nullptr, 0, &variables, &values, false, read_model);
     model = nullptr;
     return status == 0 ? reader.release() : nullptr;
+} catch (...) {
+    // Such as too little memory. Swift can't take a C++ error, the process would end.
+    model = nullptr;
+    return nullptr;
 }
 
-void og_reader_close(og_reader *reader) { delete reader; }
+void og_reader_close(og_reader *reader) {
+    std::shared_lock<std::shared_mutex> with_others(settings);
+    delete reader;
+}
 
-char *og_reader_read(og_reader *reader, const uint8_t *pixels, int32_t width, int32_t height, bool raw) {
+char *og_reader_read(og_reader *reader, const uint8_t *pixels, int32_t width, int32_t height, bool raw) try {
+    std::shared_lock<std::shared_mutex> with_others(settings);
     std::string words;
     reader->api.SetPageSegMode(raw ? tesseract::PSM_RAW_LINE : tesseract::PSM_SINGLE_LINE);
     reader->api.SetImage(pixels, width, height, 1, width);
@@ -68,6 +83,8 @@ char *og_reader_read(og_reader *reader, const uint8_t *pixels, int32_t width, in
     word.reset();
     reader->api.Clear();
     return strdup(words.c_str());
+} catch (...) {
+    return nullptr;
 }
 
 void og_reader_free(char *text) { free(text); }

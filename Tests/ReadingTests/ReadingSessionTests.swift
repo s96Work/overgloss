@@ -6,6 +6,10 @@ import Testing
 
 @testable import OCRTesseract
 
+#if canImport(TesseractRuntime)
+import TesseractRuntime
+#endif
+
 /// Plays the helper's part.
 private actor ScriptedReading: ReadingConnection {
     private var loaded: Set<String> = []
@@ -93,6 +97,18 @@ struct ReadingSessionTests {
         await #expect(throws: HelperFailure.stopped) { try await reader(twice).read(line, as: bengali) }
     }
 
+    @Test("impossible numbers from the helper do no harm")
+    func impossibleNumbers() async throws {
+        let helper = ScriptedReading { model in
+            model.hasPrefix("eng")
+                ? [.init(text: "Firefox", confidence: .max, left: .min, right: .max)]
+                : [.init(text: "8া", confidence: .min, left: .max, right: .max), .init(text: "খুলুন", confidence: .max, left: .min, right: .max)]
+        }
+        let words = try await reader(helper).read(line, as: bengali)
+        #expect(!words.isEmpty)
+        #expect(words.allSatisfy { (0...100).contains($0.confidence) && (0...40).contains($0.left) && (0...40).contains($0.right) })
+    }
+
     @Test("a helper that hangs is ended")
     func hang() async throws {
         let helper = ScriptedReading(hangs: true) { _ in [] }
@@ -114,3 +130,21 @@ struct ReadingSessionTests {
         #expect(await reader.state(of: .korean) == .unsupported)
     }
 }
+
+#if canImport(TesseractRuntime)
+@Suite("Tesseract with files it can't use")
+struct DamagedDataTests {
+    @Test("empty and damaged language data is refused, also by several lines at once")
+    func damaged() async {
+        await withTaskGroup(of: Bool.self) { group in
+            for size in [0, 1, 7, 200, 5000, 100_000, 5000, 5000] {
+                group.addTask {
+                    let data = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ size) })
+                    return (try? TesseractReader(name: "ben", model: data)) == nil
+                }
+            }
+            for await isRefused in group { #expect(isRefused) }
+        }
+    }
+}
+#endif

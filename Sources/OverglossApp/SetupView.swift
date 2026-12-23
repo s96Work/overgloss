@@ -227,7 +227,7 @@ struct ReadsList: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(model.sourceChoices, id: \.self) { language in
                     CheckRow(
-                        title: language.displayName(),
+                        title: [language.displayName(), model.readingEntry(for: language)?.level.badge].compactMap(\.self).joined(separator: ", "),
                         isOn: Binding(
                             get: { model.settings.reads.contains { $0.isSameLanguage(as: language) } },
                             set: { model.setReads(language, $0) })

@@ -8,7 +8,7 @@ struct MacScreens {
     /// `code`, kind, text.
     static let fixture: [(language: String, kind: String, text: String)] = {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/scripts.tsv")
+            .appendingPathComponent("Fixtures/\(round < 3 ? "scripts" : "scripts-check").tsv")
         let content = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         return content.split(separator: "\n").filter { !$0.hasPrefix("#") }.compactMap { row in
             let cells = row.split(separator: "\t").map(String.init)
@@ -32,10 +32,10 @@ struct MacScreens {
         }
     }
 
-    /// The one to measure now.
+    /// The one to measure now. 0 to 2 have the same sentences in other places, sizes and orders. From 3 on they are
+    /// sentences no rule was tuned on, which is what the numbers in docs/09 need.
     static let round = ProcessInfo.processInfo.environment["OVERGLOSS_ROUND"].flatMap(Int.init) ?? 0
 
-    /// Every round has other words in other places. What was tuned on one round is measured on another.
     static func all(round: Int) -> [DrawnScreen] {
         var codes: [String] = []
         for row in fixture where !codes.contains(row.language) { codes.append(row.language) }

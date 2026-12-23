@@ -34,7 +34,8 @@ struct ReadingScore {
     var text: String { lines == 0 ? "-" : String(format: "%.1f", rate) }
 
     static func numbers(in text: String) -> [String] {
-        text.split { !($0.isASCII && ($0.isNumber || ".,/%".contains($0))) }.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,/")) }
+        // The digits of other scripts count too: a wrong one is as bad.
+        text.split { !($0.unicodeScalars.contains { $0.properties.numericType == .decimal } || ".,/%".contains($0)) }.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,/")) }
             .filter { $0.contains { $0.isNumber } }
     }
 
