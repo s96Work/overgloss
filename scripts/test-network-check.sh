@@ -61,6 +61,9 @@ let document = try XMLDocument(contentsOf: url)
 let elsewhere = "https://example.com/model"
 let similar = "https://huggingface.co.example.com/model"
 let plain = "http://huggingface.co/tencent/file"
+let cloud = "https://api.anthropic.com/v1/messages"
+let console = "https://platform.claude.com/keys"
+let gateway = CloudGateway()
 CODE
 try found a.cc 'int fd = socket(AF_INET, SOCK_STREAM, 0);'
 try found a.hpp '#include <sys/socket.h>'

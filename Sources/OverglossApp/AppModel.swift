@@ -41,10 +41,11 @@ final class AppModel {
             }
             if settings.history != oldValue.history { history.use(settings.history) }
             if settings.aiModel != oldValue.aiModel { ai.choose(settings.aiModel) }
-            let orderChanged = settings.engine != oldValue.engine
-            if orderChanged {
-                let router = router
+            let orderChanged = settings.engine != oldValue.engine || settings.usesCloud != oldValue.usesCloud
+            if orderChanged || settings.cloud.model != oldValue.cloud.model {
+                let router = captureRouter
                 Task { await coordinator.use(router) }
+                engineChanged()
             }
             if orderChanged || settings.preferences != oldValue.preferences { Task { await refresh() } }
         }
@@ -65,6 +66,7 @@ final class AppModel {
     /// Language data for reading what Vision can't.
     let reading: ReadingLibrary
     let history: HistoryModel
+    let cloud: CloudAccount
     private(set) var shortcutProblems: [ShortcutSlot: String] = [:]
 
     @ObservationIgnored let log: DiagnosticsLog
@@ -73,6 +75,8 @@ final class AppModel {
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
         ({}, {}, {})
     @ObservationIgnored var showHistory: () -> Void = {}
+    /// For the menu bar icon, which shows whether text goes to the cloud.
+    @ObservationIgnored var engineChanged: () -> Void = {}
     @ObservationIgnored private let engine: any TranslationEngine
     @ObservationIgnored private let checkPermission: () -> Bool
     @ObservationIgnored private let recognizer: any TextRecognizing
@@ -81,7 +85,7 @@ final class AppModel {
     /// Tests pass others.
     init(
         store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil, reading: ReadingLibrary? = nil,
-        capture: any ScreenCapturing = ScreenCaptureService(), historyFolder: URL = HistoryModel.folder,
+        capture: any ScreenCapturing = ScreenCaptureService(), historyFolder: URL = HistoryModel.folder, cloud: CloudAccount? = nil,
         checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
     ) {
         // One helper process does both: it reads lines and runs the AI model.
@@ -101,24 +105,36 @@ final class AppModel {
         history = HistoryModel(folder: historyFolder, policy: settings.history, log: log)
         let ai = ai ?? LocalAI(helper: helper, chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
         self.ai = ai
+        let cloud = cloud ?? CloudAccount(log: log)
+        self.cloud = cloud
         coordinator = Self.makeCoordinator(
-            engines: Self.order(engine, ai.engine, settings.engine), recognizer: recognizer, log: log)
+            router: Self.captureRouter(Self.order(engine, ai.engine, settings.engine), cloud, settings), recognizer: recognizer, log: log)
         ai.onChange = { [weak self] in
             guard let self else { return }
             if self.settings.aiSpeeds != self.ai.speeds { self.settings.aiSpeeds = self.ai.speeds }
         }
+        cloud.onUse = { [weak self] in self?.settings.cloud.usage.add($1, model: $0) }
     }
 
     private static func order(
         _ apple: any TranslationEngine, _ ai: any TranslationEngine, _ preference: EnginePreference
     ) -> [any TranslationEngine] {
         switch preference {
-        case .automatic: [apple, ai]
+        case .automatic, .cloud: [apple, ai]
         case .preferAI: [ai, apple]
         }
     }
 
-    private var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.engine)) }
+    /// The Mac's own engines and nothing else. Live mode uses this one: it would send a stream of text and cost money.
+    var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.engine)) }
+
+    /// For a capture. Has the cloud engine only while the user has turned it on and selected it.
+    var captureRouter: EngineRouter { Self.captureRouter(Self.order(engine, ai.engine, settings.engine), cloud, settings) }
+
+    private static func captureRouter(_ order: [any TranslationEngine], _ cloud: CloudAccount, _ settings: AppSettings) -> EngineRouter {
+        guard settings.usesCloud else { return EngineRouter(order: order) }
+        return EngineRouter(order: [cloud.engine(settings.cloud.model)] + order, selectedCloudEngine: .claude)
+    }
 
     static func makeCoordinator(
         engine: any TranslationEngine, recognizer: any TextRecognizing, log: any DiagnosticLogging
@@ -129,9 +145,15 @@ final class AppModel {
     static func makeCoordinator(
         engines: [any TranslationEngine], recognizer: any TextRecognizing, log: any DiagnosticLogging
     ) -> TranslationCoordinator {
+        makeCoordinator(router: EngineRouter(order: engines), recognizer: recognizer, log: log)
+    }
+
+    static func makeCoordinator(
+        router: EngineRouter, recognizer: any TextRecognizing, log: any DiagnosticLogging
+    ) -> TranslationCoordinator {
         TranslationCoordinator(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
-            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: EngineRouter(order: engines),
+            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: router,
             words: SystemWordSplitter(), log: log)
     }
 
@@ -181,6 +203,8 @@ final class AppModel {
     /// Looks again at everything the user can change outside the app.
     func refresh() async {
         isPermitted = checkPermission()
+        // The key can be deleted in Keychain Access as well. Without it the engine is off.
+        if settings.cloud.isOn, await !cloud.hasKey() { settings.turnOffCloud() }
         if translatable.isEmpty {
             appleLanguages = Self.tidy(await AppleEngine.supportedLanguages())
             translatable = Self.tidy(appleLanguages + HyLanguages.targets)
@@ -195,6 +219,23 @@ final class AppModel {
     /// One entry per language, without regional forms, sorted by name.
     private static func tidy(_ languages: [LanguageTag]) -> [LanguageTag] {
         Array(Set(languages.map(\.withoutRegion))).sorted { $0.displayName() < $1.displayName() }
+    }
+
+    // MARK: - Cloud
+
+    /// Called after the user read what is sent, agreed, and the key worked.
+    func turnOnCloud(_ model: CloudModel) {
+        var new = settings
+        new.cloud.model = model
+        new.cloud.turnOn()
+        new.engine = .cloud
+        settings = new
+    }
+
+    /// Removes the key too.
+    func turnOffCloud() async {
+        settings.turnOffCloud()
+        await cloud.remove()
     }
 
     // MARK: - Shortcuts

@@ -8,6 +8,10 @@ import SwiftUI
 final class ToolbarModel {
     private(set) var title = "Reading…"
     private(set) var detail = ""
+    /// Who got text of this capture. Nil when everything stayed on the Mac.
+    private(set) var cloudProvider: String?
+    /// Why nothing was sent, although the user chose the cloud engine.
+    private(set) var stayedHere: String?
     private(set) var problem: OverglossError?
     /// Could translate now what `problem` says is missing.
     private(set) var readyNow: EngineID?
@@ -33,6 +37,8 @@ final class ToolbarModel {
     func reset() {
         title = "Reading…"
         detail = ""
+        cloudProvider = nil
+        stayedHere = nil
         problem = nil
         readyNow = nil
         isSourceChosen = false
@@ -62,7 +68,14 @@ final class ToolbarModel {
         translatedCount = snapshot.blocks.count { $0.translation != nil }
         canCopy = translatedCount > 0
         let engines = snapshot.engines.map(\.displayName)
-        detail = engines.isEmpty ? "" : "\(engines.joined(separator: ", ")) · On-device"
+        cloudProvider = snapshot.cloudProvider
+        stayedHere = snapshot.cloudSkip.map(Self.reason)
+        if let cloudProvider {
+            let names = engines.isEmpty ? [EngineID.claude.displayName] : engines
+            detail = "\(names.joined(separator: ", ")) · Sent to \(cloudProvider)"
+        } else {
+            detail = engines.isEmpty ? "" : "\(engines.joined(separator: ", ")) · On-device"
+        }
         switch snapshot.phase {
         case .capturing, .recognising: title = "Reading…"
         case .translating, .showing, .complete, .partial:
@@ -71,6 +84,13 @@ final class ToolbarModel {
                 names.isEmpty
                 ? "Translating…" : "\(names.joined(separator: ", ")) to \(snapshot.target.displayName())"
         case .empty, .failed: title = ""
+        }
+    }
+
+    private static func reason(_ skip: CloudSkip) -> String {
+        switch skip {
+        case .app(let app): "\(AppNames.name(of: app)) is in this area, so nothing was sent to the cloud. This was done on your Mac."
+        case .unknownWindows: "Overgloss couldn’t tell which apps are in this area, so nothing was sent to the cloud. This was done on your Mac."
         }
     }
 
@@ -84,7 +104,8 @@ final class ToolbarModel {
 
     /// Read out when a job ends.
     var spokenResult: String {
-        let blocks = translatedCount == 1 ? "1 block translated." : "\(translatedCount) blocks translated."
+        var blocks = translatedCount == 1 ? "1 block translated." : "\(translatedCount) blocks translated."
+        if let cloudProvider { blocks += " Sent to \(cloudProvider)." }
         guard let problem else { return "\(title). \(blocks)" }
         return translatedCount == 0 ? problem.userMessage : "\(blocks) \(problem.userMessage)"
     }
@@ -99,6 +120,7 @@ struct ToolbarView: View {
         case download(LanguagePair)
         case toggleSidePanel, togglePeek, pickContent, openAppRules
         case downloadModel, useSmallerModel, addLanguage
+        case translateOnThisMac, openCloudSettings, useCheaperCloudModel
         case downloadReadingData(LanguageTag)
         case useNow(EngineID)
     }
@@ -112,6 +134,7 @@ struct ToolbarView: View {
                 // Nothing else to say, so one row is enough.
                 HStack(spacing: 10) {
                     problemRow(problem)
+                    if model.cloudProvider != nil { place }
                     buttons
                 }
             } else {
@@ -121,7 +144,8 @@ struct ToolbarView: View {
                     buttons
                 }
                 if let problem = model.problem { problemRow(problem) }
-                if let problem = model.speech.problem { speechRow(problem) }
+                if let reason = model.stayedHere { noteRow(reason, symbol: "lock.fill") }
+                if let problem = model.speech.problem { noteRow(problem.userMessage, symbol: "speaker.slash.fill") }
             }
         }
         .buttonStyle(.borderless)
@@ -161,7 +185,15 @@ struct ToolbarView: View {
         if !model.title.isEmpty {
             Text(model.title).fontWeight(.medium)
         }
-        if !model.detail.isEmpty {
+        if !model.detail.isEmpty { place }
+    }
+
+    /// Where the text was translated.
+    @ViewBuilder private var place: some View {
+        if let provider = model.cloudProvider {
+            CloudBadge(text: model.detail)
+                .help("The text of this area was sent to \(provider), with your own key. The picture stayed on this Mac.")
+        } else {
             Label(model.detail, systemImage: "lock.fill")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -169,10 +201,10 @@ struct ToolbarView: View {
         }
     }
 
-    private func speechRow(_ problem: SpeechPlan.Problem) -> some View {
+    private func noteRow(_ text: String, symbol: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "speaker.slash.fill").foregroundStyle(.secondary).accessibilityHidden(true)
-            Text(problem.userMessage)
+            Image(systemName: symbol).foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(text)
                 .frame(maxWidth: 480, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -194,6 +226,10 @@ struct ToolbarView: View {
                     .help("Choose one window in Apple’s own picker instead")
             }
             if let action = problem.suggestedAction { button(for: action) }
+            // Offered after every failure in the cloud, never done without asking.
+            if case .cloud(let problem) = problem, problem.suggestedAction != .translateOnThisMac {
+                Button(OverglossError.Action.translateOnThisMac.title) { perform(.translateOnThisMac) }.buttonStyle(.bordered)
+            }
             if let engine = model.readyNow {
                 Button("Use Local AI Now") { perform(.useNow(engine)) }.buttonStyle(.bordered)
             }
@@ -219,6 +255,12 @@ struct ToolbarView: View {
             Button(action.title) { perform(.downloadReadingData(language)) }.buttonStyle(.borderedProminent)
         case .addLanguage:
             Button(action.title) { perform(.addLanguage) }.buttonStyle(.borderedProminent)
+        case .translateOnThisMac:
+            Button(action.title) { perform(.translateOnThisMac) }.buttonStyle(.borderedProminent)
+        case .openCloudSettings:
+            Button(action.title) { perform(.openCloudSettings) }.buttonStyle(.borderedProminent)
+        case .useCheaperCloudModel:
+            Button(action.title) { perform(.useCheaperCloudModel) }.buttonStyle(.borderedProminent)
         case .changeTarget:
             Menu(action.title) { targetItems }.menuStyle(.button).fixedSize()
         case .chooseSource:

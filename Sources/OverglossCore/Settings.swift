@@ -73,7 +73,10 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public init() {}
 
     public var preferences: LanguagePreferences {
-        LanguagePreferences(target: target, reads: reads, appRules: appRules, glossary: glossary, neverSend: cloud.neverSend)
+        var preferences = LanguagePreferences(target: target, reads: reads, appRules: appRules, glossary: glossary, neverSend: cloud.neverSend)
+        // Said with every capture, so that turning the cloud off counts from this moment on.
+        preferences.staysOnMac = !usesCloud
+        return preferences
     }
 
     public init(from decoder: any Decoder) throws {

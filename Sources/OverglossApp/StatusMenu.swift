@@ -22,13 +22,21 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         self.model = model
         self.actions = actions
         super.init()
-        let image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: "Overgloss")
-        image?.isTemplate = true
-        item.button?.image = image
-        item.button?.toolTip = "Overgloss"
+        showIcon()
+        model.engineChanged = { [weak self] in self?.showIcon() }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
+    }
+
+    /// With a small cloud for as long as text goes there.
+    private func showIcon() {
+        let words = model.settings.usesCloud ? "Overgloss, text goes to Claude in the cloud" : "Overgloss"
+        let image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: words)
+        item.button?.image = model.settings.usesCloud ? image.map(CloudBadge.menuBarIcon) : image
+        item.button?.image?.isTemplate = true
+        item.button?.toolTip = words
+        item.button?.setAccessibilityLabel(words)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -42,6 +50,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(targetMenu())
+        if model.settings.cloud.isOn {
+            let cloud = entry("Send Text to Claude", #selector(toggleCloud), nil)
+            cloud.state = model.settings.usesCloud ? .on : .off
+            menu.addItem(cloud)
+        }
         menu.addItem(.separator())
         if model.settings.history.isOn || model.history.hasEntries {
             menu.addItem(entry("History…", #selector(openHistory), nil))
@@ -102,6 +115,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func openHistory() { model.showHistory() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openSetup() { actions.openSetup() }
+    /// Back to the Mac's own engines with one click, and to the cloud again.
+    @objc private func toggleCloud() { model.settings.engine = model.settings.usesCloud ? .automatic : .cloud }
     @objc private func chooseTarget(_ sender: NSMenuItem) {
         guard let code = sender.representedObject as? String else { return }
         model.settings.target = LanguageTag(bcp47: code)

@@ -20,6 +20,9 @@ final class OverlayController {
         let dismissed: () -> Void
         var pickContent: () -> Void = {}
         var openAppRules: () -> Void = {}
+        var translateOnThisMac: () -> Void = {}
+        var openCloudSettings: () -> Void = {}
+        var useCheaperCloudModel: () -> Void = {}
     }
 
     private struct Screenful {
@@ -276,6 +279,9 @@ final class OverlayController {
         case .openPermission: actions.openPermission()
         case .pickContent: actions.pickContent()
         case .openAppRules: actions.openAppRules()
+        case .translateOnThisMac: actions.translateOnThisMac()
+        case .openCloudSettings: actions.openCloudSettings()
+        case .useCheaperCloudModel: actions.useCheaperCloudModel()
         case .toggleSidePanel: setSidePanel(!toolbar.hasSidePanel)
         case .togglePeek:
             isPeekLocked.toggle()

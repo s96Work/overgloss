@@ -43,6 +43,8 @@ public struct CloudKey: Sendable, Equatable, CustomStringConvertible, CustomDebu
 public protocol CloudKeyStoring: Sendable {
     /// Nil when there is none. May ask the user, so never call it on the main thread.
     func read() throws -> CloudKey?
+    /// Never asks the user.
+    func hasKey() -> Bool
     func save(_ key: CloudKey) throws
     func remove() throws
 }

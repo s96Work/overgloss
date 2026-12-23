@@ -105,7 +105,7 @@ struct CloudCoordinatorTests {
     @Test("70: every cloud failure has its own short words, a next step and a code, and none names an address")
     func words() {
         let all: [CloudProblem] = [
-            .offline, .keyMissing, .keyUnreadable, .keyRejected, .notAllowed, .modelMissing(.opus), .notAccepted(.opus), .notAccepted(.haiku),
+            .offline, .keyMissing, .keyUnreadable, .keyNotSaved, .keyRejected, .notAllowed, .modelMissing(.opus), .notAccepted(.opus), .notAccepted(.haiku),
             .noCredit, .spendingLimit, .rateLimited(seconds: 20), .rateLimited(seconds: nil), .overloaded, .unavailable, .timedOut,
             .declined, .cutOff, .badAnswer, .tooMuchText(limit: 10_000),
         ]

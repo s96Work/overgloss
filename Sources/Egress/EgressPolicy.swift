@@ -35,7 +35,7 @@ public struct EgressPolicy: Sendable {
 
     func allowsPost(_ url: URL) -> Bool {
         guard isClean(url), url.query == nil, url.fragment == nil, let host = Self.host(url) else { return false }
-        return hosts.contains(host) && postPaths.contains(url.path)
+        return hosts.contains(host) && postPaths.contains(url.path(percentEncoded: true))
     }
 
     func allowsDownloadRedirect(to url: URL) -> Bool {

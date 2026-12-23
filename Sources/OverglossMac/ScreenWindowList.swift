@@ -23,7 +23,7 @@ public enum ScreenWindowList {
     /// The parts of one display's picture that belong to these windows.
     static func areas(_ windows: [ScreenWindow], on display: DisplayGeometry) -> [AppArea] {
         windows.filter { $0.frame.intersects(display.frame) }
-            .map { AppArea(frame: display.pixels(fromGlobal: $0.frame), app: $0.app) }
+            .map { AppArea(frame: display.pixels(fromGlobal: $0.frame), app: $0.app, isSystem: $0.isSystem) }
     }
 
     /// `displays` and the windows count from the top left of the main display, as Quartz does.
@@ -43,8 +43,16 @@ public enum ScreenWindowList {
             if layer > 0, displays.contains(where: { frame.contains($0.insetBy(dx: 1, dy: 1)) }) { return nil }
             return ScreenWindow(
                 id: id, frame: flipped(frame, mainHeight: mainHeight), app: app(process), isNormal: layer == 0,
-                canBePicked: canBePicked(layer))
+                canBePicked: canBePicked(layer),
+                isSystem: isInMenuBar(frame, layer, displays) || (window[kCGWindowOwnerName as String] as? String) == "Window Server")
         }
+    }
+
+    /// The menu bar itself and the icons in it: a thin strip at the top of a display. A menu bar app's own little
+    /// window can be on the same level, but it hangs below.
+    private static func isInMenuBar(_ frame: CGRect, _ layer: Int, _ displays: [CGRect]) -> Bool {
+        guard [CGWindowLevelKey.mainMenuWindow, .statusWindow].contains(where: { Int(CGWindowLevelForKey($0)) == layer }) else { return false }
+        return frame.height <= 50 && displays.contains { abs(frame.minY - $0.minY) < 6 && $0.intersects(frame) }
     }
 
     /// Windows, floating panels, dialogs and open menus. Not the menu bar, its icons and tooltips.

@@ -97,11 +97,17 @@ struct EngineSettings: View {
                 Picker("Translate with", selection: $model.settings.engine) {
                     Text("Automatic").tag(EnginePreference.automatic)
                     Text("Local AI for everything").tag(EnginePreference.preferAI)
+                    if model.settings.cloud.isOn { Text("Claude, in the cloud").tag(EnginePreference.cloud) }
                 }
             } footer: {
-                Text("Automatic uses Apple Translation, and the local AI for languages Apple doesn’t have. Both work on this Mac and send nothing anywhere.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    model.settings.usesCloud
+                        ? "The text of every area you translate is sent to Anthropic, except from the apps below. A failure is never repaired by another engine without asking you."
+                        : "Automatic uses Apple Translation, and the local AI for languages Apple doesn’t have. Both work on this Mac and send nothing anywhere."
+                )
+                .foregroundStyle(.secondary)
             }
+            if model.settings.cloud.isOn { CloudSections(model: model) }
             Section {
                 ForEach(model.ai.listed) { entry in
                     ModelRow(ai: model.ai, model: entry, isFull: true) { model.settings.aiModel = $0.id }
@@ -120,6 +126,7 @@ struct EngineSettings: View {
                 }
                 .foregroundStyle(.secondary)
             }
+            if !model.settings.cloud.isOn { CloudOffer(model: model) }
         }
         .formStyle(.grouped)
     }

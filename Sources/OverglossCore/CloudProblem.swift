@@ -7,6 +7,8 @@ public enum CloudProblem: Sendable, Equatable {
     case keyMissing
     /// The Keychain has it, but macOS or the user didn't let the app read it.
     case keyUnreadable
+    /// The Keychain didn't take it.
+    case keyNotSaved
     case keyRejected
     /// The key is fine but may not do this.
     case notAllowed
@@ -32,6 +34,7 @@ public enum CloudProblem: Sendable, Equatable {
         case .offline: "You’re offline, so Claude can’t be reached."
         case .keyMissing: "There’s no Claude key on this Mac."
         case .keyUnreadable: "macOS didn’t let Overgloss read your Claude key. Try again and choose Allow, or enter the key again."
+        case .keyNotSaved: "The key works, but it couldn’t be saved in your keychain. Unlock the login keychain in Keychain Access, then try again."
         case .keyRejected: "Your Claude key was rejected. It may have been deleted or have expired."
         case .notAllowed: "Your Claude key isn’t allowed to do this. Check its rights in the Claude Console."
         case .modelMissing(let model): "Your Claude key can’t use \(model.name)."
@@ -60,7 +63,7 @@ public enum CloudProblem: Sendable, Equatable {
     /// Next to it there is always "Translate on This Mac".
     public var suggestedAction: OverglossError.Action {
         switch self {
-        case .keyMissing, .keyRejected, .notAllowed, .modelMissing: .openCloudSettings
+        case .keyMissing, .keyNotSaved, .keyRejected, .notAllowed, .modelMissing: .openCloudSettings
         case .notAccepted(let model): model.needsRetention ? .useCheaperCloudModel : .openCloudSettings
         case .keyUnreadable, .rateLimited, .overloaded, .unavailable, .timedOut, .badAnswer: .tryAgain
         case .offline, .noCredit, .spendingLimit, .declined, .cutOff, .tooMuchText: .translateOnThisMac
@@ -72,6 +75,7 @@ public enum CloudProblem: Sendable, Equatable {
         case .offline: "cloud.offline"
         case .keyMissing: "cloud.key.missing"
         case .keyUnreadable: "cloud.key.unreadable"
+        case .keyNotSaved: "cloud.key.unsaved"
         case .keyRejected: "cloud.key.rejected"
         case .notAllowed: "cloud.forbidden"
         case .modelMissing: "cloud.model"

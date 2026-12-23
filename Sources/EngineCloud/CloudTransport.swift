@@ -27,3 +27,16 @@ public struct CloudStatus: Sendable, Equatable {
         self.shouldRetry = shouldRetry
     }
 }
+
+/// Turns the gateway's error codes into words for the user. By code, because this module doesn't know the gateway.
+public enum CloudBridge {
+    public static func error(for code: String) -> any Error {
+        switch code {
+        case "egress.offline": OverglossError.cloud(.offline)
+        case "egress.timeout": OverglossError.cloud(.timedOut)
+        case "egress.cancelled": CancellationError()
+        // A redirect or an endless answer: not the service we know.
+        default: OverglossError.cloud(.unavailable)
+        }
+    }
+}

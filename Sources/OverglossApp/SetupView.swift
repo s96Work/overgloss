@@ -101,7 +101,7 @@ private struct WelcomeStep: View {
             text: "Press a shortcut, pick an area, and the translation appears on top of the original text.")
         Card {
             Label("Everything is read and translated on this Mac.", systemImage: "lock.fill")
-            Label("Overgloss goes online only to download an AI model you ask for.", systemImage: "wifi.slash")
+            Label("Overgloss goes online only for something you ask for, such as an AI model.", systemImage: "wifi.slash")
             Label("Pictures and text are forgotten when you close a translation.", systemImage: "trash")
         }
     }

@@ -18,20 +18,31 @@ names+='|getStreamsTo|(InputStream|OutputStream|CGDataProvider)\(url|WithURL\(|b
 names+='|contentsOf(URL)?[[:space:]]*:|import +(Network|WebKit|CFNetwork|Darwin)\b|NSWorkspace\.shared\.open\(|openURL|\bLink\('
 # Adding to a list is not loading an address.
 harmless='s/\.(append|insert)\(contentsOf://g'
-# The only two addresses the app opens. Both are fixed, and the user clicks to open them.
+# The only addresses the app opens in the browser or in System Settings. All are fixed, and the user clicks to open them.
 allowed='^(Sources/OverglossMac/ScreenCaptureService\.swift:[0-9]+: *if let url = URL\(string: address\) \{ NSWorkspace\.shared\.open\(url\) \}'
-allowed+='|Sources/OverglossApp/SettingsView\.swift:[0-9]+: *LabeledContent\("Source code"\) \{ Link\("github\.com/s96Work/overgloss", destination: source\) \})$'
+allowed+='|Sources/OverglossApp/SettingsView\.swift:[0-9]+: *LabeledContent\("Source code"\) \{ Link\("github\.com/s96Work/overgloss", destination: source\) \}'
+allowed+='|Sources/OverglossApp/CloudViews\.swift:[0-9]+: *Link\(title, destination: page\))$'
 if found="$(grep -rnI '' Sources | grep -v '^Sources/Egress/' | sed -E "$harmless" | grep -E "$names" | grep -vE "$allowed")"; then
   echo "Network code outside Sources/Egress:" >&2
   echo "$found" >&2
   failed=1
 fi
 
-# The only places the app may know. The first two are the fixed list in Sources/Egress/EgressPolicy.swift,
-# the third is the link in the About window.
-hosts='huggingface\.co|raw\.githubusercontent\.com|github\.com'
-if found="$(grep -rnIoE '\b(https?|wss?|ftp)://[A-Za-z0-9.-]+' Sources | grep -vE "https://($hosts)$")"; then
+# The only places the app may know. The first two are the fixed list for downloads in Sources/Egress/EgressPolicy.swift,
+# the third is the link in the About window. The cloud engine's host may stand only in its own file, and so may the two
+# links for people who want to turn it on.
+hosts='[^:]+:[0-9]+:https://(huggingface\.co|raw\.githubusercontent\.com|github\.com)'
+hosts+='|Sources/Egress/CloudGateway\.swift:[0-9]+:https://api\.anthropic\.com'
+hosts+='|Sources/OverglossApp/CloudViews\.swift:[0-9]+:https://platform\.claude\.com'
+if found="$(grep -rnIoE '\b(https?|wss?|ftp)://[A-Za-z0-9.-]+' Sources | grep -vE "^($hosts)$")"; then
   echo "Addresses that aren't on the list:" >&2
+  echo "$found" >&2
+  failed=1
+fi
+
+# Text leaves the Mac through this one type. Only the cloud engine's bridge may use it.
+if found="$(grep -rnIE '\bCloudGateway\b' Sources | grep -vE '^Sources/(Egress/|OverglossApp/CloudAccess\.swift:)')"; then
+  echo "The way to the cloud engine is used outside Sources/OverglossApp/CloudAccess.swift:" >&2
   echo "$found" >&2
   failed=1
 fi

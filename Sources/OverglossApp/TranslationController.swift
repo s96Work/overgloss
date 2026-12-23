@@ -17,6 +17,8 @@ final class TranslationController {
     private var images: [CapturedImage] = []
     /// What this capture has in the history, for each target.
     private var kept: [LanguageTag: UUID] = [:]
+    /// The user wants this capture translated without the cloud.
+    private var staysOnMac = false
 
     private(set) lazy var overlay: OverlayController = OverlayController(
         actions: OverlayController.Actions(
@@ -41,6 +43,18 @@ final class TranslationController {
             openPermission: { [weak self] in self?.askForPermission() },
             dismissed: { [weak self] in self?.stop() },
             pickContent: { [weak self] in self?.pickContent() },
+            translateOnThisMac: { [weak self] in
+                self?.staysOnMac = true
+                self?.translateAgain(correction: nil)
+            },
+            openCloudSettings: { [weak self] in
+                self?.overlay.close()
+                self?.windows.showSettings(.engines)
+            },
+            useCheaperCloudModel: { [weak self] in
+                self?.model.settings.cloud.model = .haiku
+                self?.translateAgain(correction: nil)
+            },
             openAppRules: { [weak self] in
                 self?.overlay.close()
                 self?.windows.showSettings(.overlay)
@@ -50,6 +64,7 @@ final class TranslationController {
         self.model = model
         self.windows = windows
         overlay.toolbar.appRule.change = { [weak self] in self?.changeRule($0, $1) }
+        overlay.toolbar.appRule.setNeverSent = { [weak self] in self?.setNeverSent($0, $1) }
     }
 
     func translateArea() {
@@ -159,15 +174,23 @@ final class TranslationController {
         overlay.toolbar.targetChoices = model.translatable
         let app = images.first?.mainApp, rules = model.settings.appRules
         overlay.toolbar.appRule.show(app, rules)
+        showCloudRule()
         overlay.toolbar.appRule.isHistoryOn = model.settings.history.isOn
         overlay.open(
             images, isWholeDisplay: isWholeDisplay, style: rules.rule(for: app)?.style ?? model.settings.displayStyle)
         startedJobs += 1
         self.images = images
         kept = [:]
+        staysOnMac = false
         // Loading the model takes a moment, so it starts while the text is still being read.
-        if model.needsAI { Task { await model.ai.engine.prepare() } }
-        await follow(await model.coordinator.start(preferences: model.settings.preferences) { images })
+        if model.needsAI, !model.settings.usesCloud { Task { await model.ai.engine.prepare() } }
+        await follow(await model.coordinator.start(preferences: preferences) { images })
+    }
+
+    private var preferences: LanguagePreferences {
+        var preferences = model.settings.preferences
+        if staysOnMac { preferences.staysOnMac = true }
+        return preferences
     }
 
     private func follow(_ snapshots: AsyncStream<JobSnapshot>) async {
@@ -194,10 +217,11 @@ final class TranslationController {
         generation = nil
         // The rules may have changed in Settings meanwhile.
         overlay.toolbar.appRule.show(overlay.toolbar.appRule.app, model.settings.appRules)
+        showCloudRule()
         flow = Task {
             await follow(
                 await model.coordinator.translateAgain(
-                    preferences: model.settings.preferences, correction: correction, insteadOfDownload: insteadOfDownload))
+                    preferences: preferences, correction: correction, insteadOfDownload: insteadOfDownload))
         }
     }
 
@@ -222,7 +246,7 @@ final class TranslationController {
             let images = images
             flow?.cancel()
             startedJobs += 1
-            flow = Task { await self.follow(await self.model.coordinator.start(preferences: self.model.settings.preferences) { images }) }
+            flow = Task { await self.follow(await self.model.coordinator.start(preferences: self.preferences) { images }) }
         }
     }
 
@@ -254,6 +278,19 @@ final class TranslationController {
         } else if new?.style != old?.style {
             overlay.change(style: new?.style ?? model.settings.displayStyle)
         }
+    }
+
+    private func showCloudRule() {
+        let rule = overlay.toolbar.appRule, settings = model.settings
+        rule.isCloudOn = settings.usesCloud
+        rule.isNeverSent = rule.app.map { settings.cloud.neverSend.contains($0) } ?? false
+    }
+
+    /// "Never send to the cloud" takes effect at once too. What was sent already can't be called back.
+    private func setNeverSent(_ app: String, _ isOn: Bool) {
+        model.settings.cloud.neverSend.removeAll { $0 == app }
+        if isOn { model.settings.cloud.neverSend.append(app) }
+        translateAgain(correction: nil)
     }
 
     private func askForPermission() {
