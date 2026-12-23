@@ -155,7 +155,10 @@ extension WindowTests {
             let name = "\(fixture.name)-\(fixture.isDark ? "dark" : "light")"
             for block in snapshot.blocks {
                 let isBold = fixture.elements.contains { $0.isBold && block.block.text.contains($0.text) }
-                #expect(block.block.isBold == isBold, "\(block.block.text)")
+                let stroke = block.block.lines.compactMap { $0.appearance?.strokeWidth }.max() ?? 0
+                #expect(
+                    block.block.isBold == isBold,
+                    "\(block.block.text) \(stroke / block.block.fontSize) of \(block.block.fontSize)")
             }
             print("CUT \(name): \(canvas.cutBlocks.count)")
             try Approval.check(try render(canvas, dark: fixture.isDark), name)
@@ -189,12 +192,12 @@ extension WindowTests {
         func strokes() throws {
             for text in ["Save the file", "ÜBERSICHT", "저장하지 않으면", "変更を保存", "ファイルを開く", "Сохранить", "الإعدادات", "การตั้งค่า"] {
                 for size: CGFloat in [11, 13, 18, 28] {
-                    for scale: CGFloat in [1, 2] {
+                    for (scale, isDark) in [(1, false), (2, false), (1, true), (2, true)] as [(CGFloat, Bool)] {
                         let shares = try [NSFont.Weight.regular, .medium, .semibold, .bold].map { weight in
                             let font = NSFont.systemFont(ofSize: size, weight: weight)
                             let page = Page(
                                 size: CGSize(width: 400, height: 60),
-                                lines: [Page.Line(text: text, origin: CGPoint(x: 20, y: 14), font: font)], scale: scale)
+                                lines: [Page.Line(text: text, origin: CGPoint(x: 20, y: 14), font: font)], isDark: isDark, scale: scale)
                             let drawn = NSAttributedString(string: text, attributes: [.font: font]).size()
                             let box = CGRect(
                                 x: 20 * scale, y: 14 * scale, width: drawn.width * scale, height: drawn.height * scale)
@@ -204,12 +207,12 @@ extension WindowTests {
                             return Double(try #require(found.strokeWidth) / (size * scale))
                         }
                         print(
-                            "STROKE \(text) \(Int(size)) at \(Int(scale))x: "
+                            "STROKE \(text) \(Int(size)) at \(Int(scale))x\(isDark ? " dark" : ""): "
                                 + shares.map { String(format: "%.3f", $0) }.joined(separator: " "))
                         let isBold = shares.map {
-                            FontEstimate.isBold(strokeWidth: $0 * size * scale, fontSize: size * scale, text: text)
+                            FontEstimate.isBold(strokeWidth: $0 * size * scale, fontSize: size * scale, text: text, isLightOnDark: isDark)
                         }
-                        #expect(!isBold[0] && isBold[3], "\(text) \(size) at \(scale)x")
+                        #expect(!isBold[0] && isBold[3], "\(text) \(size) at \(scale)x \(isDark ? "dark" : "light")")
                     }
                 }
             }

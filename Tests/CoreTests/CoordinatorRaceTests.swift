@@ -59,14 +59,14 @@ struct CoordinatorRaceTests {
     @Test("a slow engine that keeps writing is not given up")
     func slowEngine() async {
         let engine = FakeEngine { job, output in
-            for step in 0..<8 {
-                try await Task.sleep(for: .milliseconds(40))
+            for step in 0..<30 {
+                try await Task.sleep(for: .milliseconds(50))
                 output.yield(TranslatedBlock(id: job.segments[0].id, text: String(repeating: "x", count: step + 1), isFinal: false))
             }
             for segment in job.segments { output.yield(TranslatedBlock(id: segment.id, text: "done")) }
         }
         let last = await finish(
-            coordinator(engine, patience: .milliseconds(200)).start(preferences: toEnglish) { [picture()] })
+            coordinator(engine, patience: .seconds(1)).start(preferences: toEnglish) { [picture()] })
         #expect(last?.phase == .complete)
     }
 

@@ -95,7 +95,9 @@ public enum AppearanceReader {
         _ background: PixelColor, _ source: any PixelSource
     ) -> (distance: CGFloat, isStraight: Bool)? {
         let bounds = CGRect(origin: .zero, size: source.size)
-        let strip = side.strip(box, reach).intersection(bounds)
+        // A line that touches the box from above or below, such as a ruler's edge, isn't beside the text.
+        let row = side.isHorizontal ? box.insetBy(dx: 0, dy: box.height * 0.15) : box
+        let strip = side.strip(row, reach).intersection(bounds)
         guard !strip.isNull, strip.width >= 1, strip.height >= 1, let patch = source.patch(in: strip, maxSide: maxSide)
         else { return (0, false) }
         let length = side.isHorizontal ? patch.width : patch.height
@@ -136,7 +138,8 @@ public enum AppearanceReader {
         // A piece from the middle is enough, and stays at full size.
         let piece = max(200, lineHeight * 8)
         let area = box.insetBy(dx: max(0, box.width - piece) / 2, dy: max(0, box.height - piece) / 2)
-            .insetBy(dx: -1, dy: -1).intersection(CGRect(origin: .zero, size: source.size))
+            .insetBy(dx: -1, dy: -1).integral.intersection(CGRect(origin: .zero, size: source.size))
+        // Whole pixels at full size: any resampling blurs normal text into bold text.
         let size = Int(max(area.width, area.height).rounded(.up))
         guard !area.isNull, size > 1, let patch = source.patch(in: area, maxSide: size) else { return nil }
         let contrast = colors.text.distance(to: colors.background)

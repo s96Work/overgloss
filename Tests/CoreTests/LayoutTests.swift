@@ -169,6 +169,16 @@ struct LayoutTests {
         #expect(changed.first?.fullText == "Other")
     }
 
+    @Test("saving the last word doesn't strand a short one in the middle")
+    func strandedWord() {
+        // Nine letters a line: "decided / to the / park." is better than "decided / to / the park."
+        let text = "decided to the park."
+        let fitter = Fitter(
+            text: text, isBold: false, isVertical: false, alignment: .left, rules: LayoutPlanner.Rules(),
+            measurer: CachedMeasurer(FakeMeasurer()))
+        #expect(fitter.withoutLoneWord(20, CGRect(x: 0, y: 0, width: 95, height: 90)) == text)
+    }
+
     @Test("a short word is not left alone on the last line")
     func loneWord() throws {
         let box = CGRect(x: 100, y: 100, width: 206, height: 60)

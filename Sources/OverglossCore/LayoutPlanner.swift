@@ -509,7 +509,7 @@ private struct Job {
 }
 
 /// One text and the frames it fits in.
-private struct Fitter {
+struct Fitter {
     let text: String
     let isBold: Bool
     let isVertical: Bool
@@ -597,6 +597,12 @@ private struct Fitter {
             let candidate = result[..<space] + "\u{A0}" + last
             guard fits(fontSize, frame, String(candidate)), self.height(fontSize, frame, String(candidate)) <= height + 0.5
             else { break }
+            // Without the word that moves down, a very short one could be alone on the line above.
+            let above = result[..<space].split(separator: " ").dropLast()
+            if let short = above.last, short.count < 4, above.count > 1 {
+                let rest = above.joined(separator: " "), before = above.dropLast().joined(separator: " ")
+                if self.height(fontSize, frame, before) < self.height(fontSize, frame, rest) - 0.5 { break }
+            }
             result = String(candidate)
         }
         return result
@@ -604,7 +610,7 @@ private struct Fitter {
 }
 
 /// Fitting asks for the same sizes again and again, and measuring real fonts is slow.
-private final class CachedMeasurer {
+final class CachedMeasurer {
     private struct Key: Hashable {
         let text: String
         let style: TextStyle

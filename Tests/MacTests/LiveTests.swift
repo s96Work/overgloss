@@ -173,6 +173,14 @@ extension WindowTests.ScreenTests {
         press(0x11, shortcut)
         let isSelecting = await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
         try #require(isSelecting, "the shortcut did nothing")
+        // AppKit calls a panel visible before the window server shows it. Until then a click still goes to
+        // the app below, faster than any hand.
+        await pump(0.7)
+        var arrived: [String] = []
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+            MainActor.assumeIsolated { arrived.append("\(event.type.rawValue) in \(event.window.map { "\(type(of: $0))" } ?? "none")") }
+            return event
+        }
         mouse(.mouseMoved, area.origin)
         mouse(.leftMouseDown, area.origin)
         await pump(0.2)
@@ -183,6 +191,11 @@ extension WindowTests.ScreenTests {
         // The selector shows what it captured, so keep to TextEdit's window here.
         try photograph(area.insetBy(dx: -14, dy: -24), "live-selecting")
         mouse(.leftMouseUp, CGPoint(x: area.maxX, y: area.maxY))
+        await pump(0.3)
+        monitor.map(NSEvent.removeMonitor)
+        let top = NSWindow.windowNumber(
+            at: CGPoint(x: area.midX, y: (NSScreen.screens.first?.frame.height ?? 0) - area.midY), belowWindowWithWindowNumber: 0)
+        print("LIVE drag: \(arrived), on top \(top), panels \(overlayPanels.map(\.windowNumber)), windows \(ownWindows().map(\.level))")
 
         let toolbar = controller.overlay.toolbar
         #expect(await wait(20) { !self.overlayPanels.isEmpty && !toolbar.isWorking && toolbar.canCopy })

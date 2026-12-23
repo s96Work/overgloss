@@ -104,6 +104,53 @@ struct AppearanceTests {
         #expect(FontEstimate.isBold(strokeWidth: semibold * size, fontSize: size, text: text))
     }
 
+    /// Takes whole pixels only, as the Mac's pictures do, and notes when a piece would have to be shrunk.
+    private final class WholePixels: PixelSource, @unchecked Sendable {
+        let base: FakePixels
+        private(set) var shrunk: [CGRect] = []
+        init(_ base: FakePixels) { self.base = base }
+        var size: CGSize { base.size }
+        func cropped(to rect: CGRect) -> (any PixelSource)? { nil }
+        func patch(in rect: CGRect, maxSide: Int) -> PixelPatch? {
+            let whole = rect.integral.intersection(CGRect(origin: .zero, size: size))
+            if max(whole.width, whole.height) > CGFloat(maxSide) { shrunk.append(whole) }
+            return base.patch(in: whole, maxSide: maxSide)
+        }
+    }
+
+    @Test("strokes are measured on the picture's own pixels, also when the box starts between two of them")
+    func fractionalBox() throws {
+        // Vision's boxes are never whole pixels. Shrinking by half a percent blurs normal text into bold text.
+        let strokes = stride(from: CGFloat(30), to: 210, by: 7).map { (CGRect(x: $0, y: 40, width: 2, height: 16), PixelColor.black) }
+        let source = WholePixels(FakePixels(width: 400, height: 100, patches: strokes))
+        for shift in stride(from: CGFloat(0), to: 1, by: 0.2) {
+            let box = CGRect(x: 28 + shift, y: 38 + shift, width: 184.3, height: 20.4)
+            let found = AppearanceReader.read(box, colors: TextColors(text: .black, background: .white), in: source)
+            #expect(abs(try #require(found.strokeWidth) - 1.8) < 0.15)
+        }
+        #expect(source.shrunk.filter { $0.width < 215 && $0.height < 30 && $0.minX > 20 }.isEmpty)
+    }
+
+    @Test("a line right above the text doesn't end the free space beside it")
+    func lineAbove() {
+        // The ruler in TextEdit: its edge runs along the top of the first line's box.
+        let ink = stride(from: CGFloat(30), to: 120, by: 7).map { (CGRect(x: $0, y: 43, width: 2, height: 14), PixelColor.black) }
+        let ruler = (CGRect(x: 0, y: 39, width: 400, height: 2), PixelColor(red: 0.7, green: 0.7, blue: 0.7))
+        let source = FakePixels(width: 400, height: 100, patches: ink + [ruler])
+        let found = AppearanceReader.read(
+            CGRect(x: 29, y: 40, width: 94, height: 20), colors: TextColors(text: .black, background: .white), in: source)
+        #expect(found.plain.maxX > 350)
+    }
+
+    @Test("light text on dark looks thicker, and a word of a few letters needs clearer signs")
+    func boldOnDark() {
+        // Normal text of 14 and 26 pixels, and a semibold title.
+        #expect(!FontEstimate.isBold(strokeWidth: 0.110 * 14, fontSize: 14, text: "개인정보 처리 방침", isLightOnDark: true))
+        #expect(!FontEstimate.isBold(strokeWidth: 0.111 * 26, fontSize: 26, text: "12 MB", isLightOnDark: true))
+        #expect(FontEstimate.isBold(strokeWidth: 0.121 * 26, fontSize: 26, text: "Save", isLightOnDark: true))
+        #expect(FontEstimate.isBold(strokeWidth: 0.113 * 42, fontSize: 42, text: "Before you get started", isLightOnDark: true))
+    }
+
     @Test("a tall box with several Chinese, Japanese or Korean letters is a column", arguments: [
         ("春の一日", 68, 196, true), ("行くことにしました。", 46, 341, true), ("保存", 26, 56, true), ("保存", 52, 28, false),
         ("日", 26, 28, false), ("I", 4, 26, false), ("Save", 63, 24, false),

@@ -50,7 +50,8 @@ extension TextBlock {
 
     var isBold: Bool {
         guard let line = longestLine, let stroke = line.appearance?.strokeWidth else { return false }
-        return FontEstimate.isBold(strokeWidth: stroke, fontSize: fontSize, text: line.text)
+        let isLightOnDark = line.colors.map { $0.text.luminance > $0.background.luminance } ?? false
+        return FontEstimate.isBold(strokeWidth: stroke, fontSize: fontSize, text: line.text, isLightOnDark: isLightOnDark)
     }
 
     /// The box, extended to where every line still has plain background beside it.

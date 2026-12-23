@@ -20,17 +20,24 @@ public enum FontEstimate {
     /// The system font's strokes, measured on a Mac at 11 to 56 pixels: normal text has 0.08 to 0.09 of the
     /// font size, semibold and bold 0.10 to 0.13. Small text is blurred and looks thicker. Both numbers per
     /// script lie between medium and semibold; `SnapshotTests` prints new measurements.
-    static func isBold(strokeWidth: CGFloat, fontSize: CGFloat, text: String) -> Bool {
+    static func isBold(strokeWidth: CGFloat, fontSize: CGFloat, text: String, isLightOnDark: Bool = false) -> Bool {
         guard fontSize > 0 else { return false }
+        let script = ScriptProfile(text).dominant
         let (share, blur): (CGFloat, CGFloat) =
-            switch ScriptProfile(text).dominant {
+            switch script {
             case .hangul: (0.092, 45)
             case .han, .kana: (0.1035, 45)
             case .arabic: (0.098, 30)
             case .thai, .lao, .khmer, .myanmar: (0.092, 50)
             default: (0.1075, 30)
             }
-        return strokeWidth / fontSize >= share + blur / (fontSize * fontSize * fontSize)
+        // Light text on dark spreads a little further, most of all when it is small. In a word of a few
+        // letters one wide letter counts for much, and digits are thicker than letters.
+        let dark: (share: CGFloat, blur: CGFloat) = isLightOnDark ? (0.002, 15) : (0, 0)
+        let isDense = script == .hangul || script == .han || script == .kana
+        let doubt: CGFloat = text.count < 6 && !isDense ? 1.05 : 1
+        let limit = (share + dark.share) * doubt + (blur + dark.blur) / (fontSize * fontSize * fontSize)
+        return strokeWidth / fontSize >= limit
     }
 
     /// In font sizes, with the proportions of a plain sans serif. Nil for scripts whose letters join or stack.
