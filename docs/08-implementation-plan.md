@@ -242,6 +242,46 @@ Feature F18. It was planned for after 1.0 and is now part of it, so it comes bef
 
 **Done when**, over a 10-minute clip with subtitles, no block is redrawn while its source text is unchanged, the overlay never translates itself, and CPU use while nothing changes is under 3% (*target*).
 
+### Status of phase 5
+
+The code for F18 is written. The "done when" line holds in the simulated clip and on the hosted Mac, with the limits below.
+
+**Checked in a simulated clip of ten minutes** (test 42, on Linux and on a Mac): 178 subtitles and 126 chat messages, read by a stand-in that misreads about one line in twelve. Nothing was drawn twice while its text was the same, and nothing of ours was translated. Half of the subtitles were covered within 0.75 s, not counting the time a real reader and engine need.
+
+**Checked on GitHub's hosted Mac (one display at 1x)**, over the changing subtitles of another program:
+
+- 36 subtitles over a still and a moving picture were each drawn once, with prepared translations. None of our own text was read. They were covered after 1.0 to 3.1 s, half of them within 1.8 s.
+- Clicks reach the program below. The badge and the menu pause, resume and stop. Live mode pauses for sleep; the test posts that message, the Mac didn't sleep.
+- The built and signed app did the same with the real local AI (`scripts/test-live.sh`): 12 subtitles in 48 s. It drew 9, each once. The first 3 were gone before the model had loaded.
+
+**What it costs there**, in percent of one processor core, measured with the built app and the local AI:
+
+| | Our app | WindowServer, which draws all windows for macOS |
+|---|---|---|
+| Nothing changes, 30 s | **0.09%** (target: under 3%) | 6.6% |
+| A new subtitle every 4 s | 24% | 22% |
+| Paused | 0.03% | 0.0% |
+
+The helper with the local AI takes another 119% while subtitles change, because this Mac has no real GPU. WindowServer's 6.6% comes with any capture: one without our windows takes 5.8%. It was about 31% until the badge lost its glass and its shadow ([platform notes](03-macos-platform.md)).
+
+**Not checked by anyone yet:**
+
+- [ ] Any of this on a real Mac: a GPU, a Retina display, two displays, a video in full screen, a browser
+- [ ] Battery and heat over an hour. Step 4 above is only done for processor time
+- [ ] Real sleep, a real lock screen, and ending the capture in the menu bar
+- [ ] Apple Translation in live mode: hosted Macs have no language packs
+- [ ] A language that Tesseract reads, in live mode on a Mac. Only the logic is tested, with a stand-in (test 44)
+- [ ] A protected video. It should show as black, so nothing is translated, and no message says why
+- [ ] VoiceOver with a person
+
+**Known limits:**
+
+- Short subtitles can be missed: up to 3 of 178 in the simulation, more on a slow Mac or while the AI model loads.
+- A line that was misread while it faded in over a bright moving picture can be corrected once, and is then drawn again. In ten simulated clips with other mistakes that happened to 1 subtitle of 1,780. With a reader that misreads one line in four it happens a few times in ten minutes.
+- When the reader misses one line of two at first, the sentence is drawn again once both are found. A long translation that had grown over a free place is laid out again when text appears there.
+- Over a video, a ticked language that needs Tesseract makes every reading slower. How much isn't measured.
+- The area stays where it is when its window moves. There is one area at a time.
+
 ## Phase 6: later
 
 - Better reading for scripts still at Beta.
