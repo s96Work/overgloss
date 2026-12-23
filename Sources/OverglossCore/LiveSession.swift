@@ -69,6 +69,8 @@ public actor LiveSession {
     private var frame: LiveFrame?
     private var windows: [AppArea] = []
     private var doubtful: [CGRect] = []
+    /// A line we know wasn't there in the last frame.
+    private var isTextLost = false
     /// Goes up when everything is forgotten, so that a reading under way knows that it is late.
     private var age = 0
     private var nextID = 0
@@ -149,6 +151,7 @@ public actor LiveSession {
         frame = nil
         windows = []
         doubtful = []
+        isTextLost = false
         snapshot = LiveSnapshot(target: preferences.target)
         output.yield(snapshot)
     }
@@ -164,6 +167,10 @@ public actor LiveSession {
         guard changes.add(frame.luma) else { return }
         done.changedFrames += 1
         settler.changed(at: now)
+        // Only news counts. A line that no reading can settle must not keep us reading.
+        let wasLost = isTextLost
+        isTextLost = text.isLost(in: frame.luma)
+        if isTextLost, !wasLost { settler.lostText(at: now) }
     }
 
     /// Reads what changed, if it is time, and starts translating what is new.
@@ -200,6 +207,7 @@ public actor LiveSession {
             doubtful += outcome.doubtful
             if outcome.hasChanged { hasChanged = true }
         }
+        isTextLost = text.isLost(in: plane)
         // Only for lines that are new: this looks far around each of them.
         text.complete { line in
             guard line.appearance == nil, let colors = line.colors else { return }

@@ -107,6 +107,7 @@ final class LiveController {
         view.sizingOptions = .intrinsicContentSize
         view.onResize = { [weak self] in self?.placeBadge() }
         badgeView = view
+        badge.reset()
         badge.show(nil, isPaused: false, problem: nil)
         panels = [
             LivePanel(content: canvas, frame: screen.frame, takesClicks: false),

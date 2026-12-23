@@ -94,12 +94,17 @@ final class LiveModel {
     fileprivate(set) var title = ""
     fileprivate(set) var isPaused = false
     fileprivate(set) var problem: OverglossError?
+    /// Between two subtitles there is no text. The badge goes on naming the languages instead of changing each time.
+    @ObservationIgnored private var languages: (source: LanguageTag, target: LanguageTag)?
+
+    func reset() { languages = nil }
 
     func show(_ snapshot: LiveSnapshot?, isPaused: Bool, problem stopped: OverglossError?) {
-        let problem = stopped ?? (isPaused ? nil : snapshot?.problem), source = snapshot?.sources.first
+        let problem = stopped ?? (isPaused ? nil : snapshot?.problem)
+        if let snapshot, let source = snapshot.sources.first { languages = (source, snapshot.target) }
         let title =
-            if stopped != nil { "Live area stopped" } else if isPaused { "Live area paused" } else if let source, let snapshot {
-                "Live: \(source.displayName()) to \(snapshot.target.displayName())"
+            if stopped != nil { "Live area stopped" } else if isPaused { "Live area paused" } else if let languages {
+                "Live: \(languages.source.displayName()) to \(languages.target.displayName())"
             } else {
                 "Live: waiting for text"
             }

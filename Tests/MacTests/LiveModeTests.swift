@@ -62,9 +62,10 @@ private final class FrameCount: @unchecked Sendable {
             defer { reports = [] }
             return reports
         }
-        let real = taken.filter(\.hasPicture)
+        let real = taken.filter(\.hasPicture), looked = real.filter { !$0.isSkipped }.count
         let dirty = real.isEmpty ? 0 : real.map(\.dirty).reduce(0, +) / Double(real.count)
-        return "\(taken.count) frames, \(real.count) with a picture, \(Int((dirty * 100).rounded()))% of it redrawn"
+        return "\(taken.count) frames, \(real.count) with a picture, \(real.count { $0.dirty > 0 }) redrawn "
+            + "(\(Int((dirty * 100).rounded()))% on average), \(looked) looked at"
     }
 }
 

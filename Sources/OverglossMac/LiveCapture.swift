@@ -8,10 +8,12 @@ import ScreenCaptureKit
 public struct LiveCapture: FrameStreaming {
     /// What ScreenCaptureKit says about one frame. Counts only.
     struct Report: Sendable {
-        /// The picture may have changed. While nothing changes, macOS sends frames without a picture, or none.
+        /// macOS sent a picture. It does so also while nothing changes.
         let hasPicture: Bool
         /// The share of the area that was redrawn, whether it looks different or not.
         let dirty: Double
+        /// Nothing was redrawn, so nobody looked at the picture.
+        var isSkipped = false
     }
 
     private let observe: @Sendable (Report) -> Void
@@ -55,6 +57,9 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     private var stream: SCStream?
     /// Used on `queue` only.
     private var apps: [Int32: String?] = [:]
+    private var lastLook: ContinuousClock.Instant?
+    /// Should macOS ever forget to report a change, we see it after this time.
+    private static let longestTrust = Duration.seconds(2)
 
     init(
         region: DisplayRegion, output: AsyncThrowingStream<LiveFrame, any Error>.Continuation,
@@ -132,12 +137,15 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         guard status == .complete, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return observe(LiveCapture.Report(hasPicture: false, dirty: 0))
         }
-        let rects = (info?[.dirtyRects] as? [NSDictionary] ?? []).compactMap { CGRect(dictionaryRepresentation: $0) }
-        let size = region.pixels.size
+        let rects = (info?[.dirtyRects] as? [NSDictionary])?.compactMap { CGRect(dictionaryRepresentation: $0) }
+        let size = region.pixels.size, redrawn = rects?.reduce(0) { $0 + $1.width * $1.height } ?? size.width * size.height
+        // Looking at every pixel is most of the work while nothing happens.
+        let now = ContinuousClock.now, isSkipped = redrawn == 0 && lastLook.map { now - $0 < Self.longestTrust } ?? false
         observe(
             LiveCapture.Report(
-                hasPicture: true,
-                dirty: Double(rects.reduce(0) { $0 + $1.width * $1.height } / max(1, size.width * size.height))))
+                hasPicture: true, dirty: Double(redrawn / max(1, size.width * size.height)), isSkipped: isSkipped))
+        if isSkipped { return }
+        lastLook = now
         guard let luma = Self.luma(buffer) else { return }
         // Looked up now, so that the picture and the windows show the same moment.
         let windows = ScreenWindowList.areas(ScreenWindowList.windows(knownApps: &apps), on: region.display)

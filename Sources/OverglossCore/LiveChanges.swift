@@ -176,6 +176,8 @@ public struct LiveSettler: Sendable, Equatable {
         public var quiet: Duration = .milliseconds(300)
         /// Over a moving picture it never gets quiet.
         public var longest: Duration = .milliseconds(1500)
+        /// A picture that has been changing for this long is a moving one.
+        public var moving: Duration = .seconds(1)
         /// Before something doubtful is looked at again.
         public var secondLook: Duration = .milliseconds(400)
 
@@ -186,6 +188,10 @@ public struct LiveSettler: Sendable, Equatable {
     private var firstChange: Duration?
     private var lastChange: Duration?
     private var secondLook: Duration?
+    private var firstLoss: Duration?
+    /// Since when it changes without a rest.
+    private var movingSince: Duration?
+    private var lastMove: Duration?
 
     public init(rules: Rules = Rules()) { self.rules = rules }
 
@@ -194,12 +200,22 @@ public struct LiveSettler: Sendable, Equatable {
         var times: [Duration] = []
         if let firstChange, let lastChange { times.append(min(lastChange + rules.quiet, firstChange + rules.longest)) }
         if let secondLook { times.append(secondLook) }
+        if let firstLoss { times.append(firstLoss + rules.quiet) }
         return times.min()
     }
 
     public mutating func changed(at now: Duration) {
         firstChange = firstChange ?? now
         lastChange = now
+        if lastMove.map({ now - $0 > rules.quiet }) ?? true { movingSince = now }
+        lastMove = now
+    }
+
+    /// Letters we know are gone. A subtitle over a moving picture was replaced, so waiting for quiet is no use.
+    /// Otherwise it is better to wait, because the text may still be fading or scrolling.
+    public mutating func lostText(at now: Duration) {
+        guard let movingSince, now - movingSince >= rules.moving else { return }
+        firstLoss = firstLoss ?? now
     }
 
     public mutating func lookAgain(after now: Duration) { secondLook = now + rules.secondLook }
@@ -209,5 +225,6 @@ public struct LiveSettler: Sendable, Equatable {
         firstChange = nil
         lastChange = nil
         secondLook = nil
+        firstLoss = nil
     }
 }

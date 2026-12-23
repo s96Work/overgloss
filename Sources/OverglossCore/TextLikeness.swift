@@ -113,8 +113,8 @@ struct InkMask: Sendable, Equatable {
     private let width: Int
     private let height: Int
     private let kinds: [UInt8]
-    private let text: Int
-    private let contrast: Int
+    private var text: Int
+    private var contrast: Int
 
     /// Nil when text and background are too much alike to tell.
     init?(of box: CGRect, colors: TextColors?, in plane: LumaPlane) {
@@ -166,6 +166,15 @@ struct InkMask: Sendable, Equatable {
             }
         }
         return nil
+    }
+
+    /// The same letters in other colours: the line was still fading in when its shape was taken.
+    func matches(_ plane: LumaPlane, in colors: TextColors?) -> Bool {
+        guard let colors else { return false }
+        var other = self
+        other.text = LumaPlane.luma(colors.text)
+        other.contrast = abs(other.text - LumaPlane.luma(colors.background))
+        return other.contrast >= 40 && other.verdict(plane) == .same
     }
 
     /// Looks at the line's own place.

@@ -36,6 +36,9 @@ struct LiveText {
 
     var lines: [TextLine] { entries.map(\.line) }
 
+    /// True when the letters of a line aren't there any more.
+    func isLost(in plane: LumaPlane) -> Bool { entries.contains { $0.mask?.verdict(plane) == .gone } }
+
     /// Forgets lines, for example because their app is on top of the picture now.
     mutating func remove(where isUnwanted: (TextLine) -> Bool) -> Bool {
         let count = entries.count
@@ -98,7 +101,8 @@ struct LiveText {
             usedNew.insert(pair.new)
             let before = old[pair.old].line, now = open[pair.new]
             if Self.isInPlace(before.box, now.box) {
-                kept.append(Entry(line: before, mask: InkMask(of: before.box, colors: before.colors, in: plane) ?? old[pair.old].mask))
+                // The first reading may have been in the middle of a fade, so the colours of now count.
+                kept.append(Entry(line: before, mask: InkMask(of: before.box, colors: now.colors, in: plane) ?? old[pair.old].mask))
             } else {
                 let moved = now.with(text: before.text)
                 kept.append(Entry(line: moved, mask: InkMask(of: moved.box, colors: moved.colors, in: plane)))
@@ -114,6 +118,12 @@ struct LiveText {
                 Self.isInPlace(entry.line.box, $0.box) && TextLikeness.of(entry.line.text, $0.text) == .close(1)
             }) else { continue }
             let line = open[match]
+            if entry.mask?.matches(plane, in: line.colors) == true {
+                open.remove(at: match)
+                old.remove(at: index)
+                kept.append(Entry(line: entry.line, mask: InkMask(of: entry.line.box, colors: line.colors, in: plane)))
+                continue
+            }
             // Its letters are gone, so these are others.
             if entry.mask?.verdict(plane) == .gone { continue }
             if case .other(let before)? = entry.doubt, TextLikeness.of(before, line.text) == .same { continue }

@@ -20,7 +20,7 @@ struct LiveModeTests {
 
     // MARK: - When to read
 
-    @Test("31. reads when the picture is quiet, and after 1.5 seconds when it never is")
+    @Test("31. reads when the picture is quiet, soon after known text went, and after 1.5 seconds when it never is")
     func settling() {
         var settler = LiveSettler()
         #expect(settler.due == nil)
@@ -33,6 +33,15 @@ struct LiveModeTests {
         #expect(settler.due == nil)
         settler.lookAgain(after: .seconds(20))
         #expect(settler.due == .milliseconds(20_400))
+        settler.began()
+        // Over a moving picture, known letters that vanish are the only sign of the next subtitle.
+        for step in 0...6 {
+            settler.changed(at: .seconds(30) + .milliseconds(250) * step)
+            if step == 3 { settler.began() }
+            if step == 1 || step >= 4 { settler.lostText(at: .seconds(30) + .milliseconds(250) * step) }
+            if step == 1 { #expect(settler.due == .milliseconds(30_550), "waits for quiet") }
+        }
+        #expect(settler.due == .milliseconds(31_300))
     }
 
     // MARK: - What to read
