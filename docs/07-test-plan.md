@@ -83,8 +83,8 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 25. What Vision read confidently and completely is shown first, and read again only when the picture has few lines or turns out to hold a ticked language. It then stays if the English reader agrees.
 26. "Firefox খুলুন" goes to Tesseract although Vision read "Firefox".
 27. With Urdu ticked, Arabic-script lines go to Tesseract however confident Vision was. The same goes for Lao that Vision took for Thai.
-28. Tesseract's line replaces the Vision lines it overlaps; both never reach the grouper.
-29. The surest language wins; below the minimum, Vision's text stays, or nothing.
+28. Tesseract's line replaces the Vision lines in the same row; both never reach the grouper. The rows above and below stay, however tight, and so does the other half of a Vision line.
+29. The surest language wins; below the minimum, Vision's text stays, or nothing. A right line in German, Turkish, Vietnamese or unsure Korean is not replaced by a guess.
 30. A blank result is retried once in raw-line mode.
 
 ```swift
@@ -161,7 +161,7 @@ Results set each language's [level](09-language-support.md#support-levels-shown-
 
 Missing one of them in the average of three rounds of screens: **Beta**. More than 10% wrong on plain lines: **Not yet**, and not offered.
 
-**Measuring on Linux.** Only the Mac has Apple's fonts and Vision. The *CI* workflow prints the screens it drew, with Vision's raw answers, between `SCREENS` and `END SCREENS` in the Mac log (base64 of a `tar.xz`). Unpacked, they give the same scores on Linux in half a minute:
+**Measuring on Linux.** Only the Mac has Apple's fonts and Vision. The *CI* workflow, started by hand with *print_screens*, prints the screens it drew, with Vision's raw answers, between `SCREENS` and `END SCREENS` in the Mac log (base64 of a `tar.xz`). Unpacked, they give the same scores on Linux in half a minute:
 
 ```bash
 scripts/fetch-reading-data.sh data
@@ -169,7 +169,9 @@ OVERGLOSS_READING_DATA=$PWD/data OVERGLOSS_SCREENS=screens/2 OVERGLOSS_DETAILS=1
   scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter ReadingTests
 ```
 
-Every round (`OVERGLOSS_ROUND`) puts other words in other places. After changing a rule, measure a round you didn't look at.
+Rounds (`OVERGLOSS_ROUND`) 0 to 2 show the same 18 sentences per language (`scripts.tsv`) in other places, sizes and orders. Tune on those. **Round 3 is the check**: other sentences, names and numbers, some in the script's own digits (`scripts-check.tsv`). Never tune on it. If you had to, write new sentences first.
+
+**On the Mac** the measurement runs when code that reads has changed, always with round 3, or by hand: *CI*, *Run workflow*, *measure*. It takes about 10 minutes. The normal tests run every time.
 
 Still to do for every language, whatever its level: a fluent speaker rates 30 translations (*start value*: at least 24 usable, no hard failure), and real windows.
 

@@ -146,9 +146,19 @@ Before grouping, `WideGaps` takes apart lines that are really several labels, su
 | English words come from a second reading | The language's model and the English one each read the line alone, and `LineMerger` puts the words together. Tesseract's own way of using both at once lost words of the other language |
 | English isn't asked when every word is sure and has no Latin letter or digit | It saves half the time |
 
-**The minimum.** Tesseract gives every word a mark from 0 to 100, and long words get low ones even when they are right. So the average has to reach 65, but only 25 when all words are made of the language's own letters and there are at least 5. Where Vision was sure of something in a script that is neither Latin nor the language's own, 80. A line below that is still believed if at least 3 others in the picture reached 85 in the same language. The other way round, a few weak lines among many unread ones are dropped, and so are 8 or more lines of one language if under a quarter of them reach 75: that is what a page in another language gives, such as Punjabi with only Hindi ticked.
+**The minimum.** Tesseract gives every word a mark from 0 to 100, and long words get low ones even when they are right. So the average has to reach 65, but only 25 when all words are made of the language's own letters and there are at least 5. Where Vision read something in another script, more is needed, because Vision may well be right:
 
-**`LineFinder`** needs no script and no model. It marks pixels that differ from their neighbours, joins them into shapes, drops frames and separators, puts shapes of similar height side by side into rows, adds accents and dots, cuts icons off the ends, and throws out what is too dense or too uneven for text (photos, charts). It takes about 10 ms a megapixel.
+| Vision's text, over most of the line | Tesseract's needs |
+|---|---|
+| In the language's own script | Only the minimum: Vision took it for another language |
+| Latin, and the English reader doesn't confirm it | The minimum, and an average of 92 with 15% of the letters in the language's script, or 75 with 25%, or 60 with 50%. With 3 clear lines of the language in the picture, 45 with 90% |
+| Any other script, if Vision was sure, or the user reads it | 80, with 25% of the letters |
+
+Without the second row, "Möchten Sie die Änderungen speichern?" became half Armenian: every reader finds a few letters of its own in German, Turkish or Vietnamese. In drawn dialogs in 20 languages, read with each of the 21 ticked in turn, 34 of the first 5,040 right lines were replaced before, and none after. In 4,704 others, with words the rule was not made for, it is 6.
+
+A line below the minimum is still believed if at least 3 others in the picture reached 85 in the same language. The other way round, a few weak lines among many unread ones are dropped, and so are 8 or more lines of one language if under a quarter of them reach 75: that is what a page in another language gives, such as Punjabi with only Hindi ticked.
+
+**`LineFinder`** needs no script and no model. It marks pixels that differ from their neighbours, joins them into shapes, drops frames and separators, puts shapes of similar height side by side into rows, adds accents and dots, cuts icons off the ends, and throws out what is too dense or too uneven for text (photos, charts). It takes about 10 ms a megapixel. Shapes are compared with their neighbours only, so a 5K picture full of specks takes about a second and not eleven.
 
 **Putting two readings together.** Both models put a word in the same place; which one is right? Tesseract's marks alone don't tell, so the shape of the word counts too:
 
@@ -159,12 +169,13 @@ Before grouping, `WideGaps` takes apart lines that are really several labels, su
 The exact marks are in `ReadWords.swift`, with a test for every case met. Afterwards `ReadTextRepair` replaces old and look-alike letters that the models learned: Greek with many accents, Arabic yeh in Persian, Malayalam digits in the middle of a word. In right-to-left lines, Latin words next to each other keep their own order.
 
 - Vision's confidence is only ever 0.3, 0.5 or 1.0. Below 1.0 a line is also given to Tesseract, and Vision's text stays when nothing better comes.
-- A Vision line that spans two found pieces is replaced by both, so the English column beside a Bengali one isn't lost.
+- A Vision line that spans two found pieces is replaced by both, so the English column beside a Bengali one isn't lost. Where only one could be read, Vision's own words stay in the other. `WideGaps` runs first, so most labels side by side are separate anyway.
+- A new line replaces only lines in the same row: they share half the height of the lower one. Vision's boxes of tight rows touch, so touching isn't enough.
 - When a second batch arrives, only the blocks it touches are regrouped and translated again. Other blocks keep their IDs.
-- After 2 s, what has been read so far is shown. After 15 s, no new line is started.
+- After 2 s, what has been read so far is shown, but only in a language with 3 clear lines. The rest waits for the end, because nothing takes a line back. After 15 s, no new line is started.
 - `languageHint` names the language that fitted best over all lines of the picture. It decides between ticked languages of one script that Apple's detector doesn't know, such as Nepali beside Hindi.
 
-**In the helper.** Tesseract shares the process with llama.cpp and nothing else. `ReadingHost` has its own threads, up to 4 lines at once, so a line never waits for a translation that is being written. The app sends the pixels of one line and gets words back. When the helper doesn't have the language data, it says so; the app then sends it as an open file, and Tesseract loads it from memory. After 5 minutes without a line everything is released. A crash is survived once per line, and a line that takes 10 s ends the helper.
+**In the helper.** Tesseract shares the process with llama.cpp and nothing else. `ReadingHost` has its own threads, up to 4 lines at once, so a line never waits for a translation that is being written. The app sends the pixels of one line and gets words back. When the helper doesn't have the language data, it says so; the app then sends it as an open file, and Tesseract loads it from memory. Nobody reads while a model is opened, because Tesseract's settings are shared by all threads. The app cuts the numbers it gets back to what is possible. After 5 minutes without a line everything is released. A crash is survived once per line, and a line that takes 10 s ends the helper.
 
 ## Grouping lines into blocks
 

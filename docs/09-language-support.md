@@ -180,8 +180,8 @@ The gates are in the [test plan](07-test-plan.md#language-levels), the levels in
 ## Adding a language
 
 1. Confirm Hy-MT3 or Apple translates it, and that Vision or Tesseract reads it.
-2. Add 20 lines to `Tests/Fixtures/scripts.tsv`, and its data to `ReadingCatalog.swift`: pinned address, size, SHA-256.
-3. Run the *CI* workflow and read the `WHOLE` lines: the reading gates.
+2. Add 18 lines to `Tests/Fixtures/scripts.tsv`, 18 others to `scripts-check.tsv`, and its data to `ReadingCatalog.swift`: pinned address, size, SHA-256.
+3. Run the *CI* workflow by hand with *measure* and read the `WHOLE` lines: the reading gates. Do it for rounds 0 to 3.
 4. Set its level.
 5. Have a fluent speaker rate 30 translations.
 

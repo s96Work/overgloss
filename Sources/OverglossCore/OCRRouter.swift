@@ -176,9 +176,9 @@ public struct OCRRouter: TextRecognizing {
                     start(next)
                     next += 1
                 }
-                if isFirst, elapsed > rules.firstResults {
+                if isFirst, elapsed > rules.firstResults, let batch = await delivery.batch(work, isLast: false) {
                     isFirst = false
-                    if let batch = await delivery.batch(work, isLast: false) { send(batch) }
+                    send(batch)
                 }
             }
         } }
@@ -579,7 +579,8 @@ private struct Delivery {
                 (text, language, confidence) = (a, b, c)
             case .other, .failed: continue
             }
-            if !isLast, !(await work.hasStrongLines(language)) {
+            // Nothing takes a line back once it is shown, so the early ones need company.
+            if !isLast, !(await work.isAtHome(language)) {
                 held.insert(index)
                 continue
             }

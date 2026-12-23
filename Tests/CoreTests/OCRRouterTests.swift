@@ -299,10 +299,11 @@ struct OCRRouterTests {
 
     @Test("guesses wait for the last batch, because nothing takes them back")
     func earlyGuesses() async {
-        let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: 200, height: 12) }
-        let reader = FakeLineReader(["hi": .ready]) { [words] _, _ in
+        let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: $0 == 0 ? 100 : 200, height: 12) }
+        // One of them is clear by accident.
+        let reader = FakeLineReader(["hi": .ready]) { [words] line, _ in
             try await Task.sleep(for: .milliseconds(20))
-            return words("फाइल खोलें", 40)
+            return words("फाइल खोलें", line.width < 700 ? 95 : 40)
         }
         var rules = OCRRouter.Rules()
         rules.firstResults = .zero
