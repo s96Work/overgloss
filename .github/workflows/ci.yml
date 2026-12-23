@@ -77,7 +77,7 @@ jobs:
     needs: changes
     if: always() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true')
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       MEASURE: ${{ inputs.measure || needs.changes.outputs.measure == 'true' }}
     steps:
