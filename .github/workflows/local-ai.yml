@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [dates, spelled]
+        way: [dates, spelled, blocks]
     env:
       CC: clang
       CXX: clang++

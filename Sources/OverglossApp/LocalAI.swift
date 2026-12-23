@@ -64,6 +64,8 @@ final class LocalAI {
 
     @MainActor private final class Relay { weak var target: LocalAI? }
 
+    var isDownloading: Bool { states.values.contains(where: \.isBusy) }
+
     func state(of model: AIModel) -> DownloadState { states[model.id] ?? .notDownloaded }
 
     /// What the settings and the downloads list show: this Mac's models, and any other that takes up space.

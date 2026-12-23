@@ -59,7 +59,7 @@ struct SetupView: View {
         case .permission: !model.isPermitted
         case .reads: model.settings.reads.isEmpty
         case .downloads:
-            model.neededPairs.contains { model.support[$0] == .needsDownload } || (model.needsAI && model.ai.inUse == nil)
+            model.neededPairs.contains { model.support[$0] == .needsDownload } || (model.needsAI && model.ai.inUse == nil && !model.ai.isDownloading)
         default: false
         }
     }

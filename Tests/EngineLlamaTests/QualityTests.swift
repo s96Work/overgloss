@@ -36,7 +36,7 @@ struct QualityTests {
     ]
     static let nearby = ["All documents", "Unsaved changes in Report.txt"]
 
-    @Test("ways of asking", arguments: ["ko", "bn", "hi", "ta", "fa", "he"])
+    @Test("ways of asking", .enabled(if: way != "blocks"), arguments: ["ko", "bn", "hi", "ta", "fa", "he"])
     func compare(target: String) async throws {
         let helper = InProcessHelper(), shelf = ModelShelf(advisor: ModelAdvisor(memory: 8)), model = ModelCatalog.small
         shelf.update(files: [model.id: try #require(modelFile)], chosen: nil, speeds: [:])
