@@ -45,7 +45,8 @@ extension WindowTests {
             return lines
         }
 
-        /// Captures until TextEdit has drawn all three lines.
+        /// Captures until TextEdit has drawn all three lines and they stay where they are: its ruler comes later
+        /// and moves them down.
         func captureText(_ display: UInt32) async throws -> (shot: CapturedImage, lines: [TextLine]) {
             var latest: (CapturedImage, [TextLine])?
             for _ in 0..<20 {
@@ -55,8 +56,9 @@ extension WindowTests {
                 #expect(shot.size.width == (geometry.frame.width * geometry.scale).rounded())
                 #expect(shot.size.height == (geometry.frame.height * geometry.scale).rounded())
                 let lines = try await read(shot).filter { line in Self.questions.contains { line.text.contains($0) } }
+                let isSettled = lines.map(\.box.rounded) == latest?.1.map(\.box.rounded)
                 latest = (shot, lines)
-                if lines.count == Self.questions.count { break }
+                if lines.count == Self.questions.count, isSettled { break }
             }
             let found = try #require(latest)
             try #require(found.1.count == Self.questions.count)
