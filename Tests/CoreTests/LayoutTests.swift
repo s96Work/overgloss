@@ -49,18 +49,6 @@ struct LayoutTests {
         #expect(try #require(plan.first).fontSize == 13)
     }
 
-    @Test("a label gets a little smaller before it covers its button's round corners")
-    func roundCorners() throws {
-        let button = CGRect(x: 20, y: 20, width: 47, height: 26)
-        let original = LayoutPlanner.Original(
-            id: 0, box: CGRect(x: 31, y: 27, width: 25, height: 12), lineHeight: 12, fontSize: 13, plain: button, isOnPlate: true)
-        // 42 points wide at full size, and 38 are left between the corners.
-        let plan = LayoutPlanner(measurer: FakeMeasurer())
-            .plan([LayoutPlanner.Item(id: 0, text: "Cancel")], originals: [original], canvas: CGRect(x: 0, y: 0, width: 200, height: 100))
-        let block = try #require(plan.first)
-        #expect(block.fontSize > 10.5 && block.frame.minX > button.minX + 3 && block.frame.maxX < button.maxX - 3, "\(block)")
-    }
-
     @Test("titles in one row share a size, although short words are hard to measure")
     func rowOfTitles() throws {
         let fonts: [CGFloat] = [17, 12.2, 12, 16.5]

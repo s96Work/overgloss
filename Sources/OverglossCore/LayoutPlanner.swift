@@ -394,11 +394,10 @@ private struct Job {
         if alignment == .center, original.isOnPlate, let plain = original.plain {
             let inner = plain.insetBy(dx: min(size * 0.35, plain.width * 0.1), dy: 1).intersection(canvas)
             let row = CGRect(x: inner.minX, y: home.minY, width: inner.width, height: home.height)
-            // Close to the edge is still better than over it, but it covers round corners, so only if nothing else fits.
+            // Close to the edge is still better than over it.
             let close = plain.insetBy(dx: 1, dy: 0).intersection(canvas)
             var best: (frame: CGRect, size: CGFloat)?
             for frame in [row, inner, close] where !frame.isNull && frame.width > 4 && frame.height > 4 {
-                if frame == close, best != nil { break }
                 guard !obstacles.contains(where: { $0.overlaps(frame) }), text.fits(smallest, frame) else { continue }
                 let size = text.largest(frame, smallest, largest)
                 // The first is in line with the original, so another has to be clearly better.

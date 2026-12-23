@@ -198,7 +198,7 @@ The code for F10 to F12 is written. The "done when" line holds for all 20 made-u
 - [ ] Two displays, a Retina display, a full-screen app
 - [ ] Vertical text, buttons and tables in real apps, instead of ones we drew
 
-**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text. A word that is too long for its button even at 9 pt is drawn over the button's edge.
+**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text. A word that is too long for its button even at 9 pt is drawn over the button's edge, and one that only just fits can cover the button's round corners.
 
 ## Phase 4: release 1.0 (M)
 
