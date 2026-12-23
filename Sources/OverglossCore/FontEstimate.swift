@@ -27,7 +27,6 @@ public enum FontEstimate {
             switch script {
             case .hangul: (0.092, 45)
             case .han, .kana: (0.1035, 45)
-            case .arabic: (0.098, 30)
             case .thai, .lao, .khmer, .myanmar: (0.092, 50)
             default: (0.1075, 30)
             }
@@ -36,6 +35,11 @@ public enum FontEstimate {
         let dark: (share: CGFloat, blur: CGFloat) = isLightOnDark ? (0.002, 15) : (0, 0)
         let isDense = script == .hangul || script == .han || script == .kana
         let doubt: CGFloat = text.count < 6 && !isDense ? 1.05 : 1
+        // Between normal Urdu, which is thicker than Arabic, and bold Arabic is little room.
+        if script == .arabic {
+            let limit = isLightOnDark ? 0.094 + 0.43 / fontSize : 0.1 + 32 / (fontSize * fontSize * fontSize)
+            return strokeWidth / fontSize >= limit * (isLightOnDark ? 1 : doubt)
+        }
         if isLightOnDark, script == .thai { return strokeWidth / fontSize >= 0.075 + 0.81 / fontSize }
         let limit = (share + dark.share) * doubt + (blur + dark.blur) / (fontSize * fontSize * fontSize)
         return strokeWidth / fontSize >= limit

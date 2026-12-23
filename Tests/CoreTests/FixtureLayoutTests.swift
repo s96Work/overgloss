@@ -219,6 +219,9 @@ struct FixtureLayoutTests {
             let block = try #require(table[text])
             #expect(abs(block.frame.midY - (12 + row * 21 + 6.6)) < 4, "\(text) \(block.frame)")
         }
+        for text in ["Product", "Order status", "Responsible person"] {
+            #expect(try #require(table[text]).alignment == .left, "\(text)")
+        }
     }
 
     @Test("labels of narrow buttons stay inside, and white stays white on blue")

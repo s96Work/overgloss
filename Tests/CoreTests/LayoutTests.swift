@@ -24,6 +24,71 @@ struct LayoutTests {
 
     private func item(_ id: Int, _ text: String) -> LayoutPlanner.Item { LayoutPlanner.Item(id: id, text: text) }
 
+    @Test("a word without any room is cut on its own line and doesn't cover the screen below it")
+    func noRoom() throws {
+        // A menu title between two others, and nothing but wallpaper under it.
+        let boxes = [CGRect(x: 117, y: 8, width: 30, height: 14), CGRect(x: 152, y: 8, width: 22, height: 14), CGRect(x: 178, y: 8, width: 30, height: 14)]
+        let originals = boxes.enumerated().map { LayoutPlanner.Original(id: $0, box: $1, lineHeight: 14, fontSize: 13) }
+        let plan = LayoutPlanner(measurer: FakeMeasurer())
+            .plan(
+                [LayoutPlanner.Item(id: 1, text: "Bearbeitungsmenü")], originals: originals,
+                canvas: CGRect(x: 0, y: 0, width: 1024, height: 768))
+        let block = try #require(plan.first)
+        #expect(block.isCut && block.fullText == "Bearbeitungsmenü")
+        #expect(block.frame.height < 20, "\(block.frame)")
+    }
+
+    @Test("a button's label uses the button's height before it gets smaller")
+    func buttonHeight() throws {
+        // At 1x, boxes are often lower than a line of the translation.
+        let original = LayoutPlanner.Original(
+            id: 0, box: CGRect(x: 30, y: 5, width: 40, height: 12), lineHeight: 12, fontSize: 13,
+            plain: CGRect(x: 0, y: 0, width: 100, height: 22), isOnPlate: true)
+        let plan = LayoutPlanner(measurer: FakeMeasurer())
+            .plan([LayoutPlanner.Item(id: 0, text: "Keep")], originals: [original], canvas: CGRect(x: 0, y: 0, width: 200, height: 100))
+        #expect(try #require(plan.first).fontSize == 13)
+    }
+
+    @Test("titles in one row share a size, although short words are hard to measure")
+    func rowOfTitles() throws {
+        let fonts: [CGFloat] = [17, 12.2, 12, 16.5]
+        let originals = fonts.enumerated().map {
+            LayoutPlanner.Original(id: $0, box: CGRect(x: CGFloat($0) * 45, y: 6, width: 24, height: 14), lineHeight: 14, fontSize: $1)
+        }
+        let plan = LayoutPlanner(measurer: FakeMeasurer())
+            .plan(fonts.indices.map { LayoutPlanner.Item(id: $0, text: "Go") }, originals: originals, canvas: CGRect(x: 0, y: 0, width: 400, height: 100))
+        #expect(plan.count == 4 && Set(plan.map { ($0.fontSize * 10).rounded() }).count == 1, "\(plan.map(\.fontSize))")
+    }
+
+    @Test("a label in the head of a table keeps its column's edge, although letters next to it look like a button's edges")
+    func tableHead() throws {
+        func head(_ neighbours: Bool) throws -> TextAlignmentSide {
+            var originals = [
+                LayoutPlanner.Original(
+                    id: 0, box: CGRect(x: 290, y: 12, width: 24, height: 14), lineHeight: 14, fontSize: 12,
+                    plain: CGRect(x: 222, y: 8, width: 160, height: 22), isOnPlate: true)
+            ]
+            for row in 1...3 {
+                originals.append(
+                    LayoutPlanner.Original(
+                        id: row, box: CGRect(x: 290, y: 12 + CGFloat(row) * 21, width: 48, height: 14), lineHeight: 14, fontSize: 12))
+            }
+            if neighbours {
+                for (id, x) in [(4, 198), (5, 382)] as [(Int, CGFloat)] {
+                    originals.append(
+                        LayoutPlanner.Original(id: id, box: CGRect(x: x, y: 12, width: 24, height: 14), lineHeight: 14, fontSize: 12))
+                }
+            }
+            let plan = LayoutPlanner(measurer: FakeMeasurer())
+                .plan(
+                    [LayoutPlanner.Item(id: 0, text: "Status")], originals: originals,
+                    canvas: CGRect(x: 0, y: 0, width: 480, height: 150))
+            return try #require(plan.first).alignment
+        }
+        #expect(try head(true) == .left)
+        #expect(try head(false) == .center)
+    }
+
     @Test("a short translation uses the largest size that fits and covers the original")
     func fitsInPlace() throws {
         let box = CGRect(x: 100, y: 100, width: 200, height: 24)

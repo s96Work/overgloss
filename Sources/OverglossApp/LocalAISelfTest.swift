@@ -132,6 +132,14 @@ struct LocalAISelfTest {
         say("  \(last?.blocks.count ?? 0) blocks, \(shot.windows.count) windows, \(partial) updates while writing")
         let onDock = last?.blocks.filter { state in shot.dock.map { $0.intersects(state.block.box) } ?? false }.count ?? 0
         say("  the Dock takes \(shot.dock.map { "\($0)" } ?? "nothing"), \(onDock) blocks on it")
+        // Sizes only, never text: they show why labels in one row are drawn in different sizes.
+        for state in last?.blocks.prefix(12) ?? [] {
+            let original = OverlayLayout.original(state.block, shot.placement), box = original.box
+            say(
+                "  BLOCK \(state.id): x \(Int(box.minX)) y \(Int(box.minY)) w \(Int(box.width)) h \(Int(box.height)), "
+                    + String(format: "font %.1f", original.fontSize) + (original.isBold ? ", bold" : "")
+                    + (original.isOnPlate ? ", on a plate" : ""))
+        }
         // The test script takes a picture now.
         say("OVERLAY \(target.bcp47)")
         try? await Task.sleep(for: .seconds(4))

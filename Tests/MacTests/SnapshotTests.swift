@@ -188,11 +188,11 @@ extension WindowTests {
             }
         }
 
-        private nonisolated static let untuned = ["সংরক্ষণ করুন", "फ़ाइल सहेजें", "שמירת הקובץ", "Αποθήκευση", "រក្សាទុក", "محفوظ کریں"]
+        private nonisolated static let untuned = ["সংরক্ষণ করুন", "फ़ाइल सहेजें", "שמירת הקובץ", "Αποθήκευση", "រក្សាទុក"]
 
         @Test("bold text has thicker strokes than normal text in every script and size")
         func strokes() throws {
-            for text in ["Save the file", "ÜBERSICHT", "저장하지 않으면", "変更を保存", "ファイルを開く", "Сохранить", "الإعدادات", "การตั้งค่า"] + Self.untuned {
+            for text in ["Save the file", "ÜBERSICHT", "저장하지 않으면", "変更を保存", "ファイルを開く", "Сохранить", "الإعدادات", "محفوظ کریں", "การตั้งค่า"] + Self.untuned {
                 for size: CGFloat in [11, 13, 18, 28] {
                     for (scale, isDark) in [(1, false), (2, false), (1, true), (2, true)] as [(CGFloat, Bool)] {
                         let shares = try [NSFont.Weight.regular, .medium, .semibold, .bold].map { weight in

@@ -19,6 +19,8 @@ struct LayoutFamilies {
         /// Smallest ratio of two font sizes that still count as the same.
         static let sameSize: CGFloat = 0.86
         static let sameSizeShort: CGFloat = 0.78
+        /// Short words side by side, such as the titles in a menu bar.
+        static let sameSizeInRow: CGFloat = 0.68
         /// Two edges this close are the same edge.
         static let sameEdge: CGFloat = 0.45
         static let sameMiddle: CGFloat = 0.35
@@ -51,9 +53,9 @@ struct LayoutFamilies {
                 if gap > size * Rules.edgeGap { if gap > size * 40 { break } else { continue } }
                 // The size of a word with two or three letters is hard to tell.
                 let isShort = min(a.box.width, b.box.width) < size * 3
-                let isAlike =
-                    a.isLabel && b.isLabel && a.isBold == b.isBold
-                    && min(a.fontSize, b.fontSize) >= size * (isShort ? Rules.sameSizeShort : Rules.sameSize)
+                let isSameKind = a.isLabel && b.isLabel && a.isBold == b.isBold
+                let ratio = min(a.fontSize, b.fontSize) / size
+                let isAlike = isSameKind && ratio >= (isShort ? Rules.sameSizeShort : Rules.sameSize)
                 if gap > -size * 0.4 {
                     let tolerance = size * Rules.sameEdge
                     let left = abs(a.box.minX - b.box.minX), right = abs(a.box.maxX - b.box.maxX)
@@ -72,7 +74,7 @@ struct LayoutFamilies {
                     if gap > size * Rules.columnGap { continue }
                     if isLeft { columns.join(i, j) }
                     if isAlike { sizes.join(i, j) }
-                } else if isAlike, abs(a.box.midY - b.box.midY) < size * 0.5 {
+                } else if isAlike || (isSameKind && isShort && ratio >= Rules.sameSizeInRow), abs(a.box.midY - b.box.midY) < size * 0.5 {
                     let apart = max(a.box.minX, b.box.minX) - min(a.box.maxX, b.box.maxX)
                     if apart > 0, apart < size * Rules.rowGap { sizes.join(i, j) }
                 }

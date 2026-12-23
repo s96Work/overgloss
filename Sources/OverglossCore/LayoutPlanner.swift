@@ -104,7 +104,7 @@ public struct LayoutPlanner {
         /// The box, extended to where the background around it stops being plain.
         public let plain: CGRect?
         /// The text sits on a button, a tag or in a field.
-        public let isOnPlate: Bool
+        public private(set) var isOnPlate: Bool
         public let isRightToLeft: Bool
         public let colors: TextColors?
 
@@ -137,6 +137,19 @@ public struct LayoutPlanner {
             return steps[steps.count / 2]
         }
 
+        /// A straight stroke of a letter, such as Korean "ㅣ", looks like a button's edge. So a plate that ends
+        /// where other text begins, as in the head of a table, is none.
+        fileprivate func checkingPlate(among all: [Original]) -> Original {
+            guard isOnPlate, let plain else { return self }
+            let near = fontSize * 0.4
+            var checked = self
+            checked.isOnPlate = !all.contains { other in
+                other.id != id && min(other.box.maxY, box.maxY) > max(other.box.minY, box.minY)
+                    && (abs(other.box.maxX - plain.minX) < near || abs(other.box.minX - plain.maxX) < near)
+            }
+            return checked
+        }
+
         fileprivate func turned() -> Original {
             Original(
                 id: id, box: box.turned, lineHeight: lineHeight, fontSize: fontSize, lines: lines.map(\.turned),
@@ -159,6 +172,7 @@ public struct LayoutPlanner {
     public func plan(
         _ items: [Item], originals: [Original], canvas: CGRect, area: CGRect? = nil, keeping previous: [PlannedBlock] = []
     ) -> [PlannedBlock] {
+        let originals = originals.map { $0.checkingPlate(among: originals) }
         let job = Job(
             items: items, originals: originals, canvas: canvas, area: area, kept: kept(previous, items, originals),
             rules: rules, measurer: CachedMeasurer(measurer))
@@ -382,10 +396,14 @@ private struct Job {
             let row = CGRect(x: inner.minX, y: home.minY, width: inner.width, height: home.height)
             // Close to the edge is still better than over it.
             let close = plain.insetBy(dx: 1, dy: 0).intersection(canvas)
+            var best: (frame: CGRect, size: CGFloat)?
             for frame in [row, inner, close] where !frame.isNull && frame.width > 4 && frame.height > 4 {
                 guard !obstacles.contains(where: { $0.overlaps(frame) }), text.fits(smallest, frame) else { continue }
-                return planned(frame, text.largest(frame, smallest, largest))
+                let size = text.largest(frame, smallest, largest)
+                // The first is in line with the original, so another has to be clearly better.
+                if best.map({ size > $0.size + 0.5 }) ?? true { best = (frame, size) }
             }
+            if let best { return planned(best.frame, best.size) }
         }
 
         // A label grows to the side first, so that it stays one line, unless it would get very long.
@@ -433,7 +451,13 @@ private struct Job {
         if let frame = grown(comfortable) { return planned(frame, comfortable) }
         if let frame = grown(smallest) { return planned(frame, smallest) }
         let largestFrame = [below, both].max { $0.area < $1.area } ?? home
-        return planned(largestFrame, smallest, text.cut(smallest, largestFrame))
+        // No higher than what is left of the text, or one cut word could cover a whole column of the screen.
+        let shown = text.cut(smallest, largestFrame)
+        let height = text.height(smallest, largestFrame, shown) + rules.inset.height * 2
+        return planned(
+            CGRect(
+                x: largestFrame.minX, y: largestFrame.minY, width: largestFrame.width,
+                height: min(largestFrame.height, max(home.height, height))), smallest, shown)
     }
 
     private func aligned(_ original: TextAlignmentSide, _ direction: WritingDirection) -> TextAlignmentSide {

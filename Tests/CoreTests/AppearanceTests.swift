@@ -148,6 +148,13 @@ struct AppearanceTests {
         #expect(!FontEstimate.isBold(strokeWidth: 0.110 * 14, fontSize: 14, text: "개인정보 처리 방침", isLightOnDark: true))
         #expect(!FontEstimate.isBold(strokeWidth: 0.111 * 26, fontSize: 26, text: "12 MB", isLightOnDark: true))
         #expect(FontEstimate.isBold(strokeWidth: 0.121 * 26, fontSize: 26, text: "Save", isLightOnDark: true))
+        // Normal Urdu is nearly as thick as bold Arabic.
+        for (size, urdu, arabic) in [(11, 0.132, 0.143), (13, 0.121, 0.135), (22, 0.108, 0.129), (28, 0.107, 0.133), (56, 0.093, 0.120)]
+            as [(CGFloat, CGFloat, CGFloat)]
+        {
+            #expect(!FontEstimate.isBold(strokeWidth: urdu * size, fontSize: size, text: "محفوظ کریں", isLightOnDark: true))
+            #expect(FontEstimate.isBold(strokeWidth: arabic * size, fontSize: size, text: "الإعدادات", isLightOnDark: true))
+        }
         // Thai has thin loops, which fill up most.
         for (size, normal, bold) in [(13, 0.127, 0.144), (18, 0.112, 0.132), (26, 0.099, 0.119), (56, 0.081, 0.097)] as [(CGFloat, CGFloat, CGFloat)] {
             #expect(!FontEstimate.isBold(strokeWidth: normal * size, fontSize: size, text: "การตั้งค่า", isLightOnDark: true))
