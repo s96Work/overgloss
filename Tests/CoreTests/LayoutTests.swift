@@ -277,6 +277,22 @@ struct LayoutTests {
         #expect(whole.maxY == 590)
     }
 
+    @Test("white text on macOS's blue stays white, whichever blue it is")
+    func defaultButton() {
+        // The accent colours of macOS 15 and 26, light and dark, and red and green buttons.
+        for (red, green, blue) in [(0, 122, 255), (10, 132, 255), (0, 136, 255), (0, 145, 255), (255, 56, 60)] as [(Double, Double, Double)] {
+            let button = PixelColor(red: red / 255, green: green / 255, blue: blue / 255)
+            let found = TextColors(text: .white, background: button).readable()
+            #expect(found.text == .white && found.background.distance(to: button) < 0.25)
+            #expect(found.text.contrast(with: found.background) >= 4.5)
+        }
+        // White on yellow can't be saved, and where the text alone is enough the background stays.
+        let yellow = PixelColor(red: 0.95, green: 0.85, blue: 0.2), deep = PixelColor(red: 0.6, green: 0.2, blue: 0.2)
+        #expect(TextColors(text: .white, background: yellow).readable().text.luminance < 0.2)
+        let pink = TextColors(text: PixelColor(red: 0.8, green: 0.5, blue: 0.5), background: deep).readable()
+        #expect(pink.background == deep && pink.text.luminance > 0.3)
+    }
+
     @Test("something close above a label doesn't stop it from growing to the side")
     func closeAbove() throws {
         // Found with TextEdit: the numbers of its ruler touch the margin of the first line.

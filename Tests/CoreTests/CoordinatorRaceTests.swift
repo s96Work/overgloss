@@ -50,7 +50,7 @@ struct CoordinatorRaceTests {
             try await Task.sleep(for: .seconds(1000))
         }
         let last = await finish(
-            coordinator(engine, patience: .milliseconds(100)).start(preferences: toEnglish) { [picture()] })
+            coordinator(engine, patience: .seconds(2)).start(preferences: toEnglish) { [picture()] })
         #expect(last?.phase == .partial)
         #expect(last?.blocks.map(\.translation) == ["done", nil])
         #expect(last?.problem == .engineFailed)

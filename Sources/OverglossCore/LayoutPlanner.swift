@@ -363,15 +363,14 @@ private struct Job {
         // A few words beside the column they came from look lost, so they go in its middle.
         let alignment: TextAlignmentSide =
             original.isVertical ? .center : aligned(alignments[original.id] ?? .left, direction)
-        let background = original.colors?.background ?? .white
-        let ink = (original.colors?.text ?? .black).readable(on: background, ratio: rules.contrast)
+        let colors = (original.colors ?? TextColors(text: .black, background: .white)).readable(ratio: rules.contrast)
 
         func planned(_ frame: CGRect, _ fontSize: CGFloat, _ shown: String? = nil) -> PlannedBlock {
             PlannedBlock(
                 id: item.id, frame: isTurned ? frame.turnedBack : frame, text: shown ?? item.text, fullText: item.text,
                 style: TextStyle(fontSize: fontSize, isBold: original.isBold, isVertical: isTurned),
                 direction: direction, alignment: alignment, startsAtTop: !original.isLabel && !original.isVertical,
-                colors: TextColors(text: ink, background: background), isCut: shown != nil)
+                colors: colors, isCut: shown != nil)
         }
         let text = Fitter(
             text: item.text, isBold: original.isBold, isVertical: isTurned, alignment: alignment, rules: rules,
@@ -381,7 +380,9 @@ private struct Job {
         if alignment == .center, original.isOnPlate, let plain = original.plain {
             let inner = plain.insetBy(dx: min(size * 0.35, plain.width * 0.1), dy: 1).intersection(canvas)
             let row = CGRect(x: inner.minX, y: home.minY, width: inner.width, height: home.height)
-            for frame in [row, inner] where !frame.isNull && frame.width > 4 && frame.height > 4 {
+            // Close to the edge is still better than over it.
+            let close = plain.insetBy(dx: 1, dy: 0).intersection(canvas)
+            for frame in [row, inner, close] where !frame.isNull && frame.width > 4 && frame.height > 4 {
                 guard !obstacles.contains(where: { $0.overlaps(frame) }), text.fits(smallest, frame) else { continue }
                 return planned(frame, text.largest(frame, smallest, largest))
             }

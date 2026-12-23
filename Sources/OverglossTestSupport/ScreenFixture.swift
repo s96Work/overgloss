@@ -103,7 +103,8 @@ public struct ScreenFixture: Sendable {
 
     public static let all: [ScreenFixture] = [
         article, arabicArticle, menu, dialog, form, arabicSource, vertical, verticalToChinese, poster, crowded, tiny, colors,
-    ]
+        menuBar, table, mixed, narrow,
+    ] + stacked
 
     private static func column(_ texts: [String], x: CGFloat, y: CGFloat, step: CGFloat, size: CGFloat = 13) -> [Element] {
         texts.enumerated().map { Element(text: $1, origin: CGPoint(x: x, y: y + CGFloat($0) * step), size: size) }
@@ -286,4 +287,99 @@ public struct ScreenFixture: Sendable {
             name: "colors", size: CGSize(width: 480, height: 200), elements: buttons.map(\.0),
             plates: buttons.map(\.1), answers: ["계속": "Continue", "나중": "Maybe later", "도움말": "Help"])
     }()
+
+    /// Titles close together at the top edge, and a clock that has no room to its right.
+    public static let menuBar: ScreenFixture = {
+        let titles = [("파일", 60), ("편집", 105), ("보기", 150), ("이동", 195), ("창", 240), ("도움말", 274)] as [(String, CGFloat)]
+        return ScreenFixture(
+            name: "menubar", size: CGSize(width: 720, height: 90),
+            elements: titles.map { Element(text: $0.0, origin: CGPoint(x: $0.1, y: 4)) }
+                + [Element(text: "십이월 이십삼일 수요일", origin: CGPoint(x: 710, y: 4), anchor: .right)],
+            plates: [Plate(frame: CGRect(x: 0, y: 0, width: 720, height: 24), color: gray(0.88), radius: 0)],
+            answers: [
+                "파일": "File", "편집": "Edit", "보기": "View", "이동": "Go", "창": "Window", "도움말": "Help",
+                "십이월": "Wednesday the 23rd of December",
+            ])
+    }()
+
+    /// Rows and columns with hardly any room between them.
+    public static let table: ScreenFixture = {
+        let rows = [
+            ["제품", "수량", "가격", "상태", "담당자"], ["연필", "120", "₩500", "배송 중", "김하늘"],
+            ["공책", "45", "₩2,300", "재고 없음", "이바다"], ["지우개", "8", "₩700", "배송 완료", "박산"],
+            ["가위", "31", "₩3,100", "주문 접수", "최강"], ["풀", "64", "₩900", "반품", "정들"],
+        ]
+        return ScreenFixture(
+            name: "table", size: CGSize(width: 480, height: 150),
+            elements: rows.enumerated().flatMap { row, cells in
+                cells.enumerated().map { column, text in
+                    // Numbers are set against the right edge of their column, as in a spreadsheet.
+                    let isNumber = row > 0 && (column == 1 || column == 2)
+                    return Element(
+                        text: text, origin: CGPoint(x: 14 + CGFloat(column) * 92 + (isNumber ? 70 : 0), y: 12 + CGFloat(row) * 21),
+                        size: 12, isBold: row == 0, anchor: isNumber ? .right : .left)
+                }
+            },
+            plates: [Plate(frame: CGRect(x: 6, y: 8, width: 468, height: 22), color: gray(0.9), radius: 0)],
+            answers: [
+                "제품": "Product", "수량": "Quantity", "가격": "Price", "상태": "Order status", "담당자": "Responsible person",
+                "연필": "Pencil", "공책": "Notebook", "지우개": "Eraser", "가위": "Scissors", "풀": "Glue stick",
+                "배송 중": "On its way", "재고": "Out of stock", "배송 완": "Delivered", "주문": "Order received", "반품": "Returned",
+                "김하늘": "Kim Haneul", "이바다": "Lee Bada", "박산": "Park San", "최강": "Choi Kang", "정들": "Jeong Deul",
+            ])
+    }()
+
+    /// An Arabic column that stays beside a Korean one that becomes Arabic.
+    public static let mixed = ScreenFixture(
+        name: "mixed", size: CGSize(width: 480, height: 190), target: LanguageTag(bcp47: "ar"),
+        reads: [.korean, LanguageTag(bcp47: "ar")],
+        elements: column(["일반", "소리와 알림", "화면", "개인정보 보호"], x: 30, y: 30, step: 32)
+            + ["عام", "الصوت والإشعارات", "الشاشة", "الخصوصية"].enumerated().map {
+                Element(text: $1, origin: CGPoint(x: 450, y: 30 + CGFloat($0) * 32), anchor: .right)
+            } + column(["Wi-Fi 6", "48 kHz", "4K", "FileVault"], x: 200, y: 30, step: 32),
+        answers: [
+            "일반": "عام", "소리와": "الصوت والإشعارات", "화면": "الشاشة", "개인정보": "الخصوصية", "Wi": "واي فاي 6", "FileVault": "FileVault",
+        ])
+
+    /// Buttons that are hardly wider than their Korean labels.
+    public static let narrow: ScreenFixture = {
+        let labels = ["취소", "저장", "설정", "삭제"]
+        let buttons = labels.enumerated().map { index, text in
+            button(
+                text, CGRect(x: 30 + CGFloat(index) * 52, y: 40, width: 46, height: 24), index == 1 ? accent : gray(0.87),
+                ink: index == 1 ? .white : nil)
+        } + [button("다시 시도", CGRect(x: 30, y: 90, width: 72, height: 24)), button("확인", CGRect(x: 110, y: 90, width: 40, height: 24))]
+        return ScreenFixture(
+            name: "narrow", size: CGSize(width: 480, height: 150), elements: buttons.map(\.0), plates: buttons.map(\.1),
+            answers: ["취소": "Cancel", "저장": "Save", "설정": "Preferences", "삭제": "Delete", "다시": "Try again later", "확인": "OK"])
+    }()
+
+    /// The blue of macOS's default buttons, on which white has a contrast of only 4.
+    private static let accent = PixelColor(red: 0, green: 122 / 255, blue: 1)
+
+    /// Scripts that stack marks and need taller lines. No speaker has read the texts; they are here for their shape.
+    private static let stacked: [ScreenFixture] = ([
+        ("bengali", "bn", [
+            "개인정보": "গোপনীয়তা", "알림설정": "বিজ্ঞপ্তির সেটিংস", "언어설정": "ভাষার সেটিংস", "화면설정": "স্ক্রিনের সেটিংস", "시작하기": "শুরু করার আগে",
+            "오버글로스는": "Overgloss স্ক্রিনের লেখা পড়ে সঙ্গে সঙ্গে অনুবাদ করে। সব কাজ এই যন্ত্রেই হয়, কোনো কিছু বাইরে পাঠানো হয় না। প্রথমবার ব্যবহারের সময় ভাষার ফাইল একবার ডাউনলোড করতে হবে।",
+            "이름": "নাম", "크기": "আকার", "날짜": "তারিখ", "예산": "বাজেট", "어제": "গতকাল", "편지": "চিঠি", "오늘": "আজ",
+        ]),
+        ("khmer", "km", [
+            "개인정보": "ឯកជនភាព", "알림설정": "ការកំណត់ការជូនដំណឹង", "언어설정": "ការកំណត់ភាសា", "화면설정": "ការកំណត់អេក្រង់", "시작하기": "មុនពេលចាប់ផ្ដើម",
+            "오버글로스는": "Overgloss អានអត្ថបទនៅលើអេក្រង់ ហើយបកប្រែភ្លាមៗ។ ការងារទាំងអស់ធ្វើឡើងនៅលើឧបករណ៍នេះ ហើយមិនផ្ញើអ្វីទៅខាងក្រៅទេ។ អ្នកត្រូវទាញយកឯកសារភាសាម្ដង។",
+            "이름": "ឈ្មោះ", "크기": "ទំហំ", "날짜": "កាលបរិច្ឆេទ", "예산": "ថវិកា", "어제": "ម្សិលមិញ", "편지": "សំបុត្រ", "오늘": "ថ្ងៃនេះ",
+        ]),
+        ("burmese", "my", [
+            "개인정보": "ကိုယ်ရေးလုံခြုံမှု", "알림설정": "အကြောင်းကြားချက် ဆက်တင်များ", "언어설정": "ဘာသာစကား ဆက်တင်များ", "화면설정": "မျက်နှာပြင် ဆက်တင်များ", "시작하기": "မစတင်မီ",
+            "오버글로스는": "Overgloss သည် မျက်နှာပြင်ပေါ်ရှိ စာသားကို ဖတ်ပြီး ချက်ချင်း ဘာသာပြန်ပေးသည်။ လုပ်ဆောင်မှုအားလုံးကို ဤစက်ပေါ်တွင် ပြုလုပ်ပြီး မည်သည့်အရာကိုမျှ အပြင်သို့ မပို့ပါ။",
+            "이름": "အမည်", "크기": "အရွယ်အစား", "날짜": "ရက်စွဲ", "예산": "ဘတ်ဂျက်", "어제": "မနေ့က", "편지": "စာ", "오늘": "ယနေ့",
+        ]),
+        ("urdu", "ur", [
+            "개인정보": "رازداری", "알림설정": "اطلاعات کی ترتیبات", "언어설정": "زبان کی ترتیبات", "화면설정": "اسکرین کی ترتیبات", "시작하기": "شروع کرنے سے پہلے",
+            "오버글로스는": "Overgloss اسکرین پر نظر آنے والا متن پڑھ کر فوراً ترجمہ کرتا ہے۔ سارا کام اسی آلے پر ہوتا ہے اور کچھ بھی باہر نہیں بھیجا جاتا۔ پہلی بار زبان کی فائلیں ایک بار ڈاؤن لوڈ کرنی ہوں گی۔",
+            "이름": "نام", "크기": "سائز", "날짜": "تاریخ", "예산": "بجٹ", "어제": "گزشتہ کل", "편지": "خط", "오늘": "آج",
+        ]),
+    ] as [(String, String, [String: String])]).map {
+        ScreenFixture(name: "to-\($0.0)", target: LanguageTag(bcp47: $0.1), elements: articleElements, answers: $0.2)
+    }
 }

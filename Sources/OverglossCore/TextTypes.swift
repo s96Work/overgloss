@@ -32,6 +32,11 @@ public struct TextLine: Sendable, Equatable {
         self.colors = colors
         self.appearance = appearance
     }
+
+    /// Some of the words, with the place they have in the picture.
+    func part(_ text: String, _ box: CGRect) -> TextLine {
+        TextLine(text: text, box: box, confidence: confidence, languageHint: languageHint, isVertical: isVertical, colors: colors)
+    }
 }
 
 /// A source language and how we came to it.

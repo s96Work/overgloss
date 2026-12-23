@@ -227,9 +227,12 @@ public actor TranslationCoordinator {
     private nonisolated static func withColors(
         _ batch: RecognitionBatch, from image: CapturedImage
     ) -> RecognitionBatch {
-        let lines = batch.added.filter { !image.isOnDock($0.box) }.map { line in
+        let lines = batch.added.filter { !image.isOnDock($0.box) }.flatMap { line -> [TextLine] in
             var line = line
             if line.colors == nil { line.colors = ColorSampler.colors(of: line.box, in: image.source) }
+            return line.colors.map { WideGaps.split(line, colors: $0, in: image.source) } ?? [line]
+        }.map { line in
+            var line = line
             if line.appearance == nil, let colors = line.colors {
                 line.appearance = AppearanceReader.read(
                     line.box, isVertical: line.isVertical, colors: colors, in: image.source)

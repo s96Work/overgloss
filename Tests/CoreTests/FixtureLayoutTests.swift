@@ -19,7 +19,7 @@ struct FixtureLayoutTests {
     }
 
     static let looks = ScreenFixture.all.flatMap { [$0, $0.dark()] }.flatMap { fixture in
-        [1.1, 1.2, 1.6].map { Look(fixture: fixture, lineHeight: $0) }
+        [1.1, 1.2, 1.6, 1.95].map { Look(fixture: fixture, lineHeight: $0) }
     }
 
     static func picture(_ fixture: ScreenFixture, _ boxes: [CGRect]) -> CapturedImage {
@@ -202,5 +202,42 @@ struct FixtureLayoutTests {
         for name in ["article", "menu", "dialog", "form", "poster", "tiny"] {
             #expect(try await plan(name).values.allSatisfy { !$0.isCut }, "\(name)")
         }
+    }
+
+    @Test("menu titles stay in the menu bar, and a long date grows to the left instead of hanging below it")
+    func menuBar() async throws {
+        let bar = try await plan("menubar")
+        #expect(bar.count == 7)
+        for block in bar.values { #expect(block.frame.maxY <= 26 && !block.isCut, "\(block.text) \(block.frame)") }
+        #expect(try #require(bar["Wednesday the 23rd of December"]).fontSize >= 9)
+    }
+
+    @Test("a table's rows keep one size a column or row, and nothing leaves its row")
+    func denseTable() async throws {
+        let table = try await plan("table")
+        for (text, row) in [("Pencil", 1), ("Out of stock", 2), ("Delivered", 3), ("Order received", 4), ("Returned", 5)] as [(String, CGFloat)] {
+            let block = try #require(table[text])
+            #expect(abs(block.frame.midY - (12 + row * 21 + 6.6)) < 4, "\(text) \(block.frame)")
+        }
+    }
+
+    @Test("labels of narrow buttons stay inside, and white stays white on blue")
+    func narrowButtons() async throws {
+        let buttons = try await plan("narrow"), fixture = ScreenFixture.narrow
+        for plate in fixture.plates {
+            let block = try #require(buttons.values.first { plate.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) })
+            // One long word doesn't fit even at 9 points. All of it over the button's edge beats half of it inside.
+            let isTooLong = block.text == "Preferences"
+            #expect(isTooLong || Self.holds(plate.frame, block.frame), "\(block.text) \(block.frame)")
+            #expect(!block.isCut)
+        }
+        #expect(buttons["Save"]?.colors.text == .white)
+    }
+
+    @Test("Arabic beside Arabic: what is already in the target language stays, and nothing covers it")
+    func mixedDirections() async throws {
+        let mixed = try await plan("mixed")
+        #expect(mixed["عام"]?.alignment == .right && mixed["الخصوصية"] != nil)
+        #expect(mixed.values.allSatisfy { $0.frame.maxX < 320 })
     }
 }
