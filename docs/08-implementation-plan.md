@@ -113,7 +113,7 @@ The code for F1 to F9 is written. A phase counts as done when its tests pass and
 - [ ] A network monitor shows no connections
 - [ ] Text in real app windows, instead of text we drew
 
-**Known limits:** Korean words split in the middle of a longer word get a space. A translation starts where the original started, so a longer word in a button is no longer centred. The app speaks English only.
+**Known limits:** Korean words split in the middle of a longer word get a space. The app speaks English only.
 
 ## Phase 2a: translate into more languages (L)
 
@@ -152,6 +152,29 @@ Features F10 to F12.
 4. Overlay snapshot tests and the accessibility pass.
 
 **Done when**, across all fixtures, no translated boxes overlap, no text is under 9 pt, and contrast is at least 4.5:1.
+
+### Status of phase 3
+
+The code for F10 to F12 is written. The "done when" line holds for all 12 made-up screens in light and dark, on Linux with estimated letter widths and on a Mac with the real fonts.
+
+**Checked on GitHub's hosted Mac (macOS 26.7, one display at 1x):**
+
+- The overlay over all 12 screens, compared with approved pictures.
+- With posted keys and clicks over TextEdit: the front window by its shortcut, a window chosen with `Space` and a click, holding `⌥`, the list opened with `⌘F` and searched by typing, and "never translate this app".
+- Bold and normal text told apart in eight scripts' samples, at 11 to 56 pixels, light and dark.
+- Vision reads our vertical Japanese, and it comes out as columns.
+- VoiceOver's list of translations is complete and in reading order, read by a test and not heard by a person.
+
+**Written after the last Mac run:** the first `Esc` clears the search while the cursor is in the search field; before, it closed the overlay. `LiveTests` and `OverlayTests` cover it and have to run once more.
+
+**Not checked by anyone yet:**
+
+- [ ] The system's content picker. Apple's documentation doesn't say whether it works without the Screen Recording permission
+- [ ] VoiceOver, Increase Contrast, Reduce Motion and Reduce Transparency with a person at the Mac
+- [ ] Two displays, a Retina display, a full-screen app
+- [ ] Vertical text, buttons and tables in real apps, instead of ones we drew
+
+**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text.
 
 ## Phase 4: release 1.0 (M)
 
