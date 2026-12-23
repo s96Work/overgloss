@@ -162,6 +162,12 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 8
         run: scripts/test-live.sh
+      - name: List what the app leaves on a Mac
+        if: ${{ !cancelled() }}
+        # Names only. docs/11-setup.md tells people what to delete, and this shows whether anything is missing there.
+        run: |
+          find "$HOME/Library" -iname '*overgloss*' -maxdepth 4 2>/dev/null | sed "s|$HOME|~|" | sort || true
+          find "$HOME/Library/Containers/"app.overgloss.mac* -type f 2>/dev/null | sed "s|$HOME|~|" | sort | head -60 || true
       - name: Print small versions of the test pictures
         if: always()
         # For reviewers who can't reach the artifact. These are pictures of our own views and test text.

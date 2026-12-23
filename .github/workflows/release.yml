@@ -2,7 +2,7 @@ name: Release
 # A pushed tag "v0.9.0" builds the app, checks it and publishes it with the disk image, its checksum and the notes from
 # docs/releases. Everything else is a dry run: it does the same work, keeps the disk image for a week and publishes nothing.
 #
-# There are no secrets here, so the app gets an ad-hoc signature. docs/03-tech-stack.md says what that means.
+# There are no secrets here, so the app gets an ad-hoc signature. docs/03-macos-platform.md#release-steps says what that means.
 on:
   push:
     tags: ["v*"]

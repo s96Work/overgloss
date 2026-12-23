@@ -43,11 +43,6 @@ public struct EgressPolicy: Sendable {
         return hosts.contains(host) || downloadSuffixes.contains { host.hasSuffix($0) }
     }
 
-    /// Everything but a download stays on the host it started at.
-    func allowsRedirect(from: URL, to url: URL) -> Bool {
-        allows(url) && Self.host(from) == Self.host(url)
-    }
-
     /// Right scheme and port, and no user name that could make an address look like another.
     private func isClean(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == scheme, url.user == nil, url.password == nil else { return false }
