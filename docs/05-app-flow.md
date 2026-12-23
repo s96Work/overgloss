@@ -45,7 +45,7 @@ The overlay keeps the frozen picture under the translations. A menu that was ope
 
 ### Translate the display
 
-A second shortcut (suggested `⌃⌥F`) skips the selection. It uses the display under the pointer.
+A second shortcut (suggested `⌃⌥F`) skips the selection. It uses the display under the pointer. The Dock is left out: its icons aren't text to read.
 
 The local AI writes word by word, and the overlay shows the words as they come.
 
@@ -106,8 +106,9 @@ A new shortcut press in any state cancels the current job and starts again.
 | Text in no language that is set up | "This text is in a language Overgloss isn’t set up to read." | Add a Language, which opens the settings |
 | Low memory, a smaller model exists | "Not enough free memory for this AI model." | Use the smaller model |
 | Low memory, already the smallest | "Not enough free memory. Close some apps and try again." | Try again |
-| Not enough disk space | "The AI model needs 5.1 GB. You have 3.1 GB free." | Try again |
+| Not enough disk space | "The AI model needs 5.6 GB of free space. You have 3.1 GB." That is what is missing, and 500 MB to spare | Try again |
 | Download interrupted | "Download paused at 40%", and "The download was interrupted. Check your connection, then resume." | Resume, or delete |
+| Two copies of the app download the same model | "Another copy of Overgloss is downloading this file." | Try again |
 | Downloaded file is wrong | "The downloaded file was damaged and has been deleted. Try again." | Try again |
 | The AI crashed, or its answer failed the checks twice | "The translation failed." for those blocks; the rest is shown | Try again |
 | No engine can read this language | "Overgloss can translate into this language but can't read it yet." | None |

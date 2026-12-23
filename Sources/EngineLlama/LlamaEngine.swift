@@ -71,7 +71,7 @@ public final class LlamaEngine: TranslationEngine {
             throw OverglossError.unsupportedPair(from: job.source ?? job.target, to: job.target)
         }
         guard let model = shelf.inUse else { throw await missing(from: job.source, to: job.target) }
-        let work = Work(prompts: PromptBuilder(model: model, target: target), session: session, log: log)
+        let work = Work(prompts: PromptBuilder(model: model, target: target), language: job.source, session: session, log: log)
         do {
             for segment in job.segments {
                 let text = try await work.translate(segment) { output.yield(TranslatedBlock(id: segment.id, text: $0, isFinal: false)) }
@@ -96,6 +96,7 @@ public final class LlamaEngine: TranslationEngine {
 /// The tries for one text: ask, check, ask once more in another way, then give up.
 private struct Work: Sendable {
     let prompts: PromptBuilder
+    let language: LanguageTag?
     let session: ModelSession
     let log: any DiagnosticLogging
 
@@ -109,12 +110,13 @@ private struct Work: Sendable {
 
     private func whole(_ text: String, _ context: [String], _ update: @escaping Update) async throws -> String? {
         let background = PromptBuilder.isShort(text) ? context : []
+        let asked = DateNames.spelledOut(text, language)
         var problem: AnswerProblem?
         for attempt in 0...1 {
             let isFirst = attempt == 0
             let used = isFirst ? background : []
-            let request = used.isEmpty ? prompts.plain(text, seed: UInt32(attempt)) : prompts.withBackground(text, used)
-            let check = AnswerCheck(source: text, target: prompts.target.tag, background: used)
+            let request = used.isEmpty ? prompts.plain(asked, seed: UInt32(attempt)) : prompts.withBackground(asked, used)
+            let check = AnswerCheck(source: text, target: prompts.target.tag, background: used, language: language)
             switch try await ask(request, check, update) {
             case .success(let answer): return answer
             case .failure(let failed): problem = failed.problem

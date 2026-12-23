@@ -9,8 +9,9 @@ public final class LlamaModel: NativeModel {
 
     /// Reads the file through the open handle. The model stays usable after the handle is closed.
     public init(_ file: FileHandle, _ spec: ModelSpec, threads: Int32? = nil) throws {
+        guard let size = Int32(exactly: spec.contextTokens), size > 0 else { throw HelperFailure.loadFailed }
         let options = og_open_options(
-            context_tokens: Int32(spec.contextTokens), threads: threads ?? Self.fastCores, use_gpu: spec.useGPU)
+            context_tokens: size, threads: threads ?? Self.fastCores, use_gpu: spec.useGPU)
         guard let native = og_llama_open(file.fileDescriptor, options) else { throw HelperFailure.loadFailed }
         self.native = native
         contextTokens = spec.contextTokens
@@ -45,13 +46,18 @@ public final class LlamaModel: NativeModel {
         _ request: GenerateRequest, shouldStop: @escaping () -> Bool, wrote: @escaping (String) -> Void
     ) throws -> GenerateResult {
         let calls = Calls(shouldStop, wrote)
-        let limit = Double(countTokens(request.measured)) * request.lengthFactor + Double(request.extraTokens)
+        // Taking megabytes apart into tokens would block the helper for minutes, and they can't fit anyway.
+        for part in [request.before, request.text, request.after, request.measured] where part.utf8.count > contextTokens * 16 {
+            throw HelperFailure.tooLong
+        }
+        let wanted = Double(countTokens(request.measured)) * request.lengthFactor + Double(request.extraTokens)
+        let limit = Int32(max(1, min(wanted, Double(contextTokens))))
         var stats = og_stats()
         let status = request.before.withCString { before in
             request.after.withCString { after in
                 request.text.withCString { text in
                     let native = og_request(
-                        before: before, after: after, text: text, max_tokens: Int32(min(limit, Double(contextTokens))),
+                        before: before, after: after, text: text, max_tokens: limit,
                         temperature: request.sampling.temperature, top_p: request.sampling.topP,
                         repeat_penalty: request.sampling.repeatPenalty, top_k: request.sampling.topK,
                         seed: request.sampling.seed)

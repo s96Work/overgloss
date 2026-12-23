@@ -33,6 +33,8 @@ public final class ModelHost: @unchecked Sendable {
         /// Requests that wait or run.
         var tickets: Set<UUID> = []
         var cancelled: Set<UUID> = []
+        /// Cancelled before the request itself arrived, or after it was answered. Only the last few matter.
+        var early: [UUID] = []
         var lastUse = ContinuousClock.now
         /// Counts memory emergencies. A request from before one is stopped.
         var emergencies = 0
@@ -133,6 +135,7 @@ public final class ModelHost: @unchecked Sendable {
     ) {
         let emergencies = lock.withLock {
             state.tickets.insert(ticket)
+            if state.early.contains(ticket) { state.cancelled.insert(ticket) }
             return state.emergencies
         }
         queue.async { [self] in
@@ -149,7 +152,9 @@ public final class ModelHost: @unchecked Sendable {
 
     /// Soon: a model stops at its next token.
     public func cancel(_ ticket: UUID) {
-        lock.withLock { if state.tickets.contains(ticket) { state.cancelled.insert(ticket) } }
+        lock.withLock {
+            if state.tickets.contains(ticket) { state.cancelled.insert(ticket) } else { state.early = state.early.suffix(15) + [ticket] }
+        }
     }
 
     private func run(

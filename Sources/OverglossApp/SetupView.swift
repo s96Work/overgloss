@@ -59,7 +59,7 @@ struct SetupView: View {
         case .permission: !model.isPermitted
         case .reads: model.settings.reads.isEmpty
         case .downloads:
-            model.neededPairs.contains { model.support[$0] == .needsDownload } || (model.needsAI && model.ai.inUse == nil)
+            model.neededPairs.contains { model.support[$0] == .needsDownload } || (model.needsAI && model.ai.inUse == nil && !model.ai.isDownloading)
         default: false
         }
     }
@@ -234,11 +234,28 @@ struct ReadsList: View {
 private struct DownloadsStep: View {
     let model: AppModel
 
+    /// Only what these languages need.
+    private var explanation: String {
+        var parts: [String] = []
+        if !model.applePairs.isEmpty { parts.append("Apple’s languages are downloaded by macOS, which shows their size and asks first.") }
+        if !model.neededReading.isEmpty { parts.append("For languages Apple can’t read, Overgloss gets a small file from GitHub.") }
+        if model.settings.engine == .preferAI {
+            parts.append("You chose the AI model for everything. It runs on this Mac.")
+        } else if model.needsAI {
+            parts.append("Apple can’t translate all of your languages. An AI model that runs on this Mac does the rest.")
+        }
+        return (parts + ["After the download, translating works without a connection."]).joined(separator: " ")
+    }
+
     var body: some View {
         StepHeader(
             symbol: "arrow.down.circle", title: "Get the languages",
-            text: "Apple’s languages are downloaded by macOS, which shows their size and asks first. For the others Overgloss gets a small file to read them, an AI model to translate them, or both. After that, translating works without a connection.")
+            text: explanation)
         NeededDownloads(model: model)
+        if model.needsAI, model.ai.inUse == nil {
+            Text("The AI model comes from huggingface.co. The site sees your internet address and which file you get, never your text.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
         Text("You can continue while a download runs.").font(.callout).foregroundStyle(.secondary)
     }
 }

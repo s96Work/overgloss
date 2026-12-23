@@ -61,11 +61,21 @@ public struct CapturedImage: Sendable {
     public let placement: ImagePlacement
     /// The windows on the picture, front first, in its pixels. Empty when nobody knows.
     public let windows: [CGRect]
+    /// Where the Dock is, in pixels, on a picture of a whole display. Nobody asked for the letters on its
+    /// icons. Somebody who drags over it did, so a part of the picture doesn't have this.
+    public let dock: CGRect?
 
-    public init(source: any PixelSource, placement: ImagePlacement, windows: [CGRect] = []) {
+    public init(source: any PixelSource, placement: ImagePlacement, windows: [CGRect] = [], dock: CGRect? = nil) {
         self.source = source
         self.placement = placement
         self.windows = windows
+        self.dock = dock
+    }
+
+    /// On the Dock, and not on a window: next to the Dock, and over it in full screen, there can be windows.
+    func isOnDock(_ box: CGRect) -> Bool {
+        let middle = CGPoint(x: box.midX, y: box.midY)
+        return dock?.contains(middle) == true && !windows.contains { $0.contains(middle) }
     }
 
     public var size: CGSize { source.size }

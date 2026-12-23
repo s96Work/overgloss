@@ -20,7 +20,7 @@ public struct ScreenCaptureService: ScreenCapturing {
     }
 
     private static func capture(_ target: CaptureTarget) async throws -> [CapturedImage] {
-        let frames = await MainActor.run { DisplayList.frames() }
+        let (frames, visible) = await MainActor.run { (DisplayList.frames(), DisplayList.visibleFrames()) }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let ourselves = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         var images: [CapturedImage] = []
@@ -40,9 +40,10 @@ public struct ScreenCaptureService: ScreenCapturing {
             let windows = WindowList.frames(on: display.displayID, scale: scale)
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
             let geometry = DisplayGeometry(id: display.displayID, frame: frame, scale: scale)
+            let dock = visible[display.displayID].flatMap { geometry.dock(visible: $0) }
             images.append(
                 CapturedImage(
-                    source: CGImagePixels(image), placement: ImagePlacement(display: geometry), windows: windows))
+                    source: CGImagePixels(image), placement: ImagePlacement(display: geometry), windows: windows, dock: dock))
         }
         guard !images.isEmpty else { throw OverglossError.captureFailed }
         return images
@@ -55,6 +56,13 @@ public enum DisplayList {
     public static func frames() -> [CGDirectDisplayID: CGRect] {
         Dictionary(
             NSScreen.screens.compactMap { screen in screen.displayNumber.map { ($0, screen.frame) } },
+            uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Without the menu bar and the Dock.
+    static func visibleFrames() -> [CGDirectDisplayID: CGRect] {
+        Dictionary(
+            NSScreen.screens.compactMap { screen in screen.displayNumber.map { ($0, screen.visibleFrame) } },
             uniquingKeysWith: { first, _ in first })
     }
 

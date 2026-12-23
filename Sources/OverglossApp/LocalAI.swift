@@ -9,7 +9,8 @@ import OverglossCore
 @MainActor
 @Observable
 final class LocalAI {
-    private(set) var states: [AIModel.ID: DownloadState] = [:]
+    /// Set from outside only to draw pictures of states that are hard to reach.
+    var states: [AIModel.ID: DownloadState] = [:]
     /// The model translations are made with now.
     private(set) var inUse: AIModel?
     private(set) var suggestion: AIModel?
@@ -62,6 +63,8 @@ final class LocalAI {
     }
 
     @MainActor private final class Relay { weak var target: LocalAI? }
+
+    var isDownloading: Bool { states.values.contains(where: \.isBusy) }
 
     func state(of model: AIModel) -> DownloadState { states[model.id] ?? .notDownloaded }
 
@@ -142,7 +145,13 @@ final class LocalAI {
             task.cancel()
             await task.value
         }
-        if inUse == model { await session.release() }
+        // First off the shelf, so that a translation in progress can't load it again.
+        states[model.id] = .notDownloaded
+        update()
+        // Also when it isn't in use any more: the helper may still hold it, and a deleted file in use frees no space.
+        await session.release()
+        // Meanwhile somebody may have pressed Download again.
+        guard running[model.id] == nil else { return }
         try? downloader.remove(item(model))
         states[model.id] = stateOnDisk(model)
         speeds[model.id] = nil
@@ -191,6 +200,7 @@ extension DownloadProblem {
         case .badStatus, .hostNotAllowed, .tooLarge: self = .serverRefused
         case .timedOut, .offline: self = .interrupted
         case .fileProblem: self = .disk
+        case .inUse: self = .inUse
         }
     }
 }

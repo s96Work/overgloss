@@ -132,6 +132,8 @@ struct LocalAISelfTest {
         let start = last?.blocks.filter { $0.block.text.contains(Self.marker) } ?? []
         for state in start { say("  \(target.bcp47): \(state.block.text) => \(state.translation ?? "(none)")") }
         say("  \(last?.blocks.count ?? 0) blocks, \(shot.windows.count) windows, \(partial) updates while writing")
+        let onDock = last?.blocks.filter { state in shot.dock.map { $0.intersects(state.block.box) } ?? false }.count ?? 0
+        say("  the Dock takes \(shot.dock.map { "\($0)" } ?? "nothing"), \(onDock) blocks on it")
         // The test script takes a picture now.
         say("OVERLAY \(target.bcp47)")
         try? await Task.sleep(for: .seconds(4))
@@ -139,6 +141,6 @@ struct LocalAISelfTest {
             guard let script = ScriptProfile(state.translation ?? "").dominant else { return false }
             return target.scripts.contains(script)
         }
-        return partial > 0 && isInTarget
+        return partial > 0 && isInTarget && onDock == 0
     }
 }

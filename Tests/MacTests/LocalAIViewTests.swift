@@ -16,7 +16,12 @@ private final class CannedHelper: HelperConnection, @unchecked Sendable {
     func generate(_ request: GenerateRequest, wrote: @escaping @Sendable (String) -> Void) async throws -> GenerateResult {
         GenerateResult(text: "저장", isComplete: true, promptTokens: 9, newTokens: 41, firstMilliseconds: 9, writeMilliseconds: 1000)
     }
-    func unload() async {}
+    var onUnload: @Sendable () async -> Void = {}
+    private(set) var unloads = 0
+    func unload() async {
+        unloads += 1
+        await onUnload()
+    }
     func quit() {}
 }
 
@@ -26,7 +31,7 @@ struct LocalAIViewTests {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("models-\(UUID().uuidString)")
 
     /// Files of the right size without content. They take no space.
-    private func ai(_ files: [(AIModel, Double)], memory: Int = 16, speeds: [String: Double] = [:]) throws -> LocalAI {
+    private func ai(_ files: [(AIModel, Double)], memory: Int = 16, speeds: [String: Double] = [:], helper: CannedHelper = CannedHelper()) throws -> LocalAI {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (model, share) in files {
             let path = folder.appendingPathComponent(model.fileName + (share < 1 ? ".part" : ""))
@@ -35,7 +40,7 @@ struct LocalAIViewTests {
             try handle.truncate(atOffset: UInt64(Double(model.bytes) * share))
             try handle.close()
         }
-        return LocalAI(helper: CannedHelper(), folder: folder, memory: memory, speeds: speeds, log: NoLog())
+        return LocalAI(helper: helper, folder: folder, memory: memory, speeds: speeds, log: NoLog())
     }
 
     private func makeModel(_ ai: LocalAI, _ change: (inout AppSettings) -> Void) async throws -> AppModel {
@@ -68,6 +73,24 @@ struct LocalAIViewTests {
         #expect(await ai.engine.support(from: .english, to: LanguageTag(bcp47: "bn")) == .needsDownload)
     }
 
+    @Test("removing a model takes it off the shelf before its file goes, whether or not it is in use")
+    func removes() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let small = ModelCatalog.small, medium = ModelCatalog.medium, helper = CannedHelper()
+        let ai = try ai([(small, 1), (medium, 1)], speeds: [small.id: 40, medium.id: 15], helper: helper)
+        #expect(ai.inUse == medium)
+        let file = folder.appendingPathComponent(small.fileName).path
+        helper.onUnload = {
+            await MainActor.run {
+                #expect(ai.state(of: small) == .notDownloaded)
+                #expect(FileManager.default.fileExists(atPath: file))
+            }
+        }
+        await ai.remove(small)
+        #expect(helper.unloads == 1 && ai.inUse == medium)
+        #expect(!FileManager.default.fileExists(atPath: file))
+    }
+
     @Test("18: a target Apple lacks needs the AI model, also without any language to read")
     func needs() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -92,8 +115,9 @@ struct LocalAIViewTests {
 
     @Test("windows are found in pixels, without our own and without glass over the whole display")
     func windowList() {
-        func window(_ pid: Int32, _ layer: Int, _ frame: CGRect, alpha: Double = 1) -> [String: Any] {
+        func window(_ pid: Int32, _ layer: Int, _ frame: CGRect, alpha: Double = 1, owner: String = "Notes") -> [String: Any] {
             [
+                kCGWindowOwnerName as String: owner,
                 kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer, kCGWindowAlpha as String: alpha,
                 kCGWindowBounds as String: frame.dictionaryRepresentation as NSDictionary,
             ]
@@ -104,7 +128,7 @@ struct LocalAIViewTests {
             window(5, 101, CGRect(x: 1100, y: 100, width: 80, height: 200)),
             window(5, 0, CGRect(x: 1200, y: 100, width: 300, height: 200)), window(5, 0, CGRect(x: 0, y: 0, width: 300, height: 200)),
             window(5, 0, CGRect(x: 1200, y: 100, width: 300, height: 200), alpha: 0), window(5, 0, display),
-            window(5, -2_147_483_600, display),
+            window(5, -2_147_483_600, display), window(6, 20, CGRect(x: 1100, y: 540, width: 600, height: 60), owner: "Dock"),
         ]
         #expect(
             WindowList.frames(all, bounds: display, scale: 2, ourselves: 7) == [
@@ -123,9 +147,6 @@ struct LocalAIViewTests {
         }
         let look = isDark ? "dark" : "light"
         try keep(SettingsView(model: model, page: .engines, openSetup: {}), "window-ai-engines-\(look)", isDark)
-        await ai.remove(ModelCatalog.small)
-        model.settings.setupStep = .downloads
-        try keep(SetupView(model: model, close: {}), "window-ai-setup-\(look)", isDark)
 
         let toolbar = ToolbarModel()
         toolbar.targetChoices = model.translatable

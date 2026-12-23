@@ -12,22 +12,25 @@ public enum ByteText {
 
 /// Why a download stopped, in words for the user.
 public enum DownloadProblem: Error, Sendable, Equatable {
-    /// `needed` is the size of the whole file.
+    /// `needed` is what is still missing, and some room to spare.
     case notEnoughSpace(needed: Int64, free: Int64)
     case interrupted
     /// The file wasn't the one we expect, and was deleted.
     case damaged
     case serverRefused
     case disk
+    /// Another copy of the app is at it.
+    case inUse
 
     public func message(for name: String) -> String {
         switch self {
         case .notEnoughSpace(let needed, let free):
-            "\(name) needs \(ByteText.short(needed)). You have \(ByteText.short(free)) free."
+            "\(name) needs \(ByteText.short(needed)) of free space. You have \(ByteText.short(free))."
         case .interrupted: "The download was interrupted. Check your connection, then resume."
         case .damaged: "The downloaded file was damaged and has been deleted. Try again."
         case .serverRefused: "The download server didn’t send the file. Try again later."
         case .disk: "The file couldn’t be saved on this Mac."
+        case .inUse: "Another copy of Overgloss is downloading this file."
         }
     }
 }

@@ -83,6 +83,11 @@ struct AnswerCheckTests {
         arguments: [
             ("Battery at 85%", "배터리 58%", false), ("Room 204", "방 204호", true), ("Room 204", "방", false),
             ("3 files", "8개 파일", false), ("3 files", "파일 세 개", true), ("15:45", "오후 3:45", true),
+            ("12:28 AM", "00:28", true), ("00:28", "12:28 AM", true), ("12:28 AM", "02:28", false), ("12 files", "0개 파일", false), ("$1,299.00", "۱٬۲۹۹ دلار", true),
+            ("Every day at 9:00", "매일 9시", true), ("until 18:00", "오후 6시까지", true), ("$1,299.00", "1,298달러", false), ("9:00", "8시", false),
+            ("10,000 km", "10 km", false),
+            ("Wed 23 Dec 12:28 AM", "2022년 12월 23일 수요일 오전 0시 28분", false), ("14 Mar '26", "2026년 3월 14일", true),
+            ("令和8年3月14日", "2026년 3월 14일", true), ("two thousand people", "2000명", true), ("14 มีนาคม 2569", "2026년 3월 14일", true),
             ("오후 3시 회의", "Meeting at 15:00", true), ("250,000 people", "25만 명", true),
             ("250,000 people", "26만 명", false), ("1.5 million", "150만", true), ("2026.03.14", "March 14, 2026", true),
             ("1,540.5 €", "1.540,5 €", true), ("10 000 km", "10,000 km", true), ("Version 26.4.1", "버전 26.4.1", true),
@@ -90,6 +95,53 @@ struct AnswerCheckTests {
         ])
     func numbers(source: String, answer: String, isFine: Bool) {
         #expect(Numbers.survive(from: source, in: answer) == isFine)
+    }
+
+    @Test(
+        "another weekday or month",
+        arguments: [
+            // What the 1.8B wrote for the menu bar's clock on a Wednesday.
+            ("Wed 23 Dec 12:28 AM", "বৃহস্পতি ২৩ ডিসেম্বর রাত ১২:২৮", "bn", false), ("Wed 23 Dec 12:28 AM", "বুধ ২৩ ডিসেম্বর রাত ১২:২৮", "bn", true),
+            ("Due on Thursday", "목요일까지", "ko", true), ("Due on Thursday", "화요일까지", "ko", false),
+            ("Every Tuesday", "هر سه‌شنبه", "fa", true), ("Every Tuesday", "هر سه شنبه", "fa", true), ("Every Tuesday", "هر شنبه", "fa", false),
+            ("Closed on Sundays", "रविवार को बंद", "hi", true), ("Closed on Sundays", "सोमवार को बंद", "hi", false),
+            ("Monday, 4 May", "יום שני, 4 במאי", "he", true), ("Monday, 4 May", "יום שלישי, 4 במאי", "he", false),
+            ("Paid on 2 December", "12월 2일에 결제됨", "ko", true), ("Paid on 2 December", "2월 2일에 결제됨", "ko", false),
+            ("Invoice for March", "三月发票", "zh-Hans", true), ("Invoice for March", "四月发票", "zh-Hans", false),
+            // The 1.8B wrote this, and the check didn't know the longer form.
+            ("Tue Sep 8 11:30 PM", "செப்டம்பர் 8, சனிக்கிழமை, இரவு 11:30", "ta", false), ("Tue Sep 8 11:30 PM", "செப்டம்பர் 8, செவ்வாய்க்கிழமை, இரவு 11:30", "ta", true),
+            ("Due Wed 14:00", "புதன்கிழமை 14:00க்கு", "ta", true), ("Due Thu 14:00", "புதன்கிழமை 14:00க்கு", "ta", false),
+            ("Sat 20 Jun", "ஜூன் 20, சனிக்கிழமை", "ta", true), ("20 June", "மே 20", "ta", false), ("20 June", "20 मई", "hi", false), ("20 May", "20 मई", "hi", true),
+            // A name we can't find says nothing, and small words aren't names.
+            ("Wednesday lunch", "பேரம் மதிய உணவு", "ta", true), ("You may march on", "계속 행진해도 됩니다", "ko", true),
+            ("Quarter to three on Wednesday", "Quarta, temos de ter tempo", "pt", true),
+            ("Monday to Friday", "월요일부터 금요일까지", "ko", true), ("Monday to Friday", "월요일부터 목요일까지", "ko", false),
+        ])
+    func dates(source: String, answer: String, target: String, isFine: Bool) {
+        let check = AnswerCheck(source: source, target: tag(target), language: .english)
+        #expect(check.problem(with: answer, isComplete: true) == (isFine ? nil : .dates))
+        #expect(AnswerCheck(source: source, target: tag(target)).problem(with: answer, isComplete: true) == nil)
+    }
+
+    @Test("abbreviated dates are written out for the model, and nothing else")
+    func spelledOut() {
+        for (text, expected) in [
+            ("Wed 23 Dec 12:28 AM", "Wednesday 23 December 12:28 AM"), ("Sun, 7 Mar", "Sunday, 7 March"), ("Thu. 9:00", "Thursday. 9:00"),
+            ("Monday, 4 May", "Monday, 4 May"), ("The sun sat on 3 marble decks", "The sun sat on 3 marble decks"), ("Sun and Sat", "Sun and Sat"),
+            ("SPF 50 Sun Cream", "SPF 50 Sun Cream"), ("Room 3, Mar Vista", "Room 3, Mar Vista"), ("Sat 20 Jun 2026", "Saturday 20 June 2026"),
+            ("Mon–Fri 8:00", "Monday–Friday 8:00"),
+        ] { #expect(DateNames.spelledOut(text, .english) == expected) }
+        #expect(DateNames.spelledOut("Mar 3", tag("es")) == "Mar 3" && DateNames.spelledOut("Wed 3", nil) == "Wed 3")
+    }
+
+    @Test("every weekday and month is found again in its own language, and only that one")
+    func names() {
+        for entry in HyLanguages.targets {
+            let names = DateNames.Names.of(entry)
+            for list in [names.weekdays, names.months] {
+                for name in list.answer { #expect(DateNames.find(list.answer, in: "(\(name.text))", isExact: false) == [name.number], "\(entry.bcp47) \(name.text)") }
+            }
+        }
     }
 
     @Test("quotation marks the model adds are taken away")

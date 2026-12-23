@@ -77,6 +77,16 @@ struct LlamaEngineTests {
         #expect(bench.log.lines.contains("answer-rejected check=leaked"))
     }
 
+    @Test("a clock is asked about with its names written out, and another day is never shown")
+    func dates() async throws {
+        let bench = TestBench(ScriptedHelper { _, call, _ in call == 1 ? "목요일 12월 23일" : "수요일 12월 23일" })
+        #expect(try await bench.run("Wed 23 Dec") == "수요일 12월 23일")
+        #expect(bench.helper.requests[0].text.hasSuffix("\nWednesday 23 December"))
+        #expect(bench.log.lines.contains("answer-rejected check=dates"))
+        let wrong = TestBench(ScriptedHelper { _, _, _ in "목요일 12월 23일" })
+        #expect(try await wrong.run("Wed 23 Dec") == nil)
+    }
+
     @Test("after two bad answers the original stays, and the other blocks are fine")
     func givesUp() async throws {
         let bench = TestBench(ScriptedHelper { request, _, _ in request.measured == "Broken text" ? "" : "좋아요" })

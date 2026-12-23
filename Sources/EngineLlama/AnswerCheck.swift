@@ -3,7 +3,7 @@ import OverglossCore
 
 /// Why an answer can't be shown.
 enum AnswerProblem: String, Sendable, Equatable {
-    case empty, tooLong, loop, leaked, placeholder, numbers, obeyed, wrongScript
+    case empty, tooLong, loop, leaked, placeholder, numbers, dates, obeyed, wrongScript
 }
 
 /// Looks at what the model wrote before anybody sees it. It can't judge a translation, only notice
@@ -12,6 +12,8 @@ struct AnswerCheck: Sendable {
     let source: String
     let target: LanguageTag
     var background: [String] = []
+    /// The language of the source, when it is known.
+    var language: LanguageTag?
 
     /// Without the spaces and quotation marks the model sometimes adds around its answer.
     static func tidy(_ answer: String, for source: String) -> String {
@@ -34,6 +36,7 @@ struct AnswerCheck: Sendable {
         if isObedient(answer) { return .obeyed }
         if hasWrongScript(answer) { return .wrongScript }
         if !Numbers.survive(from: source, in: answer) { return .numbers }
+        if !DateNames.survive(from: source, language, in: answer, target) { return .dates }
         return nil
     }
 
@@ -98,10 +101,13 @@ enum Numbers {
     private struct Number {
         /// "1,540" is [1, 540] and also 1540.
         let parts: [String]
+        /// Without the end of "9:00" and "$1,299.00", which can go.
+        let needed: [String]
         let whole: String
         init(_ parts: [String]) {
             self.parts = parts.map(Self.plain)
             whole = Self.plain(parts.joined())
+            needed = parts.count > 1 && parts.last == "00" ? self.parts.dropLast() : self.parts
         }
         var isSmall: Bool { (Int(whole) ?? .max) <= 12 }
         /// 1500000 and "1.5 million" agree in this.
@@ -115,10 +121,13 @@ enum Numbers {
     static func survive(from source: String, in answer: String) -> Bool {
         let before = numbers(in: source), after = numbers(in: answer)
         guard !before.isEmpty else { return true }
+        if hasInventedYear(before, after, source) { return false }
         let wholes = Set(after.map(\.whole)), parts = Set(after.flatMap(\.parts))
         let isScaled = hasScale(source) || hasScale(answer)
         let missing = before.filter { number in
-            if wholes.contains(number.whole) || number.parts.allSatisfy({ parts.contains($0) || isHour($0, parts) }) { return false }
+            let isTime = number.parts.count > 1
+            if wholes.contains(number.whole) || number.needed.allSatisfy({ parts.contains($0) || isHour($0, parts, isTime) }) { return false }
+            if let value = Int(number.whole), otherYears(value, source).contains(where: { wholes.contains(String($0)) }) { return false }
             // A year or a day can stay while the month becomes a word: "2026.3.14", "March 14, 2026".
             let hasYear = number.parts.contains { (1900...2100).contains(Int($0) ?? 0) }
             if hasYear, number.parts.allSatisfy({ parts.contains($0) || (Int($0) ?? .max) <= 12 }) { return false }
@@ -132,8 +141,28 @@ enum Numbers {
         return !(isReplaced && after.count >= before.count)
     }
 
-    /// 15:45 and 3:45 PM.
-    private static func isHour(_ part: String, _ others: Set<String>) -> Bool {
+    /// The same year counted in another way: "'26", the Buddhist calendar, a Japanese era.
+    private static func otherYears(_ year: Int, _ source: String) -> [Int] {
+        var years: [Int] = []
+        if year < 100, source.contains(where: { "'’".contains($0) }) { years = [1900 + year, 2000 + year] }
+        if (2443...2643).contains(year) { years.append(year - 543) }
+        for (era, start) in [("令和", 2018), ("平成", 1988), ("昭和", 1925)] where source.contains(era) { years.append(start + year) }
+        return years
+    }
+
+    /// "Wed 23 Dec" became "2022년 12월 23일".
+    private static func hasInventedYear(_ before: [Number], _ after: [Number], _ source: String) -> Bool {
+        guard !hasScale(source) else { return false }
+        func values(_ numbers: [Number]) -> Set<Int> { Set(numbers.flatMap { $0.parts + [$0.whole] }.compactMap { Int($0) }) }
+        let known = values(before)
+        return values(after).contains { year in
+            (1900...2100).contains(year) && !known.contains(year) && !known.contains { otherYears($0, source).contains(year) }
+        }
+    }
+
+    /// 15:45 and 3:45 PM, or 00:28 and 12:28 AM.
+    private static func isHour(_ part: String, _ others: Set<String>, _ isTime: Bool) -> Bool {
+        if isTime, (part == "12" && others.contains("0")) || (part == "0" && others.contains("12")) { return true }
         guard let hour = Int(part), hour <= 24 else { return false }
         return others.contains(String(hour + 12)) || (hour > 12 && others.contains(String(hour - 12)))
     }
