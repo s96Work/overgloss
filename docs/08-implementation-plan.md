@@ -154,7 +154,7 @@ The code for F13 and F14 is written, and the contract suite passes with the real
 - [ ] A translation with the network off, after the model is there
 - [ ] Automatic choice next to real Apple languages: the hosted Mac has none
 
-**Known limits:** Text that is only partly covered or cut by another window is translated as far as it is visible. The model has small mistakes that no check finds; S4 lists some.
+**Known limits:** Text that is only partly covered or cut by another window is translated as far as it is visible. On a whole display, Dock icons are sometimes read as text and get a cover. The model has small mistakes that no check finds, such as a wrong weekday; S4 lists some.
 
 ## Phase 2b: read more scripts (L)
 
