@@ -200,9 +200,9 @@ struct AppRuleTests {
 
     @Test("rules hold the app's bundle identifier and choices, nothing else")
     func whatIsSaved() throws {
-        let rule = AppRule(app: "com.example.chat", source: .japanese, style: .sidePanel, isNeverTranslated: true)
+        let rule = AppRule(app: "com.example.chat", source: .japanese, style: .sidePanel, isNeverTranslated: true, isKeptOutOfHistory: true)
         let saved = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(rule)) as? [String: Any])
-        #expect(Set(saved.keys) == ["app", "source", "style", "isNeverTranslated"])
+        #expect(Set(saved.keys) == ["app", "source", "style", "isNeverTranslated", "isKeptOutOfHistory"])
     }
 
     private let label = line("設定", y: 100, width: 50), other = line("設定", y: 400, width: 50)

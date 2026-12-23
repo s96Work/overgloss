@@ -69,7 +69,7 @@ final class AppModel {
 
     @ObservationIgnored let log: DiagnosticsLog
     @ObservationIgnored let coordinator: TranslationCoordinator
-    @ObservationIgnored let capture: any ScreenCapturing = ScreenCaptureService()
+    @ObservationIgnored let capture: any ScreenCapturing
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
         ({}, {}, {})
     @ObservationIgnored var showHistory: () -> Void = {}
@@ -78,16 +78,17 @@ final class AppModel {
     @ObservationIgnored private let recognizer: any TextRecognizing
     @ObservationIgnored private let store: SettingsStore
 
-    /// Tests pass another engine or permission.
+    /// Tests pass others.
     init(
         store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil, reading: ReadingLibrary? = nil,
-        historyFolder: URL = HistoryModel.folder,
+        capture: any ScreenCapturing = ScreenCaptureService(), historyFolder: URL = HistoryModel.folder,
         checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
     ) {
         // One helper process does both: it reads lines and runs the AI model.
         let helper = XPCHelper(), log = DiagnosticsLog()
         let reading = reading ?? ReadingLibrary(helper: helper, log: log)
         self.reading = reading
+        self.capture = capture
         let recognizer = OCRRouter(first: VisionTextRecognizer(), reader: reading.reader)
         self.engine = engine
         self.checkPermission = checkPermission
