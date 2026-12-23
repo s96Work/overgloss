@@ -57,6 +57,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var windowShortcut: Shortcut? = .translateWindow
     public var displayStyle: DisplayStyle = .inPlace
     public var appRules: [AppRule] = []
+    public var glossary = Glossary()
     /// Where setup continues after a restart.
     public var setupStep: SetupStep = .welcome
     public var engine: EnginePreference = .automatic
@@ -67,7 +68,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     public init() {}
 
-    public var preferences: LanguagePreferences { LanguagePreferences(target: target, reads: reads, appRules: appRules) }
+    public var preferences: LanguagePreferences { LanguagePreferences(target: target, reads: reads, appRules: appRules, glossary: glossary) }
 
     public init(from decoder: any Decoder) throws {
         // A missing or unreadable value falls back to its default, so an older or newer
@@ -81,6 +82,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
         windowShortcut = Self.shortcut(values, .windowShortcut, defaults.windowShortcut)
         displayStyle = (try? values.decode(DisplayStyle.self, forKey: .displayStyle)) ?? defaults.displayStyle
         appRules = ((try? values.decode([Tolerant<AppRule>].self, forKey: .appRules)) ?? []).compactMap(\.value)
+        glossary = (try? values.decode(Glossary.self, forKey: .glossary)) ?? defaults.glossary
         setupStep = (try? values.decode(SetupStep.self, forKey: .setupStep)) ?? defaults.setupStep
         engine = (try? values.decode(EnginePreference.self, forKey: .engine)) ?? defaults.engine
         aiModel = try? values.decode(String.self, forKey: .aiModel)
@@ -97,6 +99,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
         try values.encode(windowShortcut, forKey: .windowShortcut)
         try values.encode(displayStyle, forKey: .displayStyle)
         try values.encode(appRules, forKey: .appRules)
+        try values.encode(glossary, forKey: .glossary)
         try values.encode(setupStep, forKey: .setupStep)
         try values.encode(engine, forKey: .engine)
         try values.encodeIfPresent(aiModel, forKey: .aiModel)
@@ -105,7 +108,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case target, reads, areaShortcut, displayShortcut, windowShortcut, displayStyle, appRules, setupStep
-        case engine, aiModel, aiSpeeds
+        case engine, aiModel, aiSpeeds, glossary
     }
 
     private static func shortcut(

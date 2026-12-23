@@ -10,7 +10,7 @@ public actor TranslationCache {
         let engineVersion: String
         /// The text nearby, when the engine took it into account.
         let context: [String]
-        /// For the glossary, a later feature.
+        /// Other entries may give another translation.
         let glossaryVersion: Int
 
         public init(
