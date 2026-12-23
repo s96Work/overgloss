@@ -16,27 +16,29 @@ macOS asks you to allow **Screen Recording**. Overgloss uses it only when you pr
 | Text you copy | The clipboard, marked so that it isn't sent to your other devices | Until you copy something else. Clipboard managers can see it |
 | Your settings: languages, shortcuts, engine, setup progress, how fast an AI model ran here | The app's preferences | Until you change them |
 | AI models you downloaded | The app's own folder, left out of backups | Until you remove them in Settings, *Engines* |
+| Reading languages you downloaded | The same | Until you remove them in Settings, *Languages* |
 | Diagnostics: times, counts and error codes | The macOS log, and memory | macOS decides, usually some days |
 
 Nothing on your screen, no text and no translation is ever written to a file or to a log. macOS itself can move any app's memory to its swap file, and it writes its own crash reports. We can't prevent either.
 
 ## Requests the app makes
 
-Translating makes none. There is one request, and only you can start it:
+Translating makes none. There are two requests, and only you can start them:
 
 | Request | When | To | What the other side sees |
 |---|---|---|---|
 | Download of an AI model | You press *Download* or *Resume* | `huggingface.co`, which passes it on to its file servers (`*.hf.co`, `*.huggingface.co`) | Your internet address, the time, the name "Overgloss" and which file it is |
+| Download of a reading language, such as Bengali | The same | `raw.githubusercontent.com`, the file server of GitHub | The same, so also which language you read |
 
 - The addresses are fixed in the app. It accepts no others, sends no cookies, and keeps a file only if its checksum is the one built into the app.
 - The code for this is in one folder, `Sources/Egress`. No code that sees your text can call it.
-- The AI runs in a **separate helper process that has no permission to use the network**. The app sends it the text, and gets the translation back.
+- The AI and the reader for these languages run in a **separate helper process that has no permission to use the network**. The app sends it the text, or a picture of one line, and gets the result back.
 
 macOS downloads Apple's translation languages when you ask for them. Apple says that it may collect the app's identifier and the language pair, but not the text.
 
 There are no analytics, accounts or automatic crash reports.
 
-A later version will be able to download small reading models and look for a new version, only after you agree. This page will list each request first.
+A later version will be able to look for a new version, only after you agree. This page will list that request first.
 
 ## Check it yourself
 

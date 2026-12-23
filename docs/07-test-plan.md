@@ -73,12 +73,12 @@ Hosted Mac time is limited while the repository is private, so the Mac job runs 
 
 **Reading other scripts** (phase 2b)
 
-24. With no extra language ticked, Tesseract is never called, and unread text still offers *Choose language*.
+24. With no extra language ticked, Tesseract is never called, and unread text offers *Add a Language*, or the download if the language is ticked.
 25. An area Vision read confidently and completely is not read again.
 26. "Firefox খুলুন" goes to Tesseract although Vision read "Firefox".
 27. With Urdu ticked, Arabic-script lines go to Tesseract however confident Vision was.
 28. Tesseract's line replaces the Vision lines it overlaps; both never reach the grouper.
-29. The most confident model wins; below the minimum, the block stays unread.
+29. The surest language wins; below the minimum, Vision's text stays, or nothing.
 30. A blank result is retried once in raw-line mode.
 
 ```swift
