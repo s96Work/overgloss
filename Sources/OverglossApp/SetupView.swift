@@ -24,7 +24,7 @@ struct SetupView: View {
             Divider()
             footer
         }
-        .frame(width: 560, height: 480)
+        .frame(width: 560, height: 510)
     }
 
     @ViewBuilder private var content: some View {
@@ -217,8 +217,8 @@ struct ReadsList: View {
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(model.sourceChoices, id: \.self) { language in
-                    Toggle(
-                        language.displayName(),
+                    CheckRow(
+                        title: language.displayName(),
                         isOn: Binding(
                             get: { model.settings.reads.contains { $0.isSameLanguage(as: language) } },
                             set: { model.setReads(language, $0) }))

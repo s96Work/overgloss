@@ -18,6 +18,7 @@ struct LayoutFamilies {
     enum Rules {
         /// Smallest ratio of two font sizes that still count as the same.
         static let sameSize: CGFloat = 0.86
+        static let sameSizeShort: CGFloat = 0.78
         /// Two edges this close are the same edge.
         static let sameEdge: CGFloat = 0.45
         static let sameMiddle: CGFloat = 0.35
@@ -38,6 +39,8 @@ struct LayoutFamilies {
     init(_ originals: [LayoutPlanner.Original]) {
         let sorted = originals.sorted { ($0.box.minY, $0.box.minX) < ($1.box.minY, $1.box.minX) }
         var sizes = Groups(count: sorted.count), columns = Groups(count: sorted.count)
+        // Text that lines up with other text in any way.
+        var lined = Groups(count: sorted.count)
         var votes = Array(repeating: (left: 0, center: 0, right: 0), count: sorted.count)
 
         for (i, a) in sorted.enumerated() {
@@ -46,9 +49,11 @@ struct LayoutFamilies {
                 let gap = b.box.minY - a.box.maxY
                 // Larger text further down could still count, so stop only when nothing can.
                 if gap > size * Rules.edgeGap { if gap > size * 40 { break } else { continue } }
+                // The size of a word with two or three letters is hard to tell.
+                let isShort = min(a.box.width, b.box.width) < size * 3
                 let isAlike =
                     a.isLabel && b.isLabel && a.isBold == b.isBold
-                    && min(a.fontSize, b.fontSize) >= size * Rules.sameSize
+                    && min(a.fontSize, b.fontSize) >= size * (isShort ? Rules.sameSizeShort : Rules.sameSize)
                 if gap > -size * 0.4 {
                     let tolerance = size * Rules.sameEdge
                     let left = abs(a.box.minX - b.box.minX), right = abs(a.box.maxX - b.box.maxX)
@@ -63,6 +68,7 @@ struct LayoutFamilies {
                         if isRight { votes[index].right += 1 }
                         if isCentred { votes[index].center += 1 }
                     }
+                    lined.join(i, j)
                     if gap > size * Rules.columnGap { continue }
                     if isLeft { columns.join(i, j) }
                     if isAlike { sizes.join(i, j) }
@@ -73,8 +79,15 @@ struct LayoutFamilies {
             }
         }
 
-        for (index, original) in sorted.enumerated() {
-            alignment[original.id] = Self.alignment(of: original, votes[index])
+        for members in lined.all {
+            let all = members.reduce(into: (left: 0, center: 0, right: 0)) { sum, member in
+                sum.left += votes[member].left
+                sum.center += votes[member].center
+                sum.right += votes[member].right
+            }
+            for member in members {
+                alignment[sorted[member].id] = Self.alignment(of: sorted[member], votes[member], among: all)
+            }
         }
         for members in sizes.all where members.count > 1 {
             for member in members { siblings[sorted[member].id] = members[0] }
@@ -82,9 +95,10 @@ struct LayoutFamilies {
         leftColumns = columns.all.filter { $0.count > 1 }.map { $0.map { sorted[$0].id } }
     }
 
-    private static func alignment(
-        of original: LayoutPlanner.Original, _ votes: (left: Int, center: Int, right: Int)
-    ) -> TextAlignmentSide {
+    private typealias Votes = (left: Int, center: Int, right: Int)
+
+    /// `all` are the votes of everything it lines up with, for when its own don't settle it.
+    private static func alignment(of original: LayoutPlanner.Original, _ votes: Votes, among all: Votes) -> TextAlignmentSide {
         // Its own lines say most.
         if original.lines.count > 1 {
             func spread(_ edge: (CGRect) -> CGFloat) -> CGFloat {
@@ -103,9 +117,16 @@ struct LayoutFamilies {
             if abs(left - right) <= max(original.fontSize * 0.4, (left + right) * 0.12) { return .center }
         }
         // Text of the same width lines up everywhere, and says nothing.
-        if original.isRightToLeft, votes.right >= max(votes.center, votes.left), votes.right > 0 { return .right }
-        if votes.left >= max(votes.center, votes.right) { return .left }
-        return votes.center >= votes.right ? .center : .right
+        let most = max(votes.left, votes.center, votes.right)
+        guard most > 0 else { return .left }
+        if original.isRightToLeft, votes.right == most { return .right }
+        var sides: [(side: TextAlignmentSide, all: Int)] = []
+        if votes.left == most { sides.append((.left, all.left)) }
+        if votes.center == most { sides.append((.center, all.center)) }
+        // One other right edge at the same place is often chance.
+        if votes.right == most, most > 1 || votes.left + votes.center > 0 { sides.append((.right, all.right)) }
+        let best = sides.map(\.all).max()
+        return sides.first { $0.all == best }?.side ?? .left
     }
 }
 

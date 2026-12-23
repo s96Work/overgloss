@@ -42,7 +42,7 @@ public enum OverlayText {
                 color: NSColor(block.colors.text)))
         let room = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 1)
         if block.style.isVertical {
-            drawColumns(text, in: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 2))
+            drawColumns(text, spacing: block.lineSpacing, in: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 2))
             return
         }
         let height = text.boundingRect(with: room.size, options: drawingOptions).height
@@ -54,29 +54,53 @@ public enum OverlayText {
     // MARK: - Columns from right to left
 
     private static let verticalForms = NSAttributedString.Key(kCTVerticalFormsAttributeName as String)
-    private static var columnFrame: CFDictionary {
-        [kCTFrameProgressionAttributeName: CTFrameProgression.rightToLeft.rawValue] as CFDictionary
+    /// From the middle of one column to the next, in font sizes. The fonts' own numbers are for lines.
+    private static let columnPitch: CGFloat = 1.3
+
+    /// Each column is a line that is drawn turned. Core Text turns the letters back upright.
+    private static func columns(_ text: NSAttributedString, length: CGFloat) -> [CTLine] {
+        let setter = CTTypesetterCreateWithAttributedString(text)
+        var lines: [CTLine] = [], start = 0
+        while start < text.length {
+            let count = max(1, CTTypesetterSuggestLineBreak(setter, start, Double(length)))
+            lines.append(CTTypesetterCreateLine(setter, CFRange(location: start, length: count)))
+            start += count
+        }
+        return lines
+    }
+
+    private static func pitch(_ text: NSAttributedString) -> CGFloat {
+        let font = text.length > 0 ? text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil
+        return (font?.pointSize ?? NSFont.systemFontSize) * columnPitch
     }
 
     /// The length of the longest column, and the room all of them take beside each other.
     static func columnSize(_ text: NSAttributedString, length: CGFloat) -> CGSize {
-        let setter = CTFramesetterCreateWithAttributedString(text)
-        let size = CTFramesetterSuggestFrameSizeWithConstraints(
-            setter, CFRange(), columnFrame, CGSize(width: 100_000, height: length), nil)
-        return CGSize(width: size.height, height: size.width)
+        let lines = columns(text, length: length)
+        let longest = lines.map { CTLineGetTypographicBounds($0, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth($0) }.max()
+        return CGSize(width: CGFloat(longest ?? 0), height: CGFloat(lines.count) * pitch(text))
     }
 
-    static func drawColumns(_ text: NSAttributedString, in rect: CGRect) {
+    static func drawColumns(_ text: NSAttributedString, spacing: CGFloat = 0, in rect: CGRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.saveGState()
-        defer { context.restoreGState() }
-        // Core Text counts from the bottom.
-        context.translateBy(x: 0, y: rect.minY + rect.maxY)
-        context.scaleBy(x: 1, y: -1)
-        context.textMatrix = .identity
-        let setter = CTFramesetterCreateWithAttributedString(text)
-        let frame = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: rect, transform: nil), columnFrame)
-        CTFrameDraw(frame, context)
+        let lines = columns(text, length: rect.height + 0.5), step = pitch(text) + spacing
+        // Where the letters are above or below the line depends on the font, so measure it.
+        let ink = lines.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) }.filter { !$0.isNull && !$0.isEmpty }
+            .reduce(CGRect.null) { $0.union($1) }
+        let used = step * CGFloat(lines.count) - spacing
+        var middle = rect.midX + used / 2 - pitch(text) / 2
+        for line in lines {
+            context.saveGState()
+            // The view counts from the top. Down the column is along the line.
+            context.translateBy(x: middle, y: rect.minY)
+            context.scaleBy(x: 1, y: -1)
+            context.rotate(by: -.pi / 2)
+            context.textMatrix = .identity
+            context.textPosition = CGPoint(x: 0, y: ink.isNull ? 0 : -ink.midY)
+            CTLineDraw(line, context)
+            context.restoreGState()
+            middle -= step
+        }
     }
 
     // MARK: - Line heights

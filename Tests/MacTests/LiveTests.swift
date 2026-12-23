@@ -1,5 +1,5 @@
 import AppKit
-import OverglossCore
+@testable import OverglossCore
 import OverglossTestSupport
 import SwiftUI
 import Testing
@@ -164,6 +164,8 @@ extension WindowTests.ScreenTests {
         defer {
             model.pauseShortcuts()
             controller.overlay.close()
+            // After a failure the selector may still cover the screen.
+            overlayPanels.forEach { $0.onCancel() }
         }
         #expect(model.shortcutProblems.isEmpty)
         let shortcut: CGEventFlags = [.maskControl, .maskAlternate]
@@ -482,6 +484,13 @@ extension WindowTests.ScreenTests {
             let bar = try #require(overlay.toolbarView)
             #expect(abs(bar.frame.width - bar.fittingSize.width) < 1 && abs(bar.frame.height - bar.fittingSize.height) < 1)
             if scene.name == "panel" { #expect(overlay.sidePanelView != nil) }
+            if let canvas = overlayPanels.first?.contentView?.subviews.compactMap({ $0 as? TranslationCanvas }).first {
+                for block in canvas.plan {
+                    let original = last?.blocks.first { $0.id == block.id }?.block
+                    print(
+                        "PLAN \(scene.name) \(block.text.prefix(14)) \(block.alignment) \(String(format: "%.1f of %.1f", block.fontSize, (original?.fontSize ?? 0) / 2)) \(block.style.isBold ? "bold" : "") \(block.frame.rounded) from \(original.map { image.placement.local($0.box).rounded } ?? "-")")
+                }
+            }
             print("OVERLAY \(scene.name): \(last?.blocks.map { "\($0.block.lines.count):\($0.block.text.prefix(12))" } ?? [])")
             if scene.name == "article" {
                 let blocks = last?.blocks ?? []

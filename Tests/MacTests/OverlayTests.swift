@@ -17,6 +17,8 @@ extension WindowTests {
         private func open(
             _ fixture: ScreenFixture, style: DisplayStyle = .inPlace, isWholeDisplay: Bool = false
         ) async throws -> (OverlayController, OverlayPanel, JobSnapshot) {
+            // As in real life, no window opens before the app runs.
+            TestApp.run()
             let screen = try #require(screen), id = try #require(screen.displayNumber)
             let image = fixture.drawn(
                 on: DisplayGeometry(id: id, frame: screen.frame, scale: 2), at: CGPoint(x: 60, y: 60))
@@ -124,8 +126,9 @@ extension WindowTests {
         func windowList() {
             func window(_ id: Int, _ layer: Int, _ frame: CGRect, process: Int = 7, alpha: Double = 1) -> [String: Any] {
                 [
-                    kCGWindowNumber as String: id, kCGWindowOwnerPID as String: process, kCGWindowLayer as String: layer,
-                    kCGWindowAlpha as String: alpha, kCGWindowBounds as String: frame.dictionaryRepresentation,
+                    kCGWindowNumber as String: NSNumber(value: id), kCGWindowOwnerPID as String: NSNumber(value: process),
+                    kCGWindowLayer as String: NSNumber(value: layer), kCGWindowAlpha as String: NSNumber(value: alpha),
+                    kCGWindowBounds as String: frame.dictionaryRepresentation,
                 ]
             }
             let whole = CGRect(x: 0, y: 0, width: 1440, height: 900), small = CGRect(x: 100, y: 50, width: 300, height: 200)

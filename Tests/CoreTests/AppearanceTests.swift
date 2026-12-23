@@ -91,4 +91,24 @@ struct AppearanceTests {
         let size = FontEstimate.size(of: text, box: CGRect(x: 0, y: 0, width: width, height: height))
         #expect(abs(size - expected) <= expected * 0.12, "\(size)")
     }
+
+    /// Strokes that a Mac really measured, as shares of the font size in pixels.
+    @Test("normal and medium text is not bold, semibold and bold text is", arguments: [
+        ("Save the file", 11, 0.108, 0.121, 0.131), ("Save the file", 26, 0.085, 0.100, 0.110), ("ÜBERSICHT", 26, 0.089, 0.106, 0.117),
+        ("저장하지 않으면", 11, 0.113, 0.120, 0.127), ("저장하지 않으면", 26, 0.077, 0.087, 0.097), ("変更を保存", 13, 0.109, 0.120, 0.129),
+        ("ファイルを開く", 26, 0.087, 0.097, 0.107), ("Сохранить", 26, 0.087, 0.104, 0.116), ("الإعدادات", 26, 0.081, 0.092, 0.103),
+    ] as [(String, CGFloat, CGFloat, CGFloat, CGFloat)])
+    func bold(text: String, size: CGFloat, regular: CGFloat, medium: CGFloat, semibold: CGFloat) {
+        #expect(!FontEstimate.isBold(strokeWidth: regular * size, fontSize: size, text: text))
+        #expect(!FontEstimate.isBold(strokeWidth: medium * size, fontSize: size, text: text))
+        #expect(FontEstimate.isBold(strokeWidth: semibold * size, fontSize: size, text: text))
+    }
+
+    @Test("a tall box with several Chinese, Japanese or Korean letters is a column", arguments: [
+        ("春の一日", 68, 196, true), ("行くことにしました。", 46, 341, true), ("保存", 26, 56, true), ("保存", 52, 28, false),
+        ("日", 26, 28, false), ("I", 4, 26, false), ("Save", 63, 24, false),
+    ] as [(String, CGFloat, CGFloat, Bool)])
+    func columns(text: String, width: CGFloat, height: CGFloat, expected: Bool) {
+        #expect(VerticalText.isColumn(text, CGRect(x: 0, y: 0, width: width, height: height)) == expected)
+    }
 }

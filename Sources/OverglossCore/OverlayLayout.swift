@@ -41,8 +41,11 @@ extension TextBlock {
 
     /// The size the text was probably drawn in, in the picture's pixels.
     var fontSize: CGFloat {
-        guard let line = longestLine else { return lineHeight }
-        return FontEstimate.size(of: line.text, box: line.box, isVertical: line.isVertical)
+        guard let longest = longestLine else { return lineHeight }
+        // Short lines say little. Of the others the middle one, since a box can be cut off.
+        let sizes = lines.filter { $0.text.count * 2 >= longest.text.count }
+            .map { FontEstimate.size(of: $0.text, box: $0.box, isVertical: $0.isVertical) }.sorted()
+        return sizes[sizes.count / 2]
     }
 
     var isBold: Bool {

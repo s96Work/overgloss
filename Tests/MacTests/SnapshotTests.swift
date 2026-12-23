@@ -206,7 +206,10 @@ extension WindowTests {
                         print(
                             "STROKE \(text) \(Int(size)) at \(Int(scale))x: "
                                 + shares.map { String(format: "%.3f", $0) }.joined(separator: " "))
-                        #expect(shares[3] > shares[0] * 1.15)
+                        let isBold = shares.map {
+                            FontEstimate.isBold(strokeWidth: $0 * size * scale, fontSize: size * scale, text: text)
+                        }
+                        #expect(!isBold[0] && isBold[3], "\(text) \(size) at \(scale)x")
                     }
                 }
             }

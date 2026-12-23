@@ -9,22 +9,28 @@ import CoreGraphics
 /// The height of an OCR box says little: "Cancel" gets a much flatter box than "Paging" at the same size.
 /// The width of known letters says more.
 public enum FontEstimate {
-    /// Start value. Thickness of the strokes, as a share of the font size, from which text counts as bold.
-    static let boldLatin: CGFloat = 0.125
-    static let boldEastAsian: CGFloat = 0.105
-
     /// In the same unit as `box`. The box belongs to one line.
     public static func size(of text: String, box: CGRect, isVertical: Bool = false) -> CGFloat {
         let length = isVertical ? box.height : box.width, height = isVertical ? box.width : box.height
         guard let ems = width(of: text), ems > 0.4 else { return height * 0.9 }
-        return min(max(length / ems, height * 0.65), height * 1.15)
+        // A line such as "our own" has nothing above or below its middle, so its box is only half as high.
+        return min(max(length / ems, height * 0.65), height * 1.4)
     }
 
+    /// The system font's strokes, measured on a Mac at 11 to 56 pixels: normal text has 0.08 to 0.09 of the
+    /// font size, semibold and bold 0.10 to 0.13. Small text is blurred and looks thicker. Both numbers per
+    /// script lie between medium and semibold; `SnapshotTests` prints new measurements.
     static func isBold(strokeWidth: CGFloat, fontSize: CGFloat, text: String) -> Bool {
         guard fontSize > 0 else { return false }
-        let script = ScriptProfile(text).dominant
-        let limit = script == .hangul || script == .han || script == .kana ? boldEastAsian : boldLatin
-        return strokeWidth / fontSize >= limit
+        let (share, blur): (CGFloat, CGFloat) =
+            switch ScriptProfile(text).dominant {
+            case .hangul: (0.092, 45)
+            case .han, .kana: (0.1035, 45)
+            case .arabic: (0.098, 30)
+            case .thai, .lao, .khmer, .myanmar: (0.092, 50)
+            default: (0.1075, 30)
+            }
+        return strokeWidth / fontSize >= share + blur / (fontSize * fontSize * fontSize)
     }
 
     /// In font sizes, with the proportions of a plain sans serif. Nil for scripts whose letters join or stack.
@@ -59,7 +65,7 @@ public enum FontEstimate {
     private static let widths: [Character: CGFloat] = {
         var table: [Character: CGFloat] = [:]
         for (letters, width) in [
-            ("iljI.,:;'’!|", 0.27), ("ftr()[]-", 0.36), ("mwMW", 0.86), ("scJkzxvy", 0.52), ("?\"“”", 0.46),
+            ("iljI.,:;'’!|", 0.27), ("ftr()[]-", 0.36), ("mwMW", 0.86), ("scJkzxvy", 0.52), ("?\"“”", 0.46), ("…", 0.8),
         ] as [(String, CGFloat)] {
             for letter in letters { table[letter] = width }
         }

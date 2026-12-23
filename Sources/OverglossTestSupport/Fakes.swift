@@ -217,13 +217,17 @@ public struct FakeMeasurer: TextMeasuring {
             word.reduce(0) { $0 + (($1.unicodeScalars.first?.value ?? 0) >= 0x1100 && $1 != "…" ? 1 : 0.5) } * fontSize * (style.isBold ? 1.05 : 1)
         }
         var widest: CGFloat = 0, current: CGFloat = 0, lines: CGFloat = 1
-        for word in text.split(separator: " ") {
+        // Chinese and Japanese can break after every letter, other scripts at spaces.
+        let isJoined = ScriptProfile(text).dominant?.joinsWithoutSpaces == true
+        let words = isJoined ? text.indices.map { text[$0...$0] } : text.split(separator: " ")
+        let space = isJoined ? 0 : fontSize * 0.5
+        for word in words {
             let needed = units(word)
-            if current > 0, current + fontSize * 0.5 + needed > width {
+            if current > 0, current + space + needed > width {
                 lines += 1
                 current = needed
             } else {
-                current += (current > 0 ? fontSize * 0.5 : 0) + needed
+                current += (current > 0 ? space : 0) + needed
             }
             widest = max(widest, current)
         }

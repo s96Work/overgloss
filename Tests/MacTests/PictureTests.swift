@@ -144,7 +144,9 @@ extension WindowTests {
             let host = NSHostingView(rootView: view)
             host.frame = CGRect(origin: .zero, size: host.fittingSize)
             #expect(host.frame.width > 20 && host.frame.height > 20)
-            let seen = try await text(in: try save(host, name, dark: dark), name)
+            var seen = try await text(in: try save(host, name, dark: dark), name)
+            // SwiftUI's very first picture in a process is sometimes empty.
+            if seen.isEmpty { seen = try await text(in: try save(host, name, dark: dark), name) }
             #expect(!seen.isEmpty)
             return seen
         }

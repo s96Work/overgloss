@@ -3,7 +3,7 @@ import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
-import OverglossCore
+@testable import OverglossCore
 import OverglossTestSupport
 import Testing
 
@@ -265,5 +265,43 @@ struct LayoutTests {
         #expect(bottom.minX == 10)
         let whole = ToolbarPlacement.frame(size: size, beside: canvas, in: canvas)
         #expect(whole.maxY == 590)
+    }
+
+    @Test("something close above a label doesn't stop it from growing to the side")
+    func closeAbove() throws {
+        // Found with TextEdit: the numbers of its ruler touch the margin of the first line.
+        let line = CGRect(x: 80, y: 156, width: 190, height: 20)
+        let ruler = [80, 152, 226, 300].enumerated().map { original($0.offset + 2, CGRect(x: $0.element, y: 145, width: 8, height: 10.5)) }
+        let plan = try #require(
+            planner.plan([item(1, "The file could not be saved")], originals: [original(1, line)] + ruler, canvas: canvas).first)
+        #expect(plan.frame.height < 30 && !plan.text.contains("\n"))
+        #expect(plan.frame.width > 200)
+    }
+
+    @Test("a tie between the middle and the right edge is settled by the rest of the column")
+    func tie() {
+        // Labels before the fields of a form; the last two are almost equally wide.
+        let widths: [CGFloat] = [24, 60, 47, 50]
+        let labels = widths.enumerated().map { index, width in
+            original(index, CGRect(x: 150 - width, y: 40 + CGFloat(index) * 38, width: width, height: 15))
+        }
+        #expect(Set(LayoutFamilies(labels).alignment.values) == [.right])
+        // Two labels of different columns whose ends happen to meet say nothing.
+        let chance = [
+            original(1, CGRect(x: 330, y: 100, width: 47, height: 14)), original(2, CGRect(x: 280, y: 156, width: 97, height: 14)),
+        ]
+        #expect(LayoutFamilies(chance).alignment == [1: .left, 2: .left])
+    }
+
+    @Test("one cut off box doesn't make a paragraph small")
+    func cutOffBox() {
+        let texts = ["오버글로스는 화면에 보이는 글자를 읽어서", "프로그램입니다 모든 작업은 이 기기에서", "밖으로 보내지 않습니다 처음 사용할 때에"]
+        let lines = texts.enumerated().map { index, text in
+            line(text, y: CGFloat(index) * 54, width: (FontEstimate.width(of: text) ?? 0) * 30, height: index == 0 ? 15 : 30)
+        }
+        let block = TextBlock(
+            id: 0, image: 0, lines: lines, text: texts.joined(separator: " "), box: CGRect(x: 0, y: 0, width: 600, height: 138),
+            source: .unknown)
+        #expect(abs(block.fontSize - 30) < 2)
     }
 }

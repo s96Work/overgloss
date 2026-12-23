@@ -10,7 +10,7 @@ final class TranslationCanvas: NSView {
     /// Where the picture sits in this view, in points from the top left.
     let region: CGRect
     private let layout: OverlayLayout
-    private var plan: [PlannedBlock] = []
+    private(set) var plan: [PlannedBlock] = []
     private var originals: [Int: CGRect] = [:]
     private let markLayer = CAShapeLayer()
     private var blocks: [Int: BlockView] = [:]

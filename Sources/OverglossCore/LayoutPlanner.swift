@@ -343,7 +343,17 @@ private struct Job {
         let margin = min(3, original.lineHeight * 0.12)
         var wanted = original.box.insetBy(dx: -margin, dy: -margin)
         if let rightEdge = wish.rightEdge { wanted.size.width = max(wanted.width, rightEdge + margin - wanted.minX) }
-        guard let home = clear(wanted.intersection(canvas), of: obstacles) else { return nil }
+        guard var home = clear(wanted.intersection(canvas), of: obstacles) else { return nil }
+        if original.isLabel {
+            // Something close above or below may touch the margin, but isn't in the way to the side.
+            let row = home.intersection(
+                CGRect(x: home.minX, y: original.box.minY, width: home.width, height: original.box.height))
+            if !row.isNull, row.height > 4,
+                grownSideways(row, obstacles, canvas).width > grownSideways(home, obstacles, canvas).width + 1
+            {
+                home = row
+            }
+        }
 
         let size = fontSize(original)
         let smallest = max(rules.smallestFont, size * rules.smallestShare)
@@ -389,20 +399,21 @@ private struct Job {
         func grown(_ fontSize: CGFloat) -> CGRect? {
             func down() -> CGRect? { text.shortest(fontSize, from: home, to: below) }
             func aside(_ limit: CGRect) -> CGRect? { text.narrowest(fontSize, from: home, to: limit) }
-            if original.isLabel || original.isVertical, let frame = aside(onward),
-                frame.width <= max(home.width * 3, fontSize * 20)
-            {
-                return frame
-            }
-            if let frame = down() ?? aside(onward) { return frame }
             // Very small originals are lower than one line of the translation.
             let height = min(both.height, max(home.height, text.lineHeight(fontSize) + rules.inset.height * 2))
             func taller(_ frame: CGRect) -> CGRect {
                 CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: height)
             }
-            return text.narrowest(fontSize, from: taller(home), to: taller(onward))
+            func lower(_ limit: CGRect) -> CGRect? { text.narrowest(fontSize, from: taller(home), to: taller(limit)) }
+            if original.isLabel || original.isVertical, let frame = aside(onward) ?? lower(onward),
+                frame.width <= max(home.width * 3, fontSize * 20)
+            {
+                return frame
+            }
+            if let frame = down() ?? aside(onward) { return frame }
+            return lower(onward)
                 ?? text.shortest(fontSize, from: onward, to: grownDown(onward, obstacles, canvas)) ?? aside(wide)
-                ?? text.narrowest(fontSize, from: taller(home), to: taller(wide))
+                ?? lower(wide)
                 ?? text.shortest(fontSize, from: wide, to: both)
         }
 
