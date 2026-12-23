@@ -76,7 +76,7 @@ final class OverlayController {
         let root = OverlayRootView(canvas: canvas, closesOnClick: isWholeDisplay)
         root.onDismiss = { [weak self] in self?.dismiss() }
         let panel = OverlayPanel(screen: screen, content: root)
-        panel.onCancel = { [weak self] in self?.dismiss() }
+        panel.onCancel = { [weak self] in self?.cancel() }
         panel.onKeyEquivalent = { [weak self] in self?.handleKey($0) ?? false }
         panel.onModifiers = { [weak self] in self?.modifiersChanged($0) }
         screens.append(Screenful(panel: panel, root: root, canvas: canvas, display: display))
@@ -137,6 +137,11 @@ final class OverlayController {
         guard isVisible else { return }
         close()
         actions.dismissed()
+    }
+
+    /// Escape. The first one clears the search, the next one closes.
+    private func cancel() {
+        if sidePanelView != nil, !sidePanel.query.isEmpty { sidePanel.query = "" } else { dismiss() }
     }
 
     // MARK: - Toolbar
@@ -256,8 +261,7 @@ final class OverlayController {
             guard toolbar.canCopy else { return false }
             setSidePanel(true)
             sidePanel.search()
-        // The first Escape clears the search, the next one closes.
-        case ("\u{1B}", []) where sidePanelView != nil && !sidePanel.query.isEmpty: sidePanel.query = ""
+        case ("\u{1B}", []): cancel()
         default: return false
         }
         return true
@@ -375,6 +379,7 @@ final class OverlayRootView: FlippedView {
         let point = convert(event.locationInWindow, from: nil)
         return subviews.contains { !($0 is TranslationCanvas) && $0.frame.contains(point) }
     }
-    override func cancelOperation(_ sender: Any?) { onDismiss() }
+    /// Also reached from the search field while someone types there.
+    override func cancelOperation(_ sender: Any?) { window?.cancelOperation(sender) }
     override func keyDown(with event: NSEvent) { interpretKeyEvents([event]) }
 }

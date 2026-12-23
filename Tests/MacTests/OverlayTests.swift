@@ -104,7 +104,12 @@ extension WindowTests {
             overlay.sidePanel.query = "zzz"
             #expect(press("\u{1B}", [], in: panel))
             #expect(overlay.sidePanel.query.isEmpty && overlay.isVisible)
-            overlay.close()
+            // With the cursor in the search field, Escape takes this way.
+            overlay.sidePanel.query = "zzz"
+            panel.contentView?.cancelOperation(nil)
+            #expect(overlay.sidePanel.query.isEmpty && overlay.isVisible)
+            panel.contentView?.cancelOperation(nil)
+            #expect(!overlay.isVisible)
 
             (overlay, panel, _) = try await open(.article, style: .sidePanel)
             canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
