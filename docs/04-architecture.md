@@ -164,7 +164,7 @@ macOS may move any memory to its swap file. We can't prevent that.
 
 | Request | When |
 |---|---|
-| Model download (the AI's now, Tesseract's in phase 2b) | User clicks Download or Resume; file verified by SHA-256 |
+| Model download (AI models, and language data for reading) | User clicks Download or Resume; file verified by SHA-256 |
 | New-version check | Only if the user agrees during setup |
 | Chosen cloud provider (after 1.0) | Cloud mode is on and the user translates |
 
@@ -219,9 +219,9 @@ overgloss/
     HelperCore/           what app and helper say to each other, and the helper's work without llama.cpp
     LlamaNative/          the C++ around llama.cpp
     LlamaRuntime/         the same as a Swift class
-    Helper/               the no-network process; phase 2b adds Tesseract to it
+    Helper/               the no-network process; llama.cpp and Tesseract run here
     Egress/               the only network code: downloads, later cloud
-    OCRTesseract/         Tesseract wrapper (phase 2b)
+    OCRTesseract/         language data and the way to the helper's Tesseract
     EngineCloud/          after 1.0
   Tests/
     SubtitlePlayer/       a window with changing subtitles, for the tests of live mode
@@ -263,7 +263,7 @@ Five reviewers with different specialities read this plan. These are the decisio
 | D11 | llama.cpp and Tesseract run in a helper process with no network | They are C and C++ code reading untrusted pixels, in an app that can see the screen |
 | D12 | Phase 2 is split: translate into more languages first, then read more scripts | The first half is smaller and useful alone; testers can start sooner |
 | D13 | Live mode moves after 1.0. **Changed later: it is part of 1.0 again** | It adds no language and delayed all outside testing. Once phases 1 to 3 were written, nothing had to wait for it any more |
-| D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse |
+| D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse. D34 says how it is added |
 | D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone |
 
 ### Changes made while building phase 1
@@ -299,6 +299,11 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D30 | A model's ID holds its revision | A new file can't inherit the old one's speed or cached translations |
 | D31 | Marks such as `<think>` in screen text are taken apart before the model sees them | llama.cpp leaves out control tokens in plain text, but not tokens a model's makers added themselves |
 | D32 | "Use local AI now" counts for one translation | The order of the engines stays what the user set |
+| D33 | Lines are found by our own code, from the pixels alone | Finds 95% or more in 22 languages; Vision missed a third of the Bengali lines ([S7](spikes/S7.md)) |
+| D34 | The language's model and the English one read a line separately, and we merge the words | Tesseract's own "ben+eng" mode replaced words of the other language with English ones, and plain lines got worse |
+| D35 | Reading and translating share one helper process, with separate threads | One process to sandbox and watch, and reading never waits for a long translation. The price: a crash in one also ends the other, which is then started again |
+| D36 | Tesseract gets its data from memory | The helper then needs no right to open files. The app sends an open file, as for the AI models |
+| D37 | Language data comes from `raw.githubusercontent.com`, pinned to a commit | The makers publish it only on GitHub. It is the one host added to the fixed list |
 
 ### D1: why not Vue and Tauri, given your stack?
 

@@ -98,13 +98,16 @@ public struct TextBlock: Identifiable, Sendable, Equatable {
 /// One result from the OCR engine. Later batches add lines or replace earlier ones.
 public struct RecognitionBatch: Sendable {
     public let added: [TextLine]
-    /// Earlier lines that overlap one of these boxes are dropped.
+    /// Earlier lines in the same place as one of these boxes are dropped.
     public let replacedBoxes: [CGRect]
 
     public init(added: [TextLine], replacedBoxes: [CGRect] = []) {
         self.added = added
         self.replacedBoxes = replacedBoxes
     }
+
+    /// The boxes of lines right below each other overlap a little, so touching isn't enough.
+    public func replaces(_ line: TextLine) -> Bool { replacedBoxes.contains { $0.isInSameRow(as: line.box) } }
 }
 
 public protocol TextRecognizing: Sendable {

@@ -65,6 +65,8 @@ public struct JobSnapshot: Sendable {
     public let target: LanguageTag
     /// An engine that could translate now what waits for a download.
     public internal(set) var readyNow: EngineID?
+    /// Text was found that nobody could read.
+    var readingProblem: OverglossError?
 
     init(generation: Int, target: LanguageTag) {
         self.generation = generation
@@ -99,7 +101,12 @@ public struct JobSnapshot: Sendable {
         case .empty(let error), .failed(let error): return error
         default: break
         }
-        return blocks.compactMap(\.error).min { $0.importance < $1.importance }
+        var problems = blocks.compactMap(\.error)
+        // Beside text that was read, only a missing download is worth a word.
+        if case .readingDataMissing(let language, let bytes)? = readingProblem {
+            problems.append(.readingDataMissing(language, bytes: bytes))
+        }
+        return problems.min { $0.importance < $1.importance }
     }
 
     /// All translations in reading order. Blocks that were left alone keep their original text.
@@ -114,7 +121,7 @@ extension OverglossError {
     /// Lower comes first when one message has to stand for several.
     fileprivate var importance: Int {
         switch self {
-        case .pairNotDownloaded, .aiModelMissing: 0
+        case .pairNotDownloaded, .aiModelMissing, .readingDataMissing: 0
         case .lowMemory, .engineFailed, .badResponse: 1
         case .unsupportedPair: 2
         case .unknownSource: 3

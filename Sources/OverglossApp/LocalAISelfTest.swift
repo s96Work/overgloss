@@ -5,7 +5,7 @@ import OverglossCore
 import OverglossMac
 
 /// Written at once, so that the test script can follow along.
-private func say(_ line: String) { FileHandle.standardOutput.write(Data("\(line)\n".utf8)) }
+func say(_ line: String) { FileHandle.standardOutput.write(Data("\(line)\n".utf8)) }
 
 /// Runs the local AI as the app does: the real download, the real helper process, and our own sample
 /// dialog. `--screen` also translates a dialog of another program that scripts/test-local-ai.sh put on
@@ -50,6 +50,8 @@ struct LocalAISelfTest {
         if usesScreen {
             for target in [LanguageTag(bcp47: "bn"), .korean] { check(await screen(into: target, ai, log), "the dialog on the screen into \(target.displayName())") }
         }
+
+        await ReadingSelfTest(ai: ai, helper: helper, log: log).run(usesScreen: usesScreen, check: check)
 
         // The helper is replaced after it ended, and stops soon when asked.
         helper.quit()

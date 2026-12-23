@@ -79,12 +79,12 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 **Reading other scripts** (phase 2b)
 
-24. With no extra language ticked, Tesseract is never called, and unread text still offers *Choose language*.
-25. An area Vision read confidently and completely is not read again.
+24. With no extra language ticked, Tesseract is never called, and unread text offers *Add a Language*, or the download if the language is ticked.
+25. What Vision read confidently and completely is shown first, and read again only when the picture has few lines or turns out to hold a ticked language. It then stays if the English reader agrees.
 26. "Firefox খুলুন" goes to Tesseract although Vision read "Firefox".
-27. With Urdu ticked, Arabic-script lines go to Tesseract however confident Vision was.
-28. Tesseract's line replaces the Vision lines it overlaps; both never reach the grouper.
-29. The most confident model wins; below the minimum, the block stays unread.
+27. With Urdu ticked, Arabic-script lines go to Tesseract however confident Vision was. The same goes for Lao that Vision took for Thai.
+28. Tesseract's line replaces the Vision lines in the same row; both never reach the grouper. The rows above and below stay, however tight, and so does the other half of a Vision line.
+29. The surest language wins; below the minimum, Vision's text stays, or nothing. A right line in German, Turkish, Vietnamese or unsure Korean is not replaced by a guess.
 30. A blank result is retried once in raw-line mode.
 
 **Live mode** (phase 5)
@@ -102,6 +102,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 41. While nothing changes, nothing is due. After a pause nothing is left.
 42. Ten minutes of subtitles and ten of chat, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads about one line in twelve, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
 43. Of the next frame only the redrawn part is looked at, and the same picture drawn again is no change.
+44. A line that only Tesseract can read is translated and drawn once, also when it is misread now and then, and isn't read again while nothing changes. Lines nobody can read don't stop the others.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
@@ -166,17 +167,30 @@ Synthetic screens we render ourselves, so the exact text, position and language 
 
 ### Language levels
 
-From phase 2 on, results set each language's [level](09-language-support.md#support-levels-shown-to-users) instead of blocking a release.
+Results set each language's [level](09-language-support.md#support-levels-shown-to-users) instead of blocking a release. `WholeReport` measures the whole way from a screen to text: 4 drawn screens per language (light, dark, 1×, 2×) with 29 lines each, small and large, on buttons and beside icons, with a photo and a chart.
 
-| Gate for **Full** | Needed |
+| Gate for **Good** | Needed |
 |---|---|
-| Character error rate on `scripts`, at least 150 lines | 2% or less, with the upper end of the 95% interval under 3% |
-| Same, lines containing English | 5% or less |
-| Numbers read exactly | 100% |
-| A fluent speaker rates 30 translations | At least 24 usable (*start value*) |
-| Hard failures in those 30 translations | None |
+| Lines found by `LineFinder` | 95% or more |
+| Characters wrong, plain lines | 2% or less |
+| Characters wrong, lines with English, numbers or dates | 5% or less |
+| Numbers read exactly | All |
 
-Measured but missing any gate: **Beta**. Not measured: **Untested**.
+Missing one of them, in the average of all rounds or in round 3 alone: **Beta**. `WholeReport` fails when a language marked Good misses a gate. More than 10% wrong on plain lines: **Not yet**, and not offered.
+
+**Measuring on Linux.** Only the Mac has Apple's fonts and Vision. The *CI* workflow, started by hand with *print_screens*, prints the screens it drew, with Vision's raw answers, between `SCREENS` and `END SCREENS` in the Mac log (base64 of a `tar.xz`). Unpacked, they give the same scores on Linux in half a minute:
+
+```bash
+scripts/fetch-reading-data.sh data
+OVERGLOSS_READING_DATA=$PWD/data OVERGLOSS_SCREENS=screens/2 OVERGLOSS_DETAILS=1 \
+  scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter ReadingTests
+```
+
+Rounds (`OVERGLOSS_ROUND`) 0 to 2 show the same 18 sentences per language (`scripts.tsv`) in other places, sizes and orders. Tune on those. **Round 3 is the check**: other sentences, names and numbers, some in the script's own digits (`scripts-check.tsv`). Never tune on it. If you had to, write new sentences first.
+
+**On the Mac** the measurement runs when code that reads has changed, always with round 3, or by hand: *CI*, *Run workflow*, *measure*. It takes about 10 minutes. The normal tests run every time.
+
+Still to do for every language, whatever its level: a fluent speaker rates 30 translations (*start value*: at least 24 usable, no hard failure), and real windows.
 
 ### Translation quality
 

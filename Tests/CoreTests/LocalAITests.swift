@@ -229,6 +229,22 @@ struct DownloadTextTests {
                 == "The AI model needs 5.1 GB of free space. You have 3.1 GB.")
     }
 
+    @Test("two files as one download: what others do with the shared one doesn't show")
+    func sharedDownload() {
+        func together(_ own: DownloadState, _ shared: DownloadState) -> DownloadState { .together(own: own, 100, shared: shared, 50) }
+        let half = DownloadState.downloading(received: 25, total: 50)
+        #expect(together(.ready, .ready) == .ready)
+        // Ticked while another language's download is running.
+        #expect(together(.notDownloaded, half) == .notDownloaded)
+        #expect(together(.notDownloaded, .ready) == .notDownloaded)
+        // Paused, while another language still needs the shared file.
+        #expect(together(.paused(received: 40, total: 100, problem: nil), half) == .paused(received: 65, total: 150, problem: nil))
+        #expect(together(.ready, half) == .downloading(received: 125, total: 150))
+        #expect(together(.checking, .notDownloaded) == .downloading(received: 100, total: 150))
+        #expect(together(.failed(.interrupted), .notDownloaded) == .failed(.interrupted))
+        #expect(together(.ready, .failed(.interrupted)) == .paused(received: 100, total: 150, problem: .interrupted))
+    }
+
     @Test("AI settings survive saving, and old settings still load")
     func settings() throws {
         var settings = AppSettings()

@@ -11,7 +11,7 @@ struct TextLine: Sendable {
     let text: String
     let box: CGRect                 // image pixels, origin top left
     let confidence: Float
-    let languageHint: LanguageTag?  // the Tesseract model used; Vision gives none
+    let languageHint: LanguageTag?  // the reading language that fitted best; Vision gives none
     let isVertical: Bool
     let continuesOnNextLine: Bool?  // Vision's shouldWrapToNextLine; nil when unknown
     var colors: TextColors?         // read off the picture before grouping
@@ -100,57 +100,85 @@ All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-c
 1. Capture every display before showing the selection layer.
 2. Keep selections in screen points, then convert with the display's `pointPixelScale`. macOS uses a bottom-left origin and images use top-left: **one** function does this conversion and is tested heavily.
 3. A selection spanning two displays is **one** job with two images. Two jobs would cancel each other.
-4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR. For Vision's text it made no difference in S2, but its text rectangles and Tesseract need it. Not every script gains: Hindi and Urdu read worse enlarged ([S6](spikes/S6.md)).
+4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR. For Vision's text it made no difference in S2, but its text rectangles and Tesseract need it. Lines for Tesseract get their own size, see below.
 
 ## Reading text
 
-`OCRRouter` is itself a `TextRecognizing`, so the coordinator sees one recogniser.
+`OCRRouter` is itself a `TextRecognizing`, so the coordinator sees one recogniser. It asks a `LineReading` for single lines; `TesseractLineReader` is the only one.
 
 ```text
-vision = Vision.recognize(image)            // send these lines to the overlay now
-rects  = Vision.textRectangles(image)       // one box per line, but misses many
-         + our own line finder where both found nothing
+needed = ticked languages Vision lacks, and whose data is here
+vision = Vision.recognize(image)
+found  = LineFinder.lines(image)            // our own, in any script
 
-if no ticked language needs Tesseract:
-    if rects hold much text Vision didn't read: offer "Choose language"
+if needed is empty:
+    send vision
+    if much was found that Vision didn't read: offer the download, or "Add a Language"
     stop
 
-todo = rects where Vision text of confidence 1.0 covers under 80% of the width
-     + lines whose script is shared by a ticked language Vision lacks
-     + lines that fail language detection
+todo = found lines that confident Vision text covers under 80% of
+     + lines Vision wasn't sure of
+     + lines in a script that a needed language shares (Arabic script for Urdu and Persian)
+     + every line, if Hebrew is needed
+send the Vision lines nothing in todo touches
 
-for each todo, enlarged if small, inverted if dark, split into single lines:
-    for each ticked language's model X that fits:
-        model = X+eng if the line has Latin letters or digits, else X
-        read in single-line mode (psm 7); if blank, in raw-line mode (psm 13)
-    keep the most confident if it scores 60 or more
-    if Vision also read it, and the user ticked the language Vision read:
-        let the language detector choose between the two texts
-    otherwise it REPLACES every Vision line it overlaps
-send the new and replaced lines as a second batch
+for each todo, 4 at a time:
+    cut it out, dark on white, the line 48 px high (36 for Punjabi and Lao)
+    if Vision was sure of Latin words here, and the English reader is sure of the same ones: leave it
+    for each script of the needed languages, the one that won most lines first:
+        read with every needed language of that script; stop at an average of 85
+    keep the surest, if it passes the minimum
+send the new lines, with the boxes they replace, as a second batch
+if a line reached 85, or the picture has 4 lines or fewer:
+    do the same with the lines Vision was sure of
 ```
 
-All numbers are *start values*.
+All numbers are *start values*, set with the drawn screens in [S7](spikes/S7.md).
 
 Before grouping, `WideGaps` takes apart lines that are really several labels, such as "File Edit" in a menu bar or two cells of a table: Vision reads them as one line. It measures the empty columns in the picture. A gap of 1.25 font sizes or more, at least 2.2 times as wide as the other spaces, separates labels. A bullet or number stays with its item.
 
 | Rule | Why |
 |---|---|
 | Measure by width, not "Vision found something" | In "Firefox খুলুন" Vision reads "Firefox" confidently. Without this, the Bengali would never be read |
-| Shared scripts always go to Tesseract | Vision read every Urdu line as wrong Arabic, many at its highest confidence ([S2](spikes/S2.md#scripts-vision-doesnt-list)) |
+| Shared scripts always go to Tesseract | Vision read every Urdu line as wrong Arabic, many at its highest confidence ([S2](spikes/S2.md#scripts-vision-doesnt-list)). Good Arabic without a Persian or Urdu letter stays, if the user reads Arabic too |
 | Blank text from Vision counts as unread | For Hindi it returned lines of spaces at confidence 0.5 |
-| Hebrew always goes to Tesseract if ticked | Vision returned junk around correct digits, some of it at confidence 1.0 |
-| Dark images are inverted first | Tesseract then read Bengali, Hebrew and Hindi better ([S6](spikes/S6.md)) |
-| English only when needed | It fixes mixed lines and harms plain ones ([measured](09-language-support.md#what-we-measured)) |
-| Whether a line has Latin or digits | Taken from Vision's result for that area. If Vision saw nothing, read both ways and keep the more confident. Spike S6b tests this |
-| Hindi with digits | Read again with the Marathi model, which is downloaded along with Hindi's. The Hindi one changes numbers, and so does its large version |
-| Confidence of 60 is weak | It misses many bad mixed lines, so it is a floor, not a guarantee |
+| Lines Vision is sure of come last, but they do come | It reads some Georgian as "Rumongos", and is sure of it. English pages don't pay for that: no line in them reaches 85. The English reader never makes up the same words, so it settles what really is Latin |
+| Thai from Vision counts as Lao, if Lao is ticked and Thai isn't | Vision doesn't know Lao and takes it for Thai |
+| Hebrew always goes to Tesseract if ticked | Vision returned junk around correct digits, some of it at confidence 1.0. Lines in Latin, Korean and other scripts of Vision's are shown meanwhile |
+| Dark images are inverted first, and the contrast stretched | Tesseract then read Bengali, Hebrew and Hindi better ([S6](spikes/S6.md)) |
+| English words come from a second reading | The language's model and the English one each read the line alone, and `LineMerger` puts the words together. Tesseract's own way of using both at once lost words of the other language |
+| English isn't asked when every word is sure and has no Latin letter or digit | It saves half the time |
 
-- Vision's text rectangles were always single lines in our tests, but they **miss lines**: together with the text request's own boxes they found 12 of 18 Bengali lines, and nothing at all in small Tamil or Hebrew text ([S6](spikes/S6.md#finding-text-vision-cant-read)). So phase 2b needs its own line finder: rows of ink against a plain background, or Tesseract's page layout. Neither is tried yet. S6b tests the whole chain, not hand-cut crops.
-- Vision's confidence is only ever 0.3, 0.5 or 1.0. At 0.5, 9 in 10 Korean lines were right, but Bengali lines with digits were Thai nonsense. So a line at 0.5 is also given to Tesseract, and the language detector compares the two (*start rule*, tuned in S6b).
+**The minimum.** Tesseract gives every word a mark from 0 to 100, and long words get low ones even when they are right. So the average has to reach 65, but only 25 when all words are made of the language's own letters and there are at least 5. Where Vision read something in another script, more is needed, because Vision may well be right:
+
+| Vision's text, over most of the line | Tesseract's needs |
+|---|---|
+| In the language's own script | Only the minimum: Vision took it for another language |
+| Latin, and the English reader doesn't confirm it | The minimum, and an average of 92 with 15% of the letters in the language's script, or 75 with 25%, or 60 with 50%. With 3 clear lines of the language in the picture, 45 with 90% |
+| Any other script, if Vision was sure, or the user reads it | 80, with 25% of the letters |
+
+Without the second row, "Möchten Sie die Änderungen speichern?" became half Armenian: every reader finds a few letters of its own in German, Turkish or Vietnamese. In drawn dialogs in 20 languages, read with each of the 21 ticked in turn, 34 of the first 5,040 right lines were replaced before, and none after. In 4,704 others, with words the rule was not made for, it is 6.
+
+A line below the minimum is still believed if at least 3 others in the picture reached 85 in the same language. The other way round, a few weak lines among many unread ones are dropped, and so are 8 or more lines of one language if under a quarter of them reach 75: that is what a page in another language gives, such as Punjabi with only Hindi ticked.
+
+**`LineFinder`** needs no script and no model. It marks pixels that differ from their neighbours, joins them into shapes, drops frames and separators, puts shapes of similar height side by side into rows, adds accents and dots, cuts icons off the ends, and throws out what is too dense or too uneven for text (photos, charts). It takes about 10 ms a megapixel. Shapes are compared with their neighbours only, so a 5K picture full of specks takes about a second and not eleven.
+
+**Putting two readings together.** Both models put a word in the same place; which one is right? Tesseract's marks alone don't tell, so the shape of the word counts too:
+
+- Digits mixed with letters, Latin and own letters in one word, or no letter at all can't be a word of the language. There a Latin word needs only a fair mark.
+- A proper word of the language stays, unless it is weak and English is nearly certain. English makes up short words such as "aly" in Persian.
+- 15 names that are everywhere on a computer, such as PDF, GB and Wi-Fi, need less.
+
+The exact marks are in `ReadWords.swift`, with a test for every case met. Afterwards `ReadTextRepair` replaces old and look-alike letters that the models learned: Greek with many accents, Arabic yeh in Persian, Malayalam digits in the middle of a word. In right-to-left lines, Latin words next to each other keep their own order.
+
+- Vision's confidence is only ever 0.3, 0.5 or 1.0. Below 1.0 a line is also given to Tesseract, and Vision's text stays when nothing better comes.
+- A Vision line that spans two found pieces is replaced by both, so the English column beside a Bengali one isn't lost. Where only one could be read, Vision's own words stay in the other. `WideGaps` runs first, so most labels side by side are separate anyway.
+- A new line replaces only lines in the same row: they share half the height of the lower one. Vision's boxes of tight rows touch, so touching isn't enough.
 - When a second batch arrives, only the blocks it touches are regrouped and translated again. Other blocks keep their IDs.
-- Up to four lines are read at once, each with its own Tesseract instance. After 2 s, the rest are left as they are and marked unread.
-- Use the `best` model for Bengali and `fast` elsewhere, until more languages have been compared.
+- After 2 s, what has been read so far is shown, but only in a language with 3 clear lines. The rest waits for the end, because nothing takes a line back. After 15 s, no new line is started.
+- `languageHint` names the language that fitted best over all lines of the picture. It decides between ticked languages of one script that Apple's detector doesn't know, such as Nepali beside Hindi.
+
+**In the helper.** Tesseract shares the process with llama.cpp and nothing else. `ReadingHost` has its own threads, up to 4 lines at once, so a line never waits for a translation that is being written. The app sends the pixels of one line and gets words back. When the helper doesn't have the language data, it says so; the app then sends it as an open file, and Tesseract loads it from memory. Nobody reads while a model is opened, because Tesseract's settings are shared by all threads. The app cuts the numbers it gets back to what is possible. After 5 minutes without a line everything is released. A crash is survived once per line, and a line that takes 10 s ends the helper.
 
 ## Grouping lines into blocks
 
@@ -376,6 +404,8 @@ stateDiagram-v2
 **When to read.** After 300 ms without a change. Over a moving picture that never comes. There the letters we know tell when a subtitle went, and the next one is read 300 ms later. If neither happens, the area is read after 1.5 s.
 
 **What changed.** Each frame becomes a plane of brightness and is compared with what was read last, in tiles of 16 pixels. Changed tiles grow until they hold whole lines, and only those areas are read. A tile remembers up to 6 looks that were read without finding new text, so a blinking cursor is read twice and then ignored.
+
+**Extra reading languages.** Live mode reads through the same `OCRRouter` as a one-shot translation, so ticked languages that Vision can't read go to Tesseract. Its two batches count as one reading here, because a line that is replaced a moment later would flicker. When the data for a ticked language is missing, the badge offers the download, but only while no other text is there. *Add a Language* is never offered: over a video, patterns that look like lines would ask for it again and again.
 
 **What is really new.** A reader sees the same line a little differently each time, so `LiveText` compares each reading with the lines it has:
 

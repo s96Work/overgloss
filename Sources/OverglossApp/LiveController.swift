@@ -322,6 +322,14 @@ final class LiveController {
             windows.showDownload(LanguagePair(source: source, target: target)) { [weak self] in self?.downloadEnded($0) }
         case .downloadModel:
             windows.showModelDownload { [weak self] in self?.downloadEnded($0) }
+        case .downloadReadingData(let language):
+            guard let entry = model.readingEntry(for: language) else { return }
+            windows.showReadingDownload(entry) { [weak self] isDone in
+                guard let self, isDone, let session else { return }
+                Task { await session.readAgain() }
+            }
+        case .addLanguage:
+            windows.showSettings(.languages)
         case .openAppRules:
             windows.showSettings(.overlay)
         case .useSmallerModel:

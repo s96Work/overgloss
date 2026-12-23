@@ -227,12 +227,16 @@ struct ReadsList: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(model.sourceChoices, id: \.self) { language in
                     CheckRow(
-                        title: language.displayName(),
+                        title: [language.displayName(), model.readingEntry(for: language)?.level.badge].compactMap(\.self).joined(separator: ", "),
                         isOn: Binding(
                             get: { model.settings.reads.contains { $0.isSameLanguage(as: language) } },
-                            set: { model.setReads(language, $0) }))
+                            set: { model.setReads(language, $0) })
+                    ) {
+                        ReadingLabel(language: language, level: model.readingEntry(for: language)?.level)
+                    }
                 }
             }
+            ReadingLevelNote()
         }
     }
 }
@@ -244,6 +248,7 @@ private struct DownloadsStep: View {
     private var explanation: String {
         var parts: [String] = []
         if !model.applePairs.isEmpty { parts.append("Apple’s languages are downloaded by macOS, which shows their size and asks first.") }
+        if !model.neededReading.isEmpty { parts.append("For languages Apple can’t read, Overgloss gets a small file from GitHub.") }
         if model.settings.engine == .preferAI {
             parts.append("You chose the AI model for everything. It runs on this Mac.")
         } else if model.needsAI {
@@ -270,6 +275,7 @@ struct NeededDownloads: View {
     let model: AppModel
 
     var body: some View {
+        ForEach(model.neededReading) { ReadingRow(reading: model.reading, entry: $0) }
         if model.neededPairs.isEmpty, !model.needsAI {
             Text("Tick a language you read to see what it needs.").foregroundStyle(.secondary)
         }

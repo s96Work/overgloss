@@ -24,6 +24,10 @@ public enum OverglossError: Error, Sendable, Equatable {
     case aiModelMissing(from: LanguageTag?, to: LanguageTag, bytes: Int64)
     /// The Mac has too little free memory for the model in use.
     case lowMemory(canUseSmallerModel: Bool)
+    /// The language is ticked, but the data for reading it isn't here.
+    case readingDataMissing(LanguageTag, bytes: Int64)
+    /// There are lines of text, in none of the languages that can be read now.
+    case unreadText
     case engineFailed
     case badResponse
     case cancelled
@@ -38,6 +42,9 @@ public enum OverglossError: Error, Sendable, Equatable {
         case openAppRules
         case downloadModel
         case useSmallerModel
+        case downloadReadingData(LanguageTag)
+        /// Tick another language to read.
+        case addLanguage
 
         public var title: String {
             switch self {
@@ -45,9 +52,10 @@ public enum OverglossError: Error, Sendable, Equatable {
             case .tryAgain: "Try Again"
             case .changeTarget: "Change Target"
             case .chooseSource: "Choose Language"
-            case .download, .downloadModel: "Download…"
+            case .download, .downloadModel, .downloadReadingData: "Download…"
             case .openAppRules: "Change"
             case .useSmallerModel: "Use the Smaller Model"
+            case .addLanguage: "Add a Language"
             }
         }
     }
@@ -76,6 +84,9 @@ public enum OverglossError: Error, Sendable, Equatable {
             "\(from.map { "\($0.displayName()) to \(to.displayName())" } ?? to.displayName()) needs the AI model (\(ByteText.short(bytes)))."
         case .lowMemory(let canUseSmallerModel):
             canUseSmallerModel ? "Not enough free memory for this AI model." : "Not enough free memory. Close some apps and try again."
+        case .readingDataMissing(let language, let bytes):
+            "To read \(language.displayName()), Overgloss needs a small download (\(ByteText.short(bytes)))."
+        case .unreadText: "This text is in a language Overgloss isn’t set up to read."
         case .engineFailed: "The translation failed."
         case .badResponse: "The translation came back damaged, so the original is shown."
         case .cancelled: "Cancelled."
@@ -92,6 +103,8 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .pairNotDownloaded(let from, let to): .download(from: from, to: to)
         case .appExcluded: .openAppRules
         case .aiModelMissing: .downloadModel
+        case .readingDataMissing(let language, _): .downloadReadingData(language)
+        case .unreadText: .addLanguage
         case .lowMemory(let canUseSmallerModel): canUseSmallerModel ? .useSmallerModel : .tryAgain
         }
     }
@@ -120,6 +133,8 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .appExcluded: "app.excluded"
         case .aiModelMissing: "route.model"
         case .lowMemory: "engine.memory"
+        case .readingDataMissing: "ocr.data"
+        case .unreadText: "ocr.unread"
         case .engineFailed: "engine.failed"
         case .badResponse: "engine.response"
         case .cancelled: "job.cancelled"

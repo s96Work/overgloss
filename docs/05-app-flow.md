@@ -97,6 +97,7 @@ One area at a time. An area across two displays keeps the part on the display th
 What differs from a one-shot translation:
 
 - There is no shortcut, and holding `⌥` does nothing: a panel that lets clicks through gets no keys.
+- Unread text brings no hint to add a language. A missing download for a ticked language is offered in the badge.
 - *Never translate this app* and an app's source language count. *In a side panel* doesn't.
 - The badge shows a problem only when nothing can be translated, or when a language or the AI model is missing. An area without text is not a problem, and nor is a black one, because the bars beside a film are black too.
 
@@ -140,8 +141,8 @@ A new shortcut press in any state cancels the current job and starts again.
 | Language pack missing | "Japanese isn't downloaded yet." | Download; *Use local AI now* if it is ready |
 | Apple lacks the language, AI model installed | None: the local AI is used and the toolbar says so | |
 | Apple lacks the language, AI model missing | "English to Bengali needs the AI model (1.9 GB)." | Download: a window with the progress. The translation follows by itself |
-| Script not recognised | "Overgloss couldn't read this text." | Choose language |
-| Reading model missing | "Bengali needs a small reading model (11 MB)." | Download |
+| Reading language missing | "To read Bengali, Overgloss needs a small download (15 MB)." | Download |
+| Text in no language that is set up | "This text is in a language Overgloss isn’t set up to read." | Add a Language, which opens the settings |
 | Low memory, a smaller model exists | "Not enough free memory for this AI model." | Use the smaller model |
 | Low memory, already the smallest | "Not enough free memory. Close some apps and try again." | Try again |
 | Not enough disk space | "The AI model needs 5.6 GB of free space. You have 3.1 GB." That is what is missing, and 500 MB to spare | Try again |

@@ -13,6 +13,8 @@ struct EgressPolicyTests {
         #expect(policy.allows(url("https://huggingface.co/a/b")))
         #expect(policy.allows(url("https://HuggingFace.co/a")))
         #expect(policy.allows(url("https://huggingface.co:443/a")))
+        #expect(policy.allows(url("https://raw.githubusercontent.com/a/b")))
+        #expect(!policy.allows(url("https://gist.githubusercontent.com/a")) && !policy.allows(url("https://github.com/a")))
         for bad in [
             "http://huggingface.co/a", "https://huggingface.co:8443/a", "https://huggingface.co.example.com/a",
             "https://user@huggingface.co/a", "https://huggingface.co@example.com/a", "https://example.com/huggingface.co",

@@ -2,9 +2,11 @@
 import Foundation
 import PackageDescription
 
-// llama.cpp is built by scripts/deps/build-llama.sh. Without it everything but the helper still builds.
+// llama.cpp and Tesseract are built by scripts/deps/build-llama.sh and build-tesseract.sh. Without them
+// everything but the helper still builds.
 let libraries = Context.environment["OVERGLOSS_DEPS"] ?? Context.packageDirectory + "/.build/deps"
 let hasLlama = FileManager.default.fileExists(atPath: libraries + "/llama/lib/libllama-all.a")
+let hasTesseract = FileManager.default.fileExists(atPath: libraries + "/tesseract/lib/libtesseract-all.a")
 
 var products: [Product] = [
     .library(name: "OverglossCore", targets: ["OverglossCore"])
@@ -19,12 +21,17 @@ var targets: [Target] = [
     .testTarget(name: "EgressTests", dependencies: ["Egress"]),
     // What the app and its helper process say to each other, and the helper's work without the model.
     .target(name: "HelperCore"),
+    // Reads what Vision can't. The app's side: language data, and the lines that go to the helper.
+    .target(name: "OCRTesseract", dependencies: ["OverglossCore", "HelperCore"]),
     .target(name: "EngineLlama", dependencies: ["OverglossCore", "HelperCore"]),
     .testTarget(
         name: "EngineLlamaTests",
         dependencies: ["EngineLlama", "Egress", "OverglossTestSupport"] + (hasLlama ? ["LlamaRuntime"] : [])),
     .testTarget(name: "HelperTests", dependencies: ["HelperCore"] + (hasLlama ? ["LlamaRuntime"] : [])),
     .testTarget(name: "CoreTests", dependencies: ["OverglossCore", "OverglossTestSupport"]),
+    .testTarget(
+        name: "ReadingTests",
+        dependencies: ["OverglossCore", "HelperCore", "OCRTesseract", "Egress", "OverglossTestSupport"] + (hasTesseract ? ["TesseractRuntime"] : []) + macOnly(["OverglossMac"])),
     .testTarget(
         name: "EngineContractTests",
         dependencies: ["OverglossCore", "OverglossTestSupport"]
@@ -46,7 +53,7 @@ targets += [
     .target(name: "OverglossMac", dependencies: ["OverglossCore"]),
     .executableTarget(
         name: "OverglossApp",
-        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress"]),
+        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress", "OCRTesseract"]),
     // Shows subtitles for the tests of live mode. Not part of the app.
     .executableTarget(name: "SubtitlePlayer", path: "Tests/SubtitlePlayer"),
     .testTarget(
@@ -54,11 +61,26 @@ targets += [
         dependencies: [
             "SubtitlePlayer",
             "OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "OverglossApp",
-            "OverglossTestSupport",
+            "OCRTesseract", "OverglossTestSupport",
         ],
         exclude: ["Approved"]),
 ]
 #endif
+
+if hasTesseract {
+    #if os(macOS)
+    let system: [LinkerSetting] = [.linkedLibrary("c++")]
+    #else
+    let system: [LinkerSetting] = [.linkedLibrary("stdc++"), .linkedLibrary("m"), .linkedLibrary("pthread")]
+    #endif
+    targets += [
+        .target(
+            name: "TesseractNative",
+            cxxSettings: [.unsafeFlags(["-I\(libraries)/tesseract/include"])],
+            linkerSettings: [.unsafeFlags(["-L\(libraries)/tesseract/lib"]), .linkedLibrary("tesseract-all")] + system),
+        .target(name: "TesseractRuntime", dependencies: ["HelperCore", "TesseractNative"]),
+    ]
+}
 
 if hasLlama {
     var system: [LinkerSetting] = [.linkedLibrary("stdc++"), .linkedLibrary("m"), .linkedLibrary("pthread")]
@@ -73,8 +95,10 @@ if hasLlama {
         .target(name: "LlamaRuntime", dependencies: ["HelperCore", "LlamaNative"]),
     ]
     #if os(macOS)
-    products.append(.executable(name: "OverglossHelper", targets: ["Helper"]))
-    targets.append(.executableTarget(name: "Helper", dependencies: ["HelperCore", "LlamaRuntime"]))
+    if hasTesseract {
+        products.append(.executable(name: "OverglossHelper", targets: ["Helper"]))
+        targets.append(.executableTarget(name: "Helper", dependencies: ["HelperCore", "LlamaRuntime", "TesseractRuntime"]))
+    }
     #endif
 }
 

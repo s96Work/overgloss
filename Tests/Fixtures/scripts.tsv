@@ -1,0 +1,398 @@
+# Interface text we wrote ourselves, for the reading tests. Never paste strings from other apps here.
+# language, kind (plain, english, numbers, dates), text
+bn	plain	আপনি কি পরিবর্তনগুলি সংরক্ষণ করতে চান?
+bn	plain	ফাইলটি খুঁজে পাওয়া যায়নি
+bn	plain	নতুন ফোল্ডার তৈরি করুন
+bn	plain	আপনার পাসওয়ার্ড লিখুন
+bn	plain	এই কাজটি ফিরিয়ে আনা যাবে না
+bn	plain	ইন্টারনেট সংযোগ নেই
+bn	plain	সব নির্বাচন করুন
+bn	plain	ভাষা পরিবর্তন করুন
+bn	plain	বার্তা পাঠানো হয়েছে
+bn	plain	ছবিটি মুছে ফেলা হবে
+bn	english	Google অ্যাকাউন্ট দিয়ে প্রবেশ করুন
+bn	english	PDF হিসেবে সংরক্ষণ করুন
+bn	english	Wi-Fi চালু করুন
+bn	english	Firefox খুলুন
+bn	numbers	আরও 27.3 GB জায়গা দরকার
+bn	numbers	মোট 1,540 টি ফাইল
+bn	numbers	ব্যাটারি 85% বাকি
+bn	dates	শেষ পরিবর্তন 14/03/2026
+hi	plain	क्या आप बदलाव सहेजना चाहते हैं?
+hi	plain	फ़ाइल नहीं मिली
+hi	plain	नया फ़ोल्डर बनाएँ
+hi	plain	अपना पासवर्ड दर्ज करें
+hi	plain	यह कार्रवाई वापस नहीं ली जा सकती
+hi	plain	इंटरनेट कनेक्शन नहीं है
+hi	plain	सभी चुनें
+hi	plain	भाषा बदलें
+hi	plain	संदेश भेज दिया गया है
+hi	plain	यह चित्र हटा दिया जाएगा
+hi	english	Google खाते से साइन इन करें
+hi	english	PDF के रूप में सहेजें
+hi	english	Wi-Fi चालू करें
+hi	english	Firefox खोलें
+hi	numbers	और 27.3 GB जगह चाहिए
+hi	numbers	कुल 1,540 फ़ाइलें
+hi	numbers	बैटरी 85% बाकी है
+hi	dates	अंतिम बदलाव 14/03/2026
+ta	plain	மாற்றங்களைச் சேமிக்க விரும்புகிறீர்களா?
+ta	plain	கோப்பு கிடைக்கவில்லை
+ta	plain	புதிய கோப்புறையை உருவாக்கு
+ta	plain	உங்கள் கடவுச்சொல்லை உள்ளிடவும்
+ta	plain	இந்தச் செயலை மீட்டெடுக்க முடியாது
+ta	plain	இணைய இணைப்பு இல்லை
+ta	plain	அனைத்தையும் தேர்ந்தெடு
+ta	plain	மொழியை மாற்று
+ta	plain	செய்தி அனுப்பப்பட்டது
+ta	plain	இந்தப் படம் நீக்கப்படும்
+ta	english	Google கணக்கு மூலம் உள்நுழைக
+ta	english	PDF ஆகச் சேமி
+ta	english	Wi-Fi ஐ இயக்கு
+ta	english	Firefox ஐத் திற
+ta	numbers	மேலும் 27.3 GB இடம் தேவை
+ta	numbers	மொத்தம் 1,540 கோப்புகள்
+ta	numbers	மின்கலம் 85% மீதமுள்ளது
+ta	dates	கடைசி மாற்றம் 14/03/2026
+he	plain	האם ברצונך לשמור את השינויים?
+he	plain	הקובץ לא נמצא
+he	plain	צור תיקייה חדשה
+he	plain	הזן את הסיסמה שלך
+he	plain	לא ניתן לבטל פעולה זו
+he	plain	אין חיבור לאינטרנט
+he	plain	בחר הכול
+he	plain	שנה שפה
+he	plain	ההודעה נשלחה
+he	plain	התמונה תימחק
+he	english	התחבר באמצעות חשבון Google
+he	english	שמור כקובץ PDF
+he	english	הפעל את Wi-Fi
+he	english	פתח את Firefox
+he	numbers	נדרשים עוד 27.3 GB
+he	numbers	סך הכול 1,540 קבצים
+he	numbers	נותרו 85% בסוללה
+he	dates	שינוי אחרון 14/03/2026
+ur	plain	کیا آپ تبدیلیاں محفوظ کرنا چاہتے ہیں؟
+ur	plain	فائل نہیں ملی
+ur	plain	نیا فولڈر بنائیں
+ur	plain	اپنا پاس ورڈ درج کریں
+ur	plain	یہ عمل واپس نہیں ہو سکتا
+ur	plain	انٹرنیٹ کنکشن موجود نہیں ہے
+ur	plain	سب منتخب کریں
+ur	plain	زبان تبدیل کریں
+ur	plain	پیغام بھیج دیا گیا ہے
+ur	plain	یہ تصویر حذف کر دی جائے گی
+ur	english	Google اکاؤنٹ سے سائن ان کریں
+ur	english	PDF کے طور پر محفوظ کریں
+ur	english	Wi-Fi آن کریں
+ur	english	Firefox کھولیں
+ur	numbers	مزید 27.3 GB جگہ درکار ہے
+ur	numbers	کل 1,540 فائلیں
+ur	numbers	بیٹری 85% باقی ہے
+ur	dates	آخری تبدیلی 14/03/2026
+mr	plain	तुम्हाला बदल जतन करायचे आहेत का?
+mr	plain	फाइल सापडली नाही
+mr	plain	नवीन फोल्डर तयार करा
+mr	plain	तुमचा पासवर्ड टाका
+mr	plain	ही क्रिया पूर्ववत करता येणार नाही
+mr	plain	इंटरनेट जोडणी नाही
+mr	plain	सर्व निवडा
+mr	plain	भाषा बदला
+mr	plain	संदेश पाठवला आहे
+mr	plain	हे चित्र हटवले जाईल
+mr	english	Google खात्याने साइन इन करा
+mr	english	PDF म्हणून जतन करा
+mr	english	Wi-Fi चालू करा
+mr	english	Firefox उघडा
+mr	numbers	आणखी 27.3 GB जागा हवी आहे
+mr	numbers	एकूण 1,540 फाइली
+mr	numbers	बॅटरी 85% शिल्लक आहे
+mr	dates	शेवटचा बदल 14/03/2026
+ne	plain	के तपाईं परिवर्तनहरू सुरक्षित गर्न चाहनुहुन्छ?
+ne	plain	फाइल फेला परेन
+ne	plain	नयाँ फोल्डर बनाउनुहोस्
+ne	plain	आफ्नो पासवर्ड लेख्नुहोस्
+ne	plain	यो कार्य फिर्ता लिन सकिँदैन
+ne	plain	इन्टरनेट जडान छैन
+ne	plain	सबै छान्नुहोस्
+ne	plain	भाषा बदल्नुहोस्
+ne	plain	सन्देश पठाइयो
+ne	plain	यो तस्बिर मेटिनेछ
+ne	english	Google खाताबाट साइन इन गर्नुहोस्
+ne	english	PDF को रूपमा सुरक्षित गर्नुहोस्
+ne	english	Wi-Fi खोल्नुहोस्
+ne	english	Firefox खोल्नुहोस्
+ne	numbers	थप 27.3 GB ठाउँ चाहिन्छ
+ne	numbers	जम्मा 1,540 फाइलहरू
+ne	numbers	ब्याट्री 85% बाँकी छ
+ne	dates	अन्तिम परिवर्तन 14/03/2026
+as	plain	আপুনি সলনিবোৰ সংৰক্ষণ কৰিব বিচাৰে নেকি?
+as	plain	ফাইলটো বিচাৰি পোৱা নগ'ল
+as	plain	নতুন ফোল্ডাৰ সৃষ্টি কৰক
+as	plain	আপোনাৰ পাছৱৰ্ড লিখক
+as	plain	এই কামটো ঘূৰাই আনিব নোৱাৰি
+as	plain	ইণ্টাৰনেট সংযোগ নাই
+as	plain	সকলো বাছনি কৰক
+as	plain	ভাষা সলনি কৰক
+as	plain	বাৰ্তা পঠিওৱা হ'ল
+as	plain	ছবিখন মচি পেলোৱা হ'ব
+as	english	Google একাউণ্টৰে প্ৰৱেশ কৰক
+as	english	PDF হিচাপে সংৰক্ষণ কৰক
+as	english	Wi-Fi অন কৰক
+as	english	Firefox খোলক
+as	numbers	আৰু 27.3 GB ঠাই লাগিব
+as	numbers	মুঠ 1,540 টা ফাইল
+as	numbers	বেটাৰী 85% বাকী আছে
+as	dates	শেষ সলনি 14/03/2026
+gu	plain	શું તમે ફેરફારો સાચવવા માંગો છો?
+gu	plain	ફાઇલ મળી નથી
+gu	plain	નવું ફોલ્ડર બનાવો
+gu	plain	તમારો પાસવર્ડ દાખલ કરો
+gu	plain	આ ક્રિયા પાછી ખેંચી શકાતી નથી
+gu	plain	ઇન્ટરનેટ જોડાણ નથી
+gu	plain	બધું પસંદ કરો
+gu	plain	ભાષા બદલો
+gu	plain	સંદેશ મોકલાઈ ગયો છે
+gu	plain	આ ચિત્ર કાઢી નાખવામાં આવશે
+gu	english	Google ખાતાથી સાઇન ઇન કરો
+gu	english	PDF તરીકે સાચવો
+gu	english	Wi-Fi ચાલુ કરો
+gu	english	Firefox ખોલો
+gu	numbers	વધુ 27.3 GB જગ્યા જોઈએ છે
+gu	numbers	કુલ 1,540 ફાઇલો
+gu	numbers	બેટરી 85% બાકી છે
+gu	dates	છેલ્લો ફેરફાર 14/03/2026
+pa	plain	ਕੀ ਤੁਸੀਂ ਤਬਦੀਲੀਆਂ ਸੰਭਾਲਣਾ ਚਾਹੁੰਦੇ ਹੋ?
+pa	plain	ਫਾਈਲ ਨਹੀਂ ਲੱਭੀ
+pa	plain	ਨਵਾਂ ਫੋਲਡਰ ਬਣਾਓ
+pa	plain	ਆਪਣਾ ਪਾਸਵਰਡ ਦਰਜ ਕਰੋ
+pa	plain	ਇਹ ਕਾਰਵਾਈ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦੀ
+pa	plain	ਇੰਟਰਨੈੱਟ ਕਨੈਕਸ਼ਨ ਨਹੀਂ ਹੈ
+pa	plain	ਸਭ ਚੁਣੋ
+pa	plain	ਭਾਸ਼ਾ ਬਦਲੋ
+pa	plain	ਸੁਨੇਹਾ ਭੇਜਿਆ ਗਿਆ ਹੈ
+pa	plain	ਇਹ ਤਸਵੀਰ ਮਿਟਾ ਦਿੱਤੀ ਜਾਵੇਗੀ
+pa	english	Google ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
+pa	english	PDF ਵਜੋਂ ਸੰਭਾਲੋ
+pa	english	Wi-Fi ਚਾਲੂ ਕਰੋ
+pa	english	Firefox ਖੋਲ੍ਹੋ
+pa	numbers	ਹੋਰ 27.3 GB ਥਾਂ ਚਾਹੀਦੀ ਹੈ
+pa	numbers	ਕੁੱਲ 1,540 ਫਾਈਲਾਂ
+pa	numbers	ਬੈਟਰੀ 85% ਬਾਕੀ ਹੈ
+pa	dates	ਆਖਰੀ ਤਬਦੀਲੀ 14/03/2026
+te	plain	మీరు మార్పులను భద్రపరచాలనుకుంటున్నారా?
+te	plain	ఫైల్ కనబడలేదు
+te	plain	కొత్త ఫోల్డర్ సృష్టించు
+te	plain	మీ పాస్‌వర్డ్ నమోదు చేయండి
+te	plain	ఈ చర్యను రద్దు చేయడం కుదరదు
+te	plain	ఇంటర్నెట్ కనెక్షన్ లేదు
+te	plain	అన్నీ ఎంచుకోండి
+te	plain	భాష మార్చండి
+te	plain	సందేశం పంపబడింది
+te	plain	ఈ చిత్రం తొలగించబడుతుంది
+te	english	Google ఖాతాతో సైన్ ఇన్ చేయండి
+te	english	PDF గా భద్రపరచు
+te	english	Wi-Fi ఆన్ చేయండి
+te	english	Firefox తెరవండి
+te	numbers	ఇంకా 27.3 GB స్థలం కావాలి
+te	numbers	మొత్తం 1,540 ఫైళ్లు
+te	numbers	బ్యాటరీ 85% మిగిలి ఉంది
+te	dates	చివరి మార్పు 14/03/2026
+kn	plain	ನೀವು ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲು ಬಯಸುವಿರಾ?
+kn	plain	ಫೈಲ್ ಸಿಗಲಿಲ್ಲ
+kn	plain	ಹೊಸ ಫೋಲ್ಡರ್ ರಚಿಸಿ
+kn	plain	ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ
+kn	plain	ಈ ಕ್ರಿಯೆಯನ್ನು ರದ್ದುಗೊಳಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ
+kn	plain	ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಇಲ್ಲ
+kn	plain	ಎಲ್ಲವನ್ನೂ ಆಯ್ಕೆಮಾಡಿ
+kn	plain	ಭಾಷೆ ಬದಲಿಸಿ
+kn	plain	ಸಂದೇಶ ಕಳುಹಿಸಲಾಗಿದೆ
+kn	plain	ಈ ಚಿತ್ರವನ್ನು ಅಳಿಸಲಾಗುತ್ತದೆ
+kn	english	Google ಖಾತೆಯಿಂದ ಸೈನ್ ಇನ್ ಮಾಡಿ
+kn	english	PDF ಆಗಿ ಉಳಿಸಿ
+kn	english	Wi-Fi ಆನ್ ಮಾಡಿ
+kn	english	Firefox ತೆರೆಯಿರಿ
+kn	numbers	ಇನ್ನೂ 27.3 GB ಜಾಗ ಬೇಕು
+kn	numbers	ಒಟ್ಟು 1,540 ಫೈಲ್‌ಗಳು
+kn	numbers	ಬ್ಯಾಟರಿ 85% ಉಳಿದಿದೆ
+kn	dates	ಕೊನೆಯ ಬದಲಾವಣೆ 14/03/2026
+ml	plain	മാറ്റങ്ങൾ സംരക്ഷിക്കാൻ നിങ്ങൾ ആഗ്രഹിക്കുന്നുണ്ടോ?
+ml	plain	ഫയൽ കണ്ടെത്തിയില്ല
+ml	plain	പുതിയ ഫോൾഡർ ഉണ്ടാക്കുക
+ml	plain	നിങ്ങളുടെ പാസ്‌വേഡ് നൽകുക
+ml	plain	ഈ പ്രവൃത്തി പഴയപടിയാക്കാൻ കഴിയില്ല
+ml	plain	ഇന്റർനെറ്റ് കണക്ഷൻ ഇല്ല
+ml	plain	എല്ലാം തിരഞ്ഞെടുക്കുക
+ml	plain	ഭാഷ മാറ്റുക
+ml	plain	സന്ദേശം അയച്ചു
+ml	plain	ഈ ചിത്രം ഇല്ലാതാക്കും
+ml	english	Google അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക
+ml	english	PDF ആയി സംരക്ഷിക്കുക
+ml	english	Wi-Fi ഓണാക്കുക
+ml	english	Firefox തുറക്കുക
+ml	numbers	ഇനിയും 27.3 GB സ്ഥലം വേണം
+ml	numbers	ആകെ 1,540 ഫയലുകൾ
+ml	numbers	ബാറ്ററി 85% ബാക്കിയുണ്ട്
+ml	dates	അവസാന മാറ്റം 14/03/2026
+si	plain	ඔබට වෙනස්කම් සුරැකීමට අවශ්‍යද?
+si	plain	ගොනුව හමු නොවීය
+si	plain	නව ෆෝල්ඩරයක් සාදන්න
+si	plain	ඔබේ මුරපදය ඇතුළත් කරන්න
+si	plain	මෙම ක්‍රියාව ආපසු හැරවිය නොහැක
+si	plain	අන්තර්ජාල සම්බන්ධතාවයක් නැත
+si	plain	සියල්ල තෝරන්න
+si	plain	භාෂාව වෙනස් කරන්න
+si	plain	පණිවිඩය යවන ලදී
+si	plain	මෙම පින්තූරය මකා දමනු ඇත
+si	english	Google ගිණුමෙන් පුරන්න
+si	english	PDF ලෙස සුරකින්න
+si	english	Wi-Fi සක්‍රිය කරන්න
+si	english	Firefox විවෘත කරන්න
+si	numbers	තවත් 27.3 GB ඉඩ අවශ්‍යයි
+si	numbers	මුළු ගොනු 1,540 ක්
+si	numbers	බැටරිය 85% ක් ඉතිරිය
+si	dates	අවසන් වෙනස 14/03/2026
+km	plain	តើអ្នកចង់រក្សាទុកការផ្លាស់ប្តូរទេ?
+km	plain	រកមិនឃើញឯកសារ
+km	plain	បង្កើតថតថ្មី
+km	plain	បញ្ចូលពាក្យសម្ងាត់របស់អ្នក
+km	plain	សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ
+km	plain	គ្មានការតភ្ជាប់អ៊ីនធឺណិត
+km	plain	ជ្រើសរើសទាំងអស់
+km	plain	ប្តូរភាសា
+km	plain	សារត្រូវបានផ្ញើ
+km	plain	រូបភាពនេះនឹងត្រូវលុប
+km	english	ចូលដោយប្រើគណនី Google
+km	english	រក្សាទុកជា PDF
+km	english	បើក Wi-Fi
+km	english	បើក Firefox
+km	numbers	ត្រូវការទំហំ 27.3 GB ទៀត
+km	numbers	សរុប 1,540 ឯកសារ
+km	numbers	ថ្មនៅសល់ 85%
+km	dates	ផ្លាស់ប្តូរចុងក្រោយ 14/03/2026
+my	plain	ပြောင်းလဲမှုများကို သိမ်းဆည်းလိုပါသလား။
+my	plain	ဖိုင်ကို ရှာမတွေ့ပါ
+my	plain	ဖိုင်တွဲအသစ် ဖန်တီးပါ
+my	plain	သင့်စကားဝှက်ကို ထည့်ပါ
+my	plain	ဤလုပ်ဆောင်ချက်ကို ပြန်ပြင်၍မရပါ
+my	plain	အင်တာနက် ချိတ်ဆက်မှု မရှိပါ
+my	plain	အားလုံးကို ရွေးပါ
+my	plain	ဘာသာစကား ပြောင်းပါ
+my	plain	စာကို ပို့ပြီးပါပြီ
+my	plain	ဤပုံကို ဖျက်ပါမည်
+my	english	Google အကောင့်ဖြင့် ဝင်ပါ
+my	english	PDF အဖြစ် သိမ်းပါ
+my	english	Wi-Fi ကို ဖွင့်ပါ
+my	english	Firefox ကို ဖွင့်ပါ
+my	numbers	နောက်ထပ် 27.3 GB လိုအပ်သည်
+my	numbers	စုစုပေါင်း ဖိုင် 1,540 ခု
+my	numbers	ဘက်ထရီ 85% ကျန်သည်
+my	dates	နောက်ဆုံးပြောင်းလဲမှု 14/03/2026
+lo	plain	ທ່ານຕ້ອງການບັນທຶກການປ່ຽນແປງບໍ?
+lo	plain	ບໍ່ພົບໄຟລ໌
+lo	plain	ສ້າງໂຟນເດີໃໝ່
+lo	plain	ໃສ່ລະຫັດຜ່ານຂອງທ່ານ
+lo	plain	ການກະທຳນີ້ບໍ່ສາມາດຍົກເລີກໄດ້
+lo	plain	ບໍ່ມີການເຊື່ອມຕໍ່ອິນເຕີເນັດ
+lo	plain	ເລືອກທັງໝົດ
+lo	plain	ປ່ຽນພາສາ
+lo	plain	ສົ່ງຂໍ້ຄວາມແລ້ວ
+lo	plain	ຮູບນີ້ຈະຖືກລຶບ
+lo	english	ເຂົ້າສູ່ລະບົບດ້ວຍບັນຊີ Google
+lo	english	ບັນທຶກເປັນ PDF
+lo	english	ເປີດ Wi-Fi
+lo	english	ເປີດ Firefox
+lo	numbers	ຕ້ອງການພື້ນທີ່ອີກ 27.3 GB
+lo	numbers	ທັງໝົດ 1,540 ໄຟລ໌
+lo	numbers	ແບັດເຕີຣີເຫຼືອ 85%
+lo	dates	ປ່ຽນແປງຫຼ້າສຸດ 14/03/2026
+ka	plain	გსურთ ცვლილებების შენახვა?
+ka	plain	ფაილი ვერ მოიძებნა
+ka	plain	ახალი საქაღალდის შექმნა
+ka	plain	შეიყვანეთ თქვენი პაროლი
+ka	plain	ამ მოქმედების გაუქმება შეუძლებელია
+ka	plain	ინტერნეტთან კავშირი არ არის
+ka	plain	ყველას მონიშვნა
+ka	plain	ენის შეცვლა
+ka	plain	შეტყობინება გაიგზავნა
+ka	plain	ეს სურათი წაიშლება
+ka	english	Google ანგარიშით შესვლა
+ka	english	შეინახეთ როგორც PDF
+ka	english	ჩართეთ Wi-Fi
+ka	english	გახსენით Firefox
+ka	numbers	საჭიროა კიდევ 27.3 GB ადგილი
+ka	numbers	სულ 1,540 ფაილი
+ka	numbers	დარჩენილია ბატარეის 85%
+ka	dates	ბოლო ცვლილება 14/03/2026
+hy	plain	Ցանկանո՞ւմ եք պահպանել փոփոխությունները
+hy	plain	Ֆայլը չի գտնվել
+hy	plain	Ստեղծել նոր պանակ
+hy	plain	Մուտքագրեք ձեր գաղտնաբառը
+hy	plain	Այս գործողությունը հնարավոր չէ չեղարկել
+hy	plain	Համացանցի կապ չկա
+hy	plain	Ընտրել բոլորը
+hy	plain	Փոխել լեզուն
+hy	plain	Հաղորդագրությունն ուղարկված է
+hy	plain	Այս նկարը կջնջվի
+hy	english	Մուտք գործել Google հաշվով
+hy	english	Պահպանել որպես PDF
+hy	english	Միացնել Wi-Fi
+hy	english	Բացել Firefox
+hy	numbers	Անհրաժեշտ է ևս 27.3 GB տեղ
+hy	numbers	Ընդամենը 1,540 ֆայլ
+hy	numbers	Մնացել է մարտկոցի 85%
+hy	dates	Վերջին փոփոխությունը 14/03/2026
+el	plain	Θέλετε να αποθηκεύσετε τις αλλαγές;
+el	plain	Το αρχείο δεν βρέθηκε
+el	plain	Δημιουργία νέου φακέλου
+el	plain	Εισαγάγετε τον κωδικό σας
+el	plain	Αυτή η ενέργεια δεν αναιρείται
+el	plain	Δεν υπάρχει σύνδεση στο διαδίκτυο
+el	plain	Επιλογή όλων
+el	plain	Αλλαγή γλώσσας
+el	plain	Το μήνυμα στάλθηκε
+el	plain	Αυτή η εικόνα θα διαγραφεί
+el	english	Σύνδεση με λογαριασμό Google
+el	english	Αποθήκευση ως PDF
+el	english	Ενεργοποίηση Wi-Fi
+el	english	Άνοιγμα του Firefox
+el	numbers	Χρειάζονται ακόμη 27.3 GB χώρου
+el	numbers	Σύνολο 1,540 αρχεία
+el	numbers	Απομένει 85% μπαταρίας
+el	dates	Τελευταία αλλαγή 14/03/2026
+am	plain	ለውጦቹን ማስቀመጥ ይፈልጋሉ?
+am	plain	ፋይሉ አልተገኘም
+am	plain	አዲስ አቃፊ ፍጠር
+am	plain	የይለፍ ቃልዎን ያስገቡ
+am	plain	ይህን ድርጊት መቀልበስ አይቻልም
+am	plain	የበይነመረብ ግንኙነት የለም
+am	plain	ሁሉንም ምረጥ
+am	plain	ቋንቋ ቀይር
+am	plain	መልእክቱ ተልኳል
+am	plain	ይህ ምስል ይሰረዛል
+am	english	በGoogle መለያ ይግቡ
+am	english	እንደ PDF አስቀምጥ
+am	english	Wi-Fi አብራ
+am	english	Firefox ክፈት
+am	numbers	ተጨማሪ 27.3 GB ቦታ ያስፈልጋል
+am	numbers	ጠቅላላ 1,540 ፋይሎች
+am	numbers	ባትሪው 85% ቀርቷል
+am	dates	የመጨረሻ ለውጥ 14/03/2026
+fa	plain	آیا می‌خواهید تغییرات را ذخیره کنید؟
+fa	plain	پرونده پیدا نشد
+fa	plain	پوشهٔ جدید بسازید
+fa	plain	گذرواژهٔ خود را وارد کنید
+fa	plain	این کار قابل بازگشت نیست
+fa	plain	اتصال به اینترنت برقرار نیست
+fa	plain	انتخاب همه
+fa	plain	تغییر زبان
+fa	plain	پیام فرستاده شد
+fa	plain	این تصویر حذف خواهد شد
+fa	english	ورود با حساب Google
+fa	english	ذخیره به صورت PDF
+fa	english	روشن کردن Wi-Fi
+fa	english	باز کردن Firefox
+fa	numbers	به 27.3 GB فضای بیشتر نیاز است
+fa	numbers	در مجموع 1,540 پرونده
+fa	numbers	85% از باتری مانده است
+fa	dates	آخرین تغییر 14/03/2026

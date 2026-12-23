@@ -43,14 +43,21 @@ struct StepDots: View {
 
 /// A checkbox before its name, also inside forms, where macOS would put a switch after it. In columns nobody
 /// could tell which name such a switch belongs to.
-struct CheckRow: View {
+struct CheckRow<Label: View>: View {
     let title: String
     @Binding var isOn: Bool
+    @ViewBuilder let label: Label
 
     var body: some View {
         HStack(spacing: 6) {
             Toggle(title, isOn: $isOn).toggleStyle(.checkbox).labelsHidden()
-            Text(title).onTapGesture { isOn.toggle() }.accessibilityHidden(true)
+            label.onTapGesture { isOn.toggle() }.accessibilityHidden(true)
         }
+    }
+}
+
+extension CheckRow where Label == Text {
+    init(title: String, isOn: Binding<Bool>) {
+        self.init(title: title, isOn: isOn) { Text(title) }
     }
 }

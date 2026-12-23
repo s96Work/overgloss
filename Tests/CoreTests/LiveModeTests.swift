@@ -338,6 +338,62 @@ struct LiveModeTests {
         #expect(await stage.session.snapshot.problem == nil)
     }
 
+    /// Letters wide enough for the finder of lines.
+    private func bengaliText(_ id: Int, y: CGFloat) -> ClipText {
+        ClipText(id: id, text: "নতুন ফাইল খুলুন", box: CGRect(x: 40, y: y, width: 154, height: 22))
+    }
+
+    /// Vision for somebody who also reads Bengali: it sees nothing there. The other reader misreads now and then.
+    private func bengali(
+        _ state: LineReaderState, line: String = "নতুন ফাইল খুলুন"
+    ) -> (stage: LiveStage, reader: FakeLineReader) {
+        let reader = FakeLineReader(["bn": state]) { image, _ in
+            let isOdd = image.pixels.reduce(0) { $0 &+ Int($1) } % 2 == 1
+            return (isOdd ? String(line.dropLast()) : line).split(separator: " ").enumerated()
+                .map { ReadWord(String($1), confidence: 92, left: $0 * 50, right: $0 * 50 + 45) }
+        }
+        let stage = LiveStage(
+            preferences: LanguagePreferences(target: tag("ko"), reads: [tag("en"), tag("bn")]),
+            recognizer: OCRRouter(first: LatinOnly(), reader: reader))
+        return (stage, reader)
+    }
+
+    @Test("44. a line only the other reader can read is translated and drawn once, and read again only when it changes")
+    func otherScripts() async {
+        let (stage, reader) = bengali(.ready)
+        let lines = [bengaliText(1, y: 40), text(2, "Something to read", y: 100)]
+        // The light behind them never stands still.
+        for frame in 0..<40 { await stage.show(lines) { _, _ in UInt8(15 + frame * 7 % 30) } }
+        #expect(stage.layout.plan.count == 2)
+        #expect(stage.draws.count == 2, "\(stage.draws.map(\.fullText))")
+        for _ in 0..<8 { await stage.show(lines) }
+        let calls = await reader.calls.count, readings = await stage.session.done.readings
+        #expect(calls > 0)
+        for _ in 0..<40 { await stage.show(lines) }
+        #expect(await reader.calls.count == calls)
+        #expect(await stage.session.done.readings == readings)
+        #expect(await stage.session.due == nil)
+        #expect(stage.draws.count == 2)
+    }
+
+    @Test("44. lines nobody can read don't stop the others; missing data is mentioned when there is nothing else")
+    func unreadable() async {
+        let (stage, _) = bengali(.missing(bytes: 11_000_000))
+        let unread = (1...3).map { bengaliText($0, y: CGFloat($0) * 36 - 20) }
+        for _ in 0..<6 { await stage.show(unread) }
+        #expect(await stage.session.snapshot.problem == .readingDataMissing(tag("bn"), bytes: 11_000_000))
+        #expect(await stage.session.due == nil, "nothing changes, so nothing is read again")
+        for _ in 0..<6 { await stage.show(unread + [text(4, "Something to read", y: 124)]) }
+        #expect(stage.layout.plan.count == 1)
+        #expect(await stage.session.snapshot.problem == nil)
+
+        // Without the language ticked this can be anything, also a pattern in a video.
+        let (other, _) = bengali(.unsupported)
+        for _ in 0..<6 { await other.show(unread) }
+        #expect(await other.session.snapshot.problem == nil)
+        #expect(await other.session.due == nil)
+    }
+
     @Test("follows a stream of frames by the real clock, and forgets everything when it ends")
     func byTheClock() async throws {
         var rules = LiveSettler.Rules()
@@ -363,6 +419,23 @@ private final class Switch: @unchecked Sendable {
     }
 }
 
+/// A reader that sees nothing in other scripts.
+private struct LatinOnly: TextRecognizing {
+    private let reader = ClipReader()
+    func supportedLanguages() async -> [LanguageTag] { await reader.supportedLanguages() }
+    func recognize(_ image: CapturedImage, hint: [LanguageTag]) -> AsyncThrowingStream<RecognitionBatch, any Error> {
+        AsyncThrowingStream { output in
+            let task = Task {
+                for try await batch in reader.recognize(image, hint: hint) {
+                    output.yield(RecognitionBatch(added: batch.added.filter { $0.text.allSatisfy(\.isASCII) }))
+                }
+                output.finish()
+            }
+            output.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
 /// A session, its layout and a clock that a test moves: four frames a second.
 final class LiveStage {
     let session: LiveSession
@@ -383,18 +456,18 @@ final class LiveStage {
     init(
         size: CGSize = CGSize(width: 480, height: 160), reader: ClipReader = ClipReader(), engine: FakeEngine = FakeEngine(),
         preferences: LanguagePreferences = LanguagePreferences(target: LanguageTag(bcp47: "ko")),
-        isOverlayCaptured: Bool = false, waitsForEngine: Bool = true
+        isOverlayCaptured: Bool = false, waitsForEngine: Bool = true, recognizer: (any TextRecognizing)? = nil
     ) {
         self.size = size
         self.reader = reader
         self.engine = engine
         self.isOverlayCaptured = isOverlayCaptured
         self.waitsForEngine = waitsForEngine
-        session = Self.session(reader, engine, preferences)
+        session = Self.session(recognizer ?? reader, engine, preferences)
     }
 
     static func session(
-        _ reader: ClipReader, _ engine: FakeEngine, _ preferences: LanguagePreferences, rules: LiveSettler.Rules = .init()
+        _ reader: any TextRecognizing, _ engine: FakeEngine, _ preferences: LanguagePreferences, rules: LiveSettler.Rules = .init()
     ) -> LiveSession {
         LiveSession(
             recognizer: reader, grouper: BlockGrouper(),

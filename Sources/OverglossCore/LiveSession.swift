@@ -183,9 +183,13 @@ public actor LiveSession {
         guard !areas.isEmpty else { return }
         guard let image = frame.image() else { return report(.captureFailed, at: now) }
         let started = ContinuousClock.now, before = age
-        var fresh: [(area: CGRect, lines: [TextLine])] = []
+        var fresh: [(area: CGRect, lines: [TextLine])] = [], missing: OverglossError?
         do {
-            for area in areas { fresh.append((area, try await read(area, of: image))) }
+            for area in areas {
+                let (lines, problem) = try await read(area, of: image)
+                fresh.append((area, lines))
+                missing = missing ?? problem
+            }
         } catch {
             guard age == before else { return }
             doubtful = extra
@@ -216,7 +220,7 @@ public actor LiveSession {
         if !doubtful.isEmpty { settler.lookAgain(after: now) }
         if hasChanged || snapshot.placement == nil { await regroup(image, before) }
         guard age == before else { return }
-        setProblem(hasExcludedText && text.lines.isEmpty ? .appExcluded : nil)
+        setProblem(text.lines.isEmpty ? (hasExcludedText ? .appExcluded : missing) : nil)
     }
 
     /// Waits for the engines, for tests.
@@ -231,6 +235,11 @@ public actor LiveSession {
     public func use(_ preferences: LanguagePreferences) {
         guard preferences != self.preferences else { return }
         self.preferences = preferences
+        readAgain()
+    }
+
+    /// Reads everything once more, for example when the data for reading a language has arrived.
+    public func readAgain() {
         let newest = frame
         forget()
         guard let newest else { return }
@@ -249,20 +258,28 @@ public actor LiveSession {
 
     // MARK: - Reading
 
-    private func read(_ area: CGRect, of image: CapturedImage) async throws -> [TextLine] {
+    /// The lines, and the language whose reading data isn't here, when that left lines unread.
+    private func read(_ area: CGRect, of image: CapturedImage) async throws -> ([TextLine], OverglossError?) {
         let isAll = area.encloses(CGRect(origin: .zero, size: image.size))
         guard let piece = isAll ? image : image.cropped(to: area) else { throw OverglossError.readingFailed }
-        var lines: [TextLine] = []
+        var lines: [TextLine] = [], problem: OverglossError?
         // All of a reader's batches count as one: a line that is replaced a moment later would flicker.
-        for try await batch in recognizer.recognize(piece, hint: preferences.reads) {
-            lines.removeAll { line in batch.replacedBoxes.contains { $0.overlaps(line.box) } }
-            lines += batch.added.flatMap { line -> [TextLine] in
-                var line = line
-                if line.colors == nil { line.colors = ColorSampler.colors(of: line.box, in: piece.source) }
-                return line.colors.map { WideGaps.split(line, colors: $0, in: piece.source) } ?? [line]
+        do {
+            for try await batch in recognizer.recognize(piece, hint: preferences.reads) {
+                lines.removeAll { batch.replaces($0) }
+                lines += batch.added.flatMap { line -> [TextLine] in
+                    var line = line
+                    if line.colors == nil { line.colors = ColorSampler.colors(of: line.box, in: piece.source) }
+                    return line.colors.map { WideGaps.split(line, colors: $0, in: piece.source) } ?? [line]
+                }
             }
+        } catch OverglossError.readingDataMissing(let language, let bytes) {
+            // What was read still counts.
+            problem = .readingDataMissing(language, bytes: bytes)
+        } catch OverglossError.unreadText {
+            // Over a video these can be patterns that only look like lines, so nobody is told.
         }
-        return lines.map { isAll ? $0 : $0.shifted(by: area.origin) }.filter { !image.isOnDock($0.box) }
+        return (lines.map { isAll ? $0 : $0.shifted(by: area.origin) }.filter { !image.isOnDock($0.box) }, problem)
     }
 
     /// Text of an app with the rule "never". Both the windows of now and those of the last reading count,

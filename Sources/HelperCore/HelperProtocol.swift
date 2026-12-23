@@ -13,6 +13,11 @@ import Foundation
     func generate(_ ticket: UUID, request: Data, reply: @escaping @Sendable (Data) -> Void)
     func cancel(_ ticket: UUID)
     func unload(reply: @escaping @Sendable () -> Void)
+    /// `id` is the ID of a reading model, "ben@e12c65a9". Answers with `HelperReply<Bool>`.
+    func loadReadingModel(_ file: FileHandle, id: String, reply: @escaping @Sendable (Data) -> Void)
+    /// `request` is a `ReadLineRequest`, `pixels` one byte a pixel. Answers with `HelperReply<ReadLineResult>`,
+    /// also while a model is writing.
+    func readLine(_ request: Data, pixels: Data, reply: @escaping @Sendable (Data) -> Void)
     /// Ends the process at once. For a helper that hangs.
     func quit()
 }

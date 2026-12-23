@@ -4,7 +4,7 @@ import HelperCore
 
 /// The helper process inside the app bundle. macOS starts it with the first message, and again
 /// after it crashed or was ended.
-public final class XPCHelper: HelperConnection, @unchecked Sendable {
+public final class XPCHelper: HelperConnection, ReadingConnection, @unchecked Sendable {
     /// Receives text while a model writes.
     private final class Inbox: NSObject, HelperClientProtocol, @unchecked Sendable {
         private let lock = NSLock()
@@ -89,6 +89,17 @@ public final class XPCHelper: HelperConnection, @unchecked Sendable {
 
     public func unload() async {
         _ = try? await ask { (helper, once: Once<Bool>) in helper.unload { once.finish(.success(true)) } }
+    }
+
+    public func loadReadingModel(_ file: FileHandle, id: String) async throws {
+        let _: Bool = try await ask { helper, once in
+            helper.loadReadingModel(file, id: id) { once.finish(HelperReply.decode($0)) }
+        }
+    }
+
+    public func readLine(_ request: ReadLineRequest, pixels: Data) async throws -> ReadLineResult {
+        let message = try JSONEncoder().encode(request)
+        return try await ask { helper, once in helper.readLine(message, pixels: pixels) { once.finish(HelperReply.decode($0)) } }
     }
 
     public func quit() { (currentConnection().remoteObjectProxy as? any HelperProtocol)?.quit() }

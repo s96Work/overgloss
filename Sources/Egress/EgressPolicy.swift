@@ -10,8 +10,10 @@ public struct EgressPolicy: Sendable {
     /// "https", except in tests, which talk to a server on the same machine.
     let scheme: String
 
-    /// Hugging Face sends files on to a storage host whose name depends on the region.
-    public static let models = EgressPolicy(hosts: ["huggingface.co"], downloadSuffixes: [".hf.co", ".huggingface.co"])
+    /// Hugging Face, for AI models, sends files on to a storage host whose name depends on the region.
+    /// GitHub, for the reading data, answers itself. scripts/check-network.sh has the same list.
+    public static let models = EgressPolicy(
+        hosts: ["huggingface.co", "raw.githubusercontent.com"], downloadSuffixes: [".hf.co", ".huggingface.co"])
 
     init(hosts: Set<String>, downloadSuffixes: [String], scheme: String = "https") {
         self.hosts = hosts
