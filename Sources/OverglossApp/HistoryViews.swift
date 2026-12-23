@@ -45,7 +45,7 @@ struct HistorySettings: View {
         } header: {
             Text("History")
         } footer: {
-            Text("Off unless you turn it on. It saves the text and translation of everything you translate, readable on this Mac without a password. Overgloss can’t recognise passwords or private messages, so they are saved too. Pictures and live areas are never saved. To leave out an app, use the window button in the toolbar.")
+            Text("Off unless you turn it on. It saves the text and translation of everything you translate, in a file that only your user account can open. The file isn’t encrypted. Overgloss can’t recognise passwords or private messages, so they are saved too. Pictures and live areas are never saved. To leave out an app, use the window button in the toolbar.")
                 .foregroundStyle(.secondary)
         }
     }
