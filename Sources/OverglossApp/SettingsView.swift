@@ -117,7 +117,7 @@ private struct PrivacySettings: View {
             Section("What stays on this Mac") {
                 Text("Everything on your screen. Text is read by Apple Vision or Tesseract, and translated by Apple Translation or the local AI, all on the device.")
                 Text("Overgloss goes online only to download what you asked for: an AI model from huggingface.co, or a reading language from raw.githubusercontent.com. The site sees your internet address and which file you get. macOS downloads Apple’s languages by itself when you ask for them.")
-                Text("Pictures and text are kept in memory only, until you close the translation. The one exception is the history below, if you turn it on. Finished translations are remembered until you quit, so the same text is not translated twice.")
+                Text("Pictures and text are kept in memory only, until you close the translation or stop the live area. The one exception is the history below, if you turn it on. Finished translations are remembered until you quit, so the same text is not translated twice.")
                 Text("Apple may collect the app’s name and the language pair, but never the text.")
             }
             Section {

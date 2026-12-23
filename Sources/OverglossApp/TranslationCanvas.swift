@@ -185,6 +185,12 @@ final class BlockView: FlippedView {
         needsDisplay = true
     }
 
+    /// Shows the same translation in another place. Nothing is drawn again.
+    func move(to block: PlannedBlock) {
+        content = .translation(block)
+        frame = block.frame
+    }
+
     private func startShimmer() {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let animation = CABasicAnimation(keyPath: "opacity")

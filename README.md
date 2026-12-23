@@ -33,9 +33,10 @@ The certificate step makes macOS remember the Screen Recording permission when y
 |---|---|
 | Translate an area | `⌃⌥T`, then drag |
 | Translate the display under the pointer | `⌃⌥F` |
+| Follow subtitles or a chat while they change | *Live Area…* in the menu, then drag |
 | Copy the translation, or the original | `⌘C`, `⇧⌘C` |
 | Read the translation aloud, or the original | `⌘R`, `⇧⌘R`, or the speaker button |
-| Close | `Esc`, scroll, or click elsewhere |
+| Close | `Esc`, scroll, or click elsewhere. A live area has its own buttons for pause and stop |
 
 **More languages.** Choose a language such as Bengali as your target. Setup, or the overlay, then offers the AI model, [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF). Settings, *Engines* shows how fast it runs, offers the larger and more accurate 7B if your Mac is fast enough, and lets you use the AI for everything.
 

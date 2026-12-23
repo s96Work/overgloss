@@ -86,7 +86,7 @@ extension WindowTests {
 
         // MARK: - Glossary
 
-        @Test("46: the system finds words in scripts without spaces")
+        @Test("48: the system finds words in scripts without spaces")
         func words() throws {
             let glossary = Glossary([
                 GlossaryEntry(term: "東京", translation: "Tokyo"), GlossaryEntry(term: "京都", translation: "Kyoto"),
@@ -104,7 +104,7 @@ extension WindowTests {
             GlossaryEntry(term: "invoice", translation: "চালান", target: LanguageTag(bcp47: "bn")),
         ])
 
-        @Test("47: a button on the screen gets the user's own word, and the toolbar says so")
+        @Test("49: a button on the screen gets the user's own word, and the toolbar says so")
         func wholeBlock() async throws {
             let engine = FakeEngine(), image = try #require(SampleImage.make(SampleText.all[0]))
             let coordinator = AppModel.makeCoordinator(engine: engine, recognizer: VisionTextRecognizer(), log: NoLog())
@@ -116,7 +116,7 @@ extension WindowTests {
             #expect(await engine.jobs.flatMap(\.segments).contains { $0.text == "저장" } == false)
         }
 
-        @Test("49: a file goes out and comes back in")
+        @Test("51: a file goes out and comes back in")
         func file() throws {
             for kind in [GlossaryFile.Kind.csv, .tsv] {
                 let content = try GlossaryFile.read(GlossaryFile.write(Self.glossary, as: kind))
@@ -127,7 +127,7 @@ extension WindowTests {
 
         // MARK: - History
 
-        @Test("51: with the history off a translation leaves no trace on the disk; on, only its text; an app left out, nothing", arguments: ["off", "on", "app"])
+        @Test("53: with the history off a translation leaves no trace on the disk; on, only its text; an app left out, nothing", arguments: ["off", "on", "app"])
         func recording(way: String) async throws {
             TestApp.run()
             let parent = folder.deletingLastPathComponent()
@@ -162,7 +162,7 @@ extension WindowTests {
             #expect(!model.history.hasEntries && !FileManager.default.fileExists(atPath: folder.path))
         }
 
-        @Test("54: the window shows, searches and deletes")
+        @Test("56: the window shows, searches and deletes")
         func window() async throws {
             defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
             let model = try await makeModel { $0.history.isOn = true }
@@ -188,7 +188,7 @@ extension WindowTests {
             #expect(model.history.entries.isEmpty)
         }
 
-        @Test("53: what got too old goes when the app starts and when the time gets shorter, without holding up the app")
+        @Test("55: what got too old goes when the app starts and when the time gets shorter, without holding up the app")
         func expiring() async throws {
             defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
             let old = HistoryStore(folder: folder, policy: HistoryPolicy(isOn: true, days: 90))
@@ -214,7 +214,7 @@ extension WindowTests {
             #expect(old.entries().count == 1)
         }
 
-        @Test("54: everything chosen at once is still shown at once")
+        @Test("56: everything chosen at once is still shown at once")
         func manyChosen() async throws {
             defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
             let model = try await makeModel { $0.history = HistoryPolicy(isOn: true, days: 90) }
@@ -299,7 +299,7 @@ extension WindowTests {
             return event.map(panel.performKeyEquivalent) ?? false
         }
 
-        @Test("61: a key reads the translation or the original, Escape stops before it closes, and closing stops")
+        @Test("91: a key reads the translation or the original, Escape stops before it closes, and closing stops")
         func readAloud() async throws {
             TestApp.run()
             let screen = try #require(NSScreen.screens.first), id = try #require(screen.displayNumber)
@@ -352,7 +352,7 @@ extension WindowTests {
             #expect(!overlay.speech.isReading)
         }
 
-        @Test("61: this Mac's own voices: what they are, which one is chosen, and that one speaks and stops")
+        @Test("91: this Mac's own voices: what they are, which one is chosen, and that one speaks and stops")
         func systemVoices() async throws {
             let speaker = SystemSpeaker(), voices = speaker.voices()
             let picker = VoicePicker(voices)

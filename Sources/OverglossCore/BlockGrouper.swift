@@ -44,14 +44,24 @@ public struct BlockGrouper: Sendable {
         joiner = LineJoiner(words: words)
     }
 
-    /// Blocks in reading order, numbered from 0.
-    public func group(_ lines: [TextLine], image: Int = 0) async -> [TextBlock] {
+    /// Lines that were on the screen before, in the blocks they had then. For live mode, where a line that comes
+    /// or goes changes what the lines around it look like, although they are the same as ever.
+    struct Known: Equatable {
+        var lines: [TextLine]
+        /// Whether a new line can still belong to it.
+        var isOpen: Bool
+    }
+
+    /// Blocks in reading order, numbered from 0. Lines in `known` stay together, and apart from each other.
+    public func group(_ lines: [TextLine], image: Int = 0) async -> [TextBlock] { await group(lines, image: image, known: []) }
+
+    func group(_ lines: [TextLine], image: Int = 0, known: [Known]) async -> [TextBlock] {
         let usable = lines.filter { !$0.text.allSatisfy(\.isWhitespace) }
         var chains: [[Line]] = []
         for vertical in [false, true] {
             let sorted = usable.filter { $0.isVertical == vertical }.map(Line.init)
                 .sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }
-            chains += split(chain(sorted))
+            chains += steady(split(chain(sorted)), known)
         }
 
         var blocks: [TextBlock] = []
@@ -62,6 +72,30 @@ public struct BlockGrouper: Sendable {
                 TextBlock(id: blocks.count, image: image, lines: chain.map(\.line), text: text, box: box))
         }
         return blocks
+    }
+
+    /// Undoes what the rules decided differently about lines that were here before.
+    private func steady(_ chains: [[Line]], _ known: [Known]) -> [[Line]] {
+        guard !known.isEmpty else { return chains }
+        var parts: [Int: [Line]] = [:], result: [[Line]] = []
+        for chain in chains {
+            // The known block above, as long as it takes new lines.
+            var above: Int?, open: [Line] = []
+            for line in chain {
+                if let index = known.firstIndex(where: { $0.lines.contains(line.line) }) {
+                    if known[index].isOpen { parts[index, default: []] += open } else if !open.isEmpty { result.append(open) }
+                    open = []
+                    parts[index, default: []].append(line)
+                    above = known[index].isOpen ? index : nil
+                } else if let above {
+                    parts[above, default: []].append(line)
+                } else {
+                    open.append(line)
+                }
+            }
+            if !open.isEmpty { result.append(open) }
+        }
+        return result + parts.values.map { $0.sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) } }
     }
 
     // MARK: - Lines in a common orientation

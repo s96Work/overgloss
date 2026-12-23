@@ -15,6 +15,14 @@ if CommandLine.arguments.contains("--self-test") {
         exit(passed ? 0 : 1)
     }
     NSApplication.shared.run()
+} else if CommandLine.arguments.contains("--self-test-live") {
+    // Live mode over the window of another program. Used by scripts/test-live.sh.
+    NSApplication.shared.setActivationPolicy(.accessory)
+    Task {
+        let passed = await LiveSelfTest().run()
+        exit(passed ? 0 : 1)
+    }
+    NSApplication.shared.run()
 } else {
     let application = NSApplication.shared
     let delegate = AppDelegate()

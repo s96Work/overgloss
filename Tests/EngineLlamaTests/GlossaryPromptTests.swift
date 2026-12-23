@@ -12,7 +12,7 @@ struct GlossaryPromptTests {
         TranslationSegment(id: 1, text: text, context: context, terms: terms)
     }
 
-    @Test("59: the terms prompt is word for word the makers'")
+    @Test("61: the terms prompt is word for word the makers'")
     func prompt() throws {
         let builder = PromptBuilder(model: ModelCatalog.small, target: try #require(HyLanguages.entry(for: .korean)))
         let request = builder.withTerms("Open the report", [report, GlossaryTerm(term: "Lumora", translation: "Lumora")])
@@ -22,7 +22,7 @@ struct GlossaryPromptTests {
         #expect(request.measured == "Open the report")
     }
 
-    @Test("59: a text with terms is asked with them, also a label, and the others aren't")
+    @Test("61: a text with terms is asked with them, also a label, and the others aren't")
     func asking() async throws {
         let bench = TestBench()
         #expect(bench.engine.usesTerms)
@@ -32,7 +32,7 @@ struct GlossaryPromptTests {
         #expect(bench.helper.requests.map { $0.text.hasPrefix("参考下面的翻译：") } == [true, true, false])
     }
 
-    @Test("59: a long text gets each term only with the piece that has it")
+    @Test("61: a long text gets each term only with the piece that has it")
     func pieces() async throws {
         let bench = TestBench()
         let text = (0..<50).map { "Sentence number \($0) says something of medium length." }.joined(separator: " ") + " See the report."
@@ -40,7 +40,7 @@ struct GlossaryPromptTests {
         #expect(bench.helper.requests.map { $0.text.contains("리포트") } == [false, false, true])
     }
 
-    @Test("59: a piece with another word that only contains the term doesn't get it, one with a curly apostrophe does")
+    @Test("61: a piece with another word that only contains the term doesn't get it, one with a curly apostrophe does")
     func piecesWithSimilarWords() async throws {
         let bench = TestBench()
         let filler = (0..<25).map { "Sentence number \($0) says something of medium length." }.joined(separator: " ")
@@ -51,7 +51,7 @@ struct GlossaryPromptTests {
         #expect(asked.map { $0.contains("목록") } == asked.map { $0.contains("Anna’s list.") })
     }
 
-    @Test("60: a bad answer to the terms prompt is asked again without them", arguments: [
+    @Test("90: a bad answer to the terms prompt is asked again without them", arguments: [
         "report 翻译成 리포트", "참고: report translates to 리포트", "Reference the following translations: 리포트 열기", "리포트", "리포트.",
     ])
     func fallback(bad: String) async throws {
@@ -61,7 +61,7 @@ struct GlossaryPromptTests {
         #expect(bench.helper.requests[1].text.hasPrefix("Translate the following"))
     }
 
-    @Test("60: a term in the script of the glossary's choice is no reason to throw an answer away")
+    @Test("90: a term in the script of the glossary's choice is no reason to throw an answer away")
     func scripts() {
         func problem(_ source: String, _ answer: String, _ terms: [GlossaryTerm]) -> AnswerProblem? {
             AnswerCheck(source: source, target: .korean, language: .english, terms: terms).problem(with: answer, isComplete: true)
@@ -75,7 +75,7 @@ struct GlossaryPromptTests {
         #expect(problem("Report", "리포트", [GlossaryTerm(term: "Report", translation: "리포트")]) == nil)
     }
 
-    @Test("60: an answer that uses its own word is kept: no word is forced into a sentence")
+    @Test("90: an answer that uses its own word is kept: no word is forced into a sentence")
     func missing() async throws {
         let bench = TestBench(ScriptedHelper { _, _, _ in "보고서를 저장할 수 없습니다." })
         #expect(try await bench.run([segment("The report could not be saved.", [report])]).finals[1] == "보고서를 저장할 수 없습니다.")

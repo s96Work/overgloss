@@ -49,7 +49,10 @@ struct RecognitionBatch: Sendable {
 ```swift
 protocol ScreenCapturing: Sendable {
     func snapshot(_ target: CaptureTarget) async throws -> [CapturedImage]   // one per display
-    // Live mode adds: func frames(_ target:, maxFPS:) -> AsyncThrowingStream<CapturedFrame, Error>
+}
+
+protocol FrameStreaming: Sendable {               // live mode
+    func frames(of region: DisplayRegion, maxFPS: Int) -> AsyncThrowingStream<LiveFrame, Error>
 }
 
 protocol TextRecognizing: Sendable {
@@ -359,7 +362,7 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 ## Cache
 
 - Key: normalised text, source, target, engine, engine version, glossary version, and the background if the engine used it. The local AI's version is the model with its revision, and the version of the prompts. Memory only, 2,000 entries, least recently used dropped (*start value*).
-- In live mode a near-identical match (one-character OCR flicker) counts as a hit, unless a digit changed.
+- In live mode a line that comes back almost the same takes the words it had before, so the cache finds it. "Almost" means letters that look alike (`l` and `I`, `é` and `e`), small marks and spaces. Any other letter can change the meaning, as in "now" and "not", and a digit always does.
 
 ## Glossary
 
@@ -453,24 +456,60 @@ For each block:
 
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 
-## Live mode (after 1.0)
+## Live mode
 
 ```mermaid
 stateDiagram-v2
     [*] --> Watching
     Watching --> Settling: pixels changed
     Settling --> Settling: still changing
-    Settling --> Reading: quiet for 250 ms, or 1.5 s passed
+    Settling --> Reading: quiet for 300 ms, a known line went, or 1.5 s passed
+    Reading --> Settling: something was doubtful
     Reading --> Watching: same text as before
     Reading --> Translating: new text
     Translating --> Watching: shown
-    Watching --> Paused: user or screen lock
+    Watching --> Paused: user, sleep or screen lock
     Paused --> Watching: resume
 ```
 
-- At most 4 frames a second, falling to 1 when nothing changes (*start values*). Only changed areas are read again.
-- Our own app is excluded from the capture. Without that, the overlay would translate itself.
-- Hold-`⌥` can't work here: a click-through panel gets no keys, and watching keys elsewhere needs Accessibility.
+`LiveSession` does this, and not the coordinator, which cancels the old job when a new one starts. In a picture that keeps changing, a slow engine would never finish.
+
+**Frames.** At most 4 a second (*start value*). macOS sends none with a picture while nothing is drawn, so there is no slower rate for quiet times. For that our badge must have no glass and no shadow, which macOS would draw again for every frame ([platform notes](03-macos-platform.md)). When only a part was redrawn, only that part is compared with the frame before, and a frame that looks the same is dropped at once. A frame that comes 2 seconds or more after the last whole look is looked at as a whole, in case macOS forgets something. The quiet time has to be longer than the 250 ms between two frames.
+
+**When to read.** After 300 ms without a change. Over a moving picture that never comes. There the letters we know tell when a subtitle went, and the next one is read 300 ms later. If neither happens, the area is read after 1.5 s.
+
+**What changed.** Each frame becomes a plane of brightness and is compared with what was read last, in tiles of 16 pixels. Changed tiles grow until they hold whole lines, and only those areas are read. A tile remembers up to 6 looks that were read without finding new text, so a blinking cursor is read twice and then ignored.
+
+**Extra reading languages.** Live mode reads through the same `OCRRouter` as a one-shot translation, so ticked languages that Vision can't read go to Tesseract. Its two batches count as one reading here, because a line that is replaced a moment later would flicker. When the data for a ticked language is missing, the badge offers the download, but only while no other text is there. *Add a Language* is never offered: over a video, patterns that look like lines would ask for it again and again.
+
+**What is really new.** A reader sees the same line a little differently each time, so `LiveText` compares each reading with the lines it has:
+
+| What it finds | What it does |
+|---|---|
+| The letters' pixels are still there, on any background | Keeps the line, whatever was read |
+| The letters are the same in another colour, because the line was still fading in | Keeps the line |
+| A line in pieces that say the same together, or the other way round | Keeps what it had |
+| All lines moved by the same distance, found by their letters | Moves them. A line that touched the edge of the area when it was read takes its words from the next reading, because part of it may have been outside |
+| The same words, or only look-alike letters differ | Keeps the first reading |
+| One other letter differs, also in a line that is fading out, or a line wasn't read | Looks again after 400 ms, and changes only when it sees that twice |
+| Another number | Changes at once |
+| Anything else | Changes at once |
+
+**Which lines belong together** depends on the lines around them, so a message that comes or goes could join or part others that didn't change. In live mode `BlockGrouper` is therefore told which blocks there were: their lines stay together, and apart from other blocks. A new line can join a block for 2 seconds (*start value*), in case the reader had missed it at first.
+
+**Centred text.** One subtitle alone doesn't show that it is centred, so `LiveLayout` remembers where the last 12 blocks were. When they share their middle and not an edge, the translation is centred and grows to both sides by the same amount, also when a moving picture leaves plain room on one side only. The first one counts as centred when it is in the middle of the area.
+
+**Colours.** Over a moving picture a line is often read while it still fades in, so its colour is measured again in the newest frame just before its translation is drawn.
+
+**Blocks** whose text is the same keep their ID, language and translation, and `LiveLayout` keeps their place, size and font. It returns what to draw, move or remove; nothing else is touched. Several engine jobs can run at once. A job is cancelled when none of its text is on the screen any more.
+
+**Not translating ourselves.** Our own app is excluded from the capture. The panel is on the screen before the stream starts, and the stream refuses to start when macOS doesn't list our app. If the overlay were captured all the same, a line that reads like one of our translations in its own place is not taken for new text. That is counted, and a test expects zero.
+
+**Glossary and history.** The [glossary](#glossary) works as in a one-shot translation. A changed entry counts at once: like any change of the languages or rules, it has the area read and translated again. Nothing of a live area goes into the [history](#history).
+
+**Rules.** Text of an app with the rule "never" is dropped before grouping. The windows are listed when the frame arrives, and those of the last reading count too, because a window can move between the two.
+
+Hold-`⌥` can't work here: a click-through panel gets no keys, and watching keys elsewhere needs Accessibility.
 
 ## Errors
 

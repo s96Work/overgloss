@@ -23,7 +23,7 @@ struct SpeechTests {
         VoicePicker(voices + more, regions: regions).best(for: tag(language))?.id.split(separator: ".").suffix(2).joined(separator: ".")
     }
 
-    @Test("56: the best installed voice of the language, in the user's own variety when there is a choice")
+    @Test("58: the best installed voice of the language, in the user's own variety when there is a choice")
     func best() {
         #expect(best("en") == "en-US.Samantha")
         #expect(best("en", ["GB"]) == "en-GB.Daniel")
@@ -37,7 +37,7 @@ struct SpeechTests {
         #expect(best("ta") == nil)
     }
 
-    @Test("56: Chinese voices differ: the Hong Kong one speaks Cantonese")
+    @Test("58: Chinese voices differ: the Hong Kong one speaks Cantonese")
     func chinese() {
         #expect(best("zh-Hans") == "zh-CN.Tingting")
         #expect(best("zh-Hant") == "zh-TW.Meijia")
@@ -45,7 +45,7 @@ struct SpeechTests {
         #expect(best("yue") == "zh-HK.Sinji")
     }
 
-    @Test("57: only Apple's own voices, never another app's, a personal or a joke voice")
+    @Test("59: only Apple's own voices, never another app's, a personal or a joke voice")
     func allowed() {
         #expect(best("lo") == nil)
         #expect(best("is") == nil)
@@ -53,7 +53,7 @@ struct SpeechTests {
         #expect(jokes.best(for: .english) == nil)
     }
 
-    @Test("58: what can be read is read, and what is missing gets named")
+    @Test("60: what can be read is read, and what is missing gets named")
     func plan() {
         let picker = VoicePicker(voices)
         let plan = SpeechPlan([
@@ -69,7 +69,7 @@ struct SpeechTests {
         #expect(SpeechPlan([], picker).problem == .nothing)
     }
 
-    @Test("58: a job's rows know their languages")
+    @Test("60: a job's rows know their languages")
     func rows() throws {
         var snapshot = JobSnapshot(generation: 1, target: .english)
         var first = block(0, "저장")

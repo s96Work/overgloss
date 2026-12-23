@@ -13,15 +13,17 @@ public struct OverlayLayout {
     }
 
     /// `states` are the blocks of this picture. The result is in points from the display's top left corner.
+    /// Those in `centred` are known to be centred, although this one picture can't tell.
     public func plan(
-        _ states: [BlockState], placement: ImagePlacement, canvas: CGRect, area: CGRect?, keeping previous: [PlannedBlock] = []
+        _ states: [BlockState], placement: ImagePlacement, canvas: CGRect, area: CGRect?, keeping previous: [PlannedBlock] = [],
+        centred: Set<Int> = []
     ) -> [PlannedBlock] {
         let items = states.compactMap { state in
             state.translation.map { LayoutPlanner.Item(id: state.id, text: $0) }
         }
         return planner.plan(
             items, originals: states.map { Self.original($0.block, placement) }, canvas: canvas, area: area,
-            keeping: previous)
+            keeping: previous, centred: centred)
     }
 
     public static func original(_ block: TextBlock, _ placement: ImagePlacement) -> LayoutPlanner.Original {

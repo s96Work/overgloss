@@ -30,10 +30,10 @@ extension WindowTests.ScreenTests {
     // MARK: - Keys, mouse and events
 
     /// The app's own event loop runs meanwhile, also while a menu is open.
-    private func pump(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+    func pump(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
     /// A plain page behind everything we photograph, so that no picture shows the machine's desktop.
-    private func makeBackdrop(isDark: Bool = false) throws -> NSWindow {
+    func makeBackdrop(isDark: Bool = false) throws -> NSWindow {
         let screen = try #require(NSScreen.screens.first)
         let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -44,7 +44,7 @@ extension WindowTests.ScreenTests {
     }
 
     @discardableResult
-    private func wait(_ seconds: Double = 8, until isDone: () -> Bool) async -> Bool {
+    func wait(_ seconds: Double = 8, until isDone: () -> Bool) async -> Bool {
         let end = Date(timeIntervalSinceNow: seconds)
         while Date() < end {
             if isDone() { return true }
@@ -53,7 +53,7 @@ extension WindowTests.ScreenTests {
         return isDone()
     }
 
-    private func press(_ key: CGKeyCode, _ flags: CGEventFlags = []) {
+    func press(_ key: CGKeyCode, _ flags: CGEventFlags = []) {
         for isDown in [true, false] {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: isDown)
             event?.flags = flags
@@ -69,16 +69,16 @@ extension WindowTests.ScreenTests {
     }
 
     /// `point` counts from the top left of the main display.
-    private func mouse(_ kind: CGEventType, _ point: CGPoint) {
+    func mouse(_ kind: CGEventType, _ point: CGPoint) {
         CGEvent(
             mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point,
             mouseButton: kind == .rightMouseDown || kind == .rightMouseUp ? .right : .left)?.post(tap: .cghidEventTap)
     }
 
-    private var overlayPanels: [OverlayPanel] { NSApp.windows.compactMap { $0 as? OverlayPanel }.filter(\.isVisible) }
+    var overlayPanels: [OverlayPanel] { NSApp.windows.compactMap { $0 as? OverlayPanel }.filter(\.isVisible) }
 
     /// Our windows from front to back, with their levels.
-    private func ownWindows() -> [(level: Int, frame: CGRect)] {
+    func ownWindows() -> [(level: Int, frame: CGRect)] {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         return all.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == ProcessInfo.processInfo.processIdentifier }
             .map { info in
@@ -91,7 +91,7 @@ extension WindowTests.ScreenTests {
     }
 
     /// Keeps the part of the main display around `area`, in points from its top left.
-    private func photograph(_ area: CGRect, _ name: String) throws {
+    func photograph(_ area: CGRect, _ name: String) throws {
         let image = try screenshot()
         let scale = NSScreen.screens.first?.backingScaleFactor ?? 1
         let part = CGRect(
@@ -101,7 +101,7 @@ extension WindowTests.ScreenTests {
     }
 
     /// One of our own windows with its real title bar and materials.
-    private func photograph(_ window: NSWindow, _ name: String) throws {
+    func photograph(_ window: NSWindow, _ name: String) throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-window.png")
         defer { try? FileManager.default.removeItem(at: file) }
         let tool = Process()
@@ -113,14 +113,14 @@ extension WindowTests.ScreenTests {
         try keep(try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)), name)
     }
 
-    private func makeModel(_ engine: (any TranslationEngine)?, isPermitted: Bool = true, ai: LocalAI? = nil) async throws -> AppModel {
+    func makeModel(_ engine: (any TranslationEngine)?, isPermitted: Bool = true, ai: LocalAI? = nil, historyFolder: URL = HistoryModel.folder) async throws -> AppModel {
         let name = "app.overgloss.tests.live"
         let defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         let store = SettingsStore(defaults: defaults)
         let model =
-            engine.map { AppModel(store: store, engine: $0, ai: ai, checkPermission: { isPermitted }) }
-            ?? AppModel(store: store, ai: ai, checkPermission: { isPermitted })
+            engine.map { AppModel(store: store, engine: $0, ai: ai, historyFolder: historyFolder, checkPermission: { isPermitted }) }
+            ?? AppModel(store: store, ai: ai, historyFolder: historyFolder, checkPermission: { isPermitted })
         model.settings.target = .english
         model.settings.reads = [.korean]
         await model.refresh()
@@ -128,7 +128,7 @@ extension WindowTests.ScreenTests {
     }
 
     /// Prepared answers. Anything else gets its own text back, twice as long, with a mark.
-    private static func engine(_ answers: [String: String], support: PairSupport = .ready) -> FakeEngine {
+    static func engine(_ answers: [String: String], support: PairSupport = .ready) -> FakeEngine {
         FakeEngine(support: support) { job, output in
             for segment in job.segments {
                 // The longest one: "이름" is also part of "다른 이름으로 저장".
