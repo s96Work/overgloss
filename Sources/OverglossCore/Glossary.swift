@@ -9,16 +9,23 @@ public struct GlossaryEntry: Sendable, Equatable, Codable, Identifiable {
     public var target: LanguageTag?
     /// "Keep as it is": a name that is never translated.
     public var isKept: Bool
+    /// Only for a block that is the term and nothing else. For words with several meanings: an engine that is
+    /// told "run is 실행" also writes 실행 where children run.
+    public var isForWholeTextOnly: Bool
 
-    public init(id: UUID = UUID(), term: String, translation: String = "", target: LanguageTag? = nil, isKept: Bool = false) {
+    public init(
+        id: UUID = UUID(), term: String, translation: String = "", target: LanguageTag? = nil, isKept: Bool = false,
+        isForWholeTextOnly: Bool = false
+    ) {
         self.id = id
         self.term = term
         self.translation = translation
         self.target = target
         self.isKept = isKept
+        self.isForWholeTextOnly = isForWholeTextOnly
     }
 
-    private enum CodingKeys: String, CodingKey { case id, term, translation, target, isKept }
+    private enum CodingKeys: String, CodingKey { case id, term, translation, target, isKept, isForWholeTextOnly }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -27,6 +34,7 @@ public struct GlossaryEntry: Sendable, Equatable, Codable, Identifiable {
         translation = (try? values.decode(String.self, forKey: .translation)) ?? ""
         target = try? values.decode(LanguageTag.self, forKey: .target)
         isKept = (try? values.decode(Bool.self, forKey: .isKept)) ?? false
+        isForWholeTextOnly = (try? values.decode(Bool.self, forKey: .isForWholeTextOnly)) ?? false
     }
 
     /// A term is a word or a short phrase. This also keeps an imported file from filling a prompt. Start value.
@@ -34,8 +42,10 @@ public struct GlossaryEntry: Sendable, Equatable, Codable, Identifiable {
 
     /// Without line breaks and spaces around it, as it is used.
     public var tidy: GlossaryEntry {
-        let term = Self.tidy(term)
-        return GlossaryEntry(id: id, term: term, translation: isKept ? term : Self.tidy(translation), target: target, isKept: isKept)
+        var entry = self
+        entry.term = Self.tidy(term)
+        entry.translation = isKept ? entry.term : Self.tidy(translation)
+        return entry
     }
 
     /// False for a row the user is still filling in.
@@ -80,6 +90,7 @@ public struct Glossary: Sendable, Equatable, Codable {
             add(entry.translation)
             add(entry.target?.bcp47 ?? "")
             add(entry.isKept ? "1" : "0")
+            add(entry.isForWholeTextOnly ? "1" : "0")
         }
         return Int(truncatingIfNeeded: hash)
     }
@@ -106,9 +117,10 @@ public struct Glossary: Sendable, Equatable, Codable {
         for entry in new.map(\.tidy) {
             if let place = places[key(entry)] {
                 let old = entries[place].tidy
-                if (old.translation, old.isKept) == (entry.translation, entry.isKept) { continue }
+                if (old.translation, old.isKept, old.isForWholeTextOnly) == (entry.translation, entry.isKept, entry.isForWholeTextOnly) { continue }
                 entries[place].translation = entry.translation
                 entries[place].isKept = entry.isKept
+                entries[place].isForWholeTextOnly = entry.isForWholeTextOnly
                 change.replaced += 1
             } else if entries.count < Self.maxEntries {
                 places[key(entry)] = entries.count

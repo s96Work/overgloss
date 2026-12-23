@@ -119,8 +119,19 @@ struct GlossaryTests {
         #expect(one.version != two.version)
         #expect(one.version != glossary(("a b", "c"), target: "de").version)
         #expect(Glossary().version == 0)
+        var whole = one
+        whole.entries[0].isForWholeTextOnly = true
+        #expect(whole.version != one.version)
         // A row the user is still filling in changes nothing.
         #expect(Glossary(one.entries + [GlossaryEntry(term: "x", translation: " ")]).version == one.version)
+    }
+
+    @Test("50: a word with several meanings can be for whole texts only")
+    func wholeOnly() {
+        let run = GlossaryEntry(term: "run", translation: "실행", isForWholeTextOnly: true)
+        let index = GlossaryIndex(Glossary([run, GlossaryEntry(term: "hallway", translation: "복도")]), target: .korean)
+        #expect(index.answer(for: "Run") == .translation("실행"))
+        #expect(index.terms(in: "Children must not run in the hallway.").map(\.term) == ["hallway"])
     }
 
     @Test("settings keep the glossary, and one damaged entry costs only itself")
@@ -143,7 +154,7 @@ struct GlossaryFileTests {
     func roundTrip(kind: GlossaryFile.Kind) throws {
         let entries = [
             GlossaryEntry(term: "Save, \"now\"", translation: "저장\t지금", target: .korean),
-            GlossaryEntry(term: "Overgloss", isKept: true), GlossaryEntry(term: "réglages", translation: "Einstellungen; alle", target: tag("de")),
+            GlossaryEntry(term: "Overgloss", isKept: true), GlossaryEntry(term: "réglages", translation: "Einstellungen; alle", target: tag("de"), isForWholeTextOnly: true),
             GlossaryEntry(term: "term", translation: "Begriff"),
         ]
         let data = GlossaryFile.write(Glossary(entries), as: kind)
@@ -152,6 +163,7 @@ struct GlossaryFileTests {
         #expect(back.map(\.translation) == entries.map { $0.tidy.translation })
         #expect(back.map(\.target) == entries.map(\.target))
         #expect(back.map(\.isKept) == entries.map(\.isKept))
+        #expect(back.map(\.isForWholeTextOnly) == entries.map(\.isForWholeTextOnly))
     }
 
     @Test("49: files from spreadsheets: a mark at the start, semicolons, tabs, UTF-16, Windows lines, quotes")

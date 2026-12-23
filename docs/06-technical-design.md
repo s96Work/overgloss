@@ -378,16 +378,41 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 | | A block that is only the term | A term inside a sentence |
 |---|---|---|
 | Apple Translation | The glossary answers | Nothing. There is no way to tell Apple |
-| Hy-MT3 | The glossary answers | GLOSSARY_RATE |
+| Hy-MT3 | The glossary answers | The model is told, and nearly always follows: 70 of 70 times for nouns and names |
 | *Keep as it is* | The original stays | As above, with the term as its own translation |
 
 - A whole block may end with `:`, `…` or `...`; the sign is put back. Such an answer comes from the engine called *Your Glossary*.
 - Terms are never put into a finished translation, because a wrong word in a sentence is worse than none. Hiding terms from Apple behind markers such as `⟦1⟧` is not built: whether its sentences stay right around them has to be tried on a Mac with Apple's languages, which the hosted one lacks.
 - The glossary's version, a hash of its entries, is part of the cache key.
 
-GLOSSARY_PROMPT
+**The prompt.** Hy-MT3's model card has one for fixed terms, in Chinese and in English. We use the Chinese one, and add nothing to it:
 
-**Files**: UTF-8 (written with a byte order mark, so that Excel reads it) or UTF-16, separated by comma, semicolon or tab, with or without a first line of names: `term,translation,language`. The language is a code such as `ko`, or empty for every language. A translation equal to the term means *Keep as it is*. Rows without a term, a translation or a known kind of code are skipped and counted. An entry with the same term and language replaces the old one. The sandbox needs `files.user-selected.read-write` for this: it opens only files the user picks in Apple's own panel.
+```text
+参考下面的翻译：
+{term} 翻译成 {translation}
+将以下文本翻译为 {target_language_in_chinese}，注意只需要输出翻译后的结果，不要额外解释：
+
+{block}
+```
+
+There is no published way to combine terms with background text, so a short label with a term gets the term and no background.
+
+**What we measured** with the 1.8B, 23 December 2026: 14 English sentences, 16 terms, into Korean, Bengali, German, Spanish and Japanese. The wished words were ones it wouldn't choose itself, such as "Werkbank" for "workspace".
+
+| | Terms used | Answers our checks threw away |
+|---|---|---|
+| No glossary | 8 of 80 | 0 of 70 |
+| Chinese prompt | 77 of 80 | 0 of 70 |
+| English prompt | 77 of 80 | 0 of 70 |
+
+- The three misses are all "save" in "Save 20% until Sunday": two answers say "20% off" instead, and the Spanish one uses another form of the wished verb.
+- **The model can't tell when a word means something else.** With "run" as "실행" (start a program), "Children must not run in the hallway" got 실행 too, in all five languages. So an entry can be limited to whole texts (*Also use inside sentences*, off), and the editor says when to do that.
+- The grammar around a term isn't always right: of the four German sentences with an article before "Akte", one was wrong with the Chinese prompt and all four with the English one. Nobody who speaks the languages has rated the rest.
+- The 7B was not measured. Its model card has the same prompt. The 30B was not looked at.
+
+**Checks.** The terms and their translations are taken out before the checks for script and numbers, because the user's own word may be in any script. An answer that repeats the prompt, or is only the term though the source says more, is asked again with the plain prompt. An answer without the term is kept.
+
+**Files**: UTF-8 (written with a byte order mark, so that Excel reads it) or UTF-16, separated by comma, semicolon or tab, with or without a first line of names: `term,translation,language,use`. The language is a code such as `ko`, or empty for every language. A fourth column with `whole` limits the entry to whole texts. A translation equal to the term means *Keep as it is*. Rows without a term, a translation or a known kind of code are skipped and counted. An entry with the same term and language replaces the old one. The sandbox needs `files.user-selected.read-write` for this: it opens only files the user picks in Apple's own panel.
 
 ## History
 

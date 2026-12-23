@@ -49,7 +49,7 @@ public final class SystemSpeaker: NSObject, Speaking {
             return utterance
         }
         guard !waiting.isEmpty else { return end() }
-        waiting.forEach(synthesizer.speak)
+        for utterance in waiting { synthesizer.speak(utterance) }
     }
 
     public func stop() {

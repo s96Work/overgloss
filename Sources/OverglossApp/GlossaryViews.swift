@@ -148,6 +148,7 @@ private struct GlossaryRow: View {
                 if entry.isKept { Text("Keep as it is").foregroundStyle(.secondary) } else { Text(entry.translation) }
             }
             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if entry.isForWholeTextOnly { Text("Whole text only").font(.caption).foregroundStyle(.secondary) }
             Text(entry.target?.displayName() ?? "Every language").foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: 130, alignment: .leading)
         }
@@ -185,6 +186,7 @@ struct GlossaryEditor: View {
                     TextField("Term", text: $entry.term)
                     Toggle("Keep as it is", isOn: $entry.isKept)
                     if !entry.isKept { TextField("Translation", text: $entry.translation) }
+                    Toggle("Also use inside sentences", isOn: Binding { !entry.isForWholeTextOnly } set: { entry.isForWholeTextOnly = !$0 })
                     Picker("When translating into", selection: $entry.target) {
                         Text("Every language").tag(LanguageTag?.none)
                         Divider()
@@ -193,7 +195,8 @@ struct GlossaryEditor: View {
                 } footer: {
                     Text(isTooLong
                         ? "That is too long. Use up to \(GlossaryEntry.maxLength) letters."
-                        : "Found as a whole word, written like this. A term in small letters is also found with capitals.")
+                        : "Found as a whole word. A term in small letters is also found with capitals. Turn “inside sentences” off for words with several meanings, such as “run”: the AI would use your word for all of them.")
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(isTooLong ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                 }
             }
@@ -210,7 +213,7 @@ struct GlossaryEditor: View {
             }
             .padding([.horizontal, .bottom], 20)
         }
-        .frame(width: 440, height: 290)
+        .frame(width: 460, height: 370)
     }
 }
 

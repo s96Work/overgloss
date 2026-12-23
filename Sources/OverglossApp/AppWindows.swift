@@ -15,10 +15,7 @@ final class AppWindows {
     private var downloadClosed: NSObjectProtocol?
     private var downloadFinished: ((Bool) -> Void)?
 
-    init(model: AppModel) {
-        self.model = model
-        model.showHistory = { [weak self] in self?.showHistory() }
-    }
+    init(model: AppModel) { self.model = model }
 
     func showSetup(at step: SetupStep? = nil) {
         if let step {

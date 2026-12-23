@@ -92,7 +92,7 @@ Open the languages menu in the toolbar. *Translate from* sets one language for e
 
 ### Glossary
 
-Settings, *Glossary* lists the user's own translations. Each entry has a term, its translation or *Keep as it is*, and one target language or every language. *Import…* adds the rows of a CSV or TSV file; *Export* writes one. A toolbar that names *Your Glossary* shows that an entry was used for a whole block.
+Settings, *Glossary* lists the user's own translations. Each entry has a term, its translation or *Keep as it is*, and one target language or every language. *Also use inside sentences* can be turned off for words with several meanings, such as "run". *Import…* adds the rows of a CSV or TSV file; *Export* writes one. A toolbar that names *Your Glossary* shows that an entry was used for a whole block.
 
 The page says what to expect: Apple Translation uses an entry only when it is the whole text, such as a button. The local AI also uses it inside sentences, most of the time.
 

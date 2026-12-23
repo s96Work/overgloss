@@ -312,7 +312,7 @@ extension WindowTests {
                 print("VOICE \(code): \(picker.best(for: LanguageTag(bcp47: code))?.id ?? "none")")
             }
             #expect(voices.allSatisfy { !$0.isPersonal })
-            #expect(voices.contains(where: \.isNovelty) == voices.contains { $0.id.hasSuffix(".Bells") })
+            #expect(voices.filter { $0.id.hasSuffix(".Bells") }.allSatisfy(\.isNovelty))
             guard let voice = picker.best(for: .english) else { return }
             #expect(!voice.isNovelty && voice.quality == voices.filter { $0.language.languageCode == "en" }.map(\.quality).max())
 

@@ -30,6 +30,7 @@ public struct GlossaryIndex: Sendable {
         let anyCase: [String]?
         let translation: String
         let isKept: Bool
+        let isForWholeTextOnly: Bool
         let isForOneLanguage: Bool
     }
 
@@ -47,7 +48,7 @@ public struct GlossaryIndex: Sendable {
             byFirst[first.lowercased(), default: []].append(
                 Entry(
                     letters: letters, anyCase: hasCapital ? nil : letters.map { $0.lowercased() }, translation: tidy.translation,
-                    isKept: tidy.isKept, isForOneLanguage: tidy.target != nil))
+                    isKept: tidy.isKept, isForWholeTextOnly: tidy.isForWholeTextOnly, isForOneLanguage: tidy.target != nil))
         }
         for (key, entries) in byFirst {
             // Longest first; then this language's own, then the user's order.
@@ -84,7 +85,7 @@ public struct GlossaryIndex: Sendable {
         var found: [GlossaryTerm] = [], index = 0
         while index < letters.count, found.count < Self.maxTerms {
             guard byFirst[letters[index].lowercased()] != nil, borders.canStart(at: index),
-                let entry = entry(in: letters, at: index, where: { borders.canEnd(at: $0, from: index) })
+                let entry = entry(in: letters, at: index, isInside: true, where: { borders.canEnd(at: $0, from: index) })
             else {
                 index += 1
                 continue
@@ -98,10 +99,10 @@ public struct GlossaryIndex: Sendable {
     }
 
     /// The best entry that starts at `start` and ends where `fits` allows.
-    private func entry(in letters: [Character], at start: Int, where fits: (Int) -> Bool) -> Entry? {
+    private func entry(in letters: [Character], at start: Int, isInside: Bool = false, where fits: (Int) -> Bool) -> Entry? {
         guard start < letters.count, let entries = byFirst[letters[start].lowercased()] else { return nil }
         var best: Entry?
-        for entry in entries {
+        for entry in entries where !(isInside && entry.isForWholeTextOnly) {
             if let best, best.letters.count > entry.letters.count { break }
             let end = start + entry.letters.count
             guard end <= letters.count, fits(end) else { continue }

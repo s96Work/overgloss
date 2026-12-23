@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             display: { [weak self] in self?.translation.translateDisplay() },
             window: { [weak self] in self?.translation.translateWindow() }
         )
+        model.showHistory = { [weak self] in self?.windows.showHistory() }
         model.registerShortcuts()
         Task { await model.refresh() }
         if model.settings.setupStep != .done { windows.showSetup() }

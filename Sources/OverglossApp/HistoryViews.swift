@@ -19,6 +19,13 @@ struct HistorySettings: View {
                 model.settings.history.isOn = isOn
                 asksAboutOld = !isOn && model.history.hasEntries
             })
+            // On the switch, not on the section: that would ask once for each row.
+            .confirmationDialog("Delete the saved history too?", isPresented: $asksAboutOld) {
+                Button("Delete All", role: .destructive) { model.history.deleteAll() }
+                Button("Keep Until It Expires", role: .cancel) {}
+            } message: {
+                Text("Nothing new is saved from now on. What is there is deleted after \(HistoryPolicy.title(model.settings.history.days)), or now.")
+            }
             Picker("Delete entries after", selection: $model.settings.history.days) {
                 ForEach(HistoryPolicy.choices, id: \.self) { Text(HistoryPolicy.title($0)).tag($0) }
             }
@@ -27,7 +34,9 @@ struct HistorySettings: View {
                 HStack {
                     Button("Show History…") { model.showHistory() }
                     Spacer()
-                    Button("Delete All…", role: .destructive) { asksAboutAll = true }.disabled(!model.history.hasEntries)
+                    Button("Delete All…", role: .destructive) { asksAboutAll = true }
+                        .disabled(!model.history.hasEntries)
+                        .confirmDeletingHistory($asksAboutAll, model.history)
                 }
             }
             if model.history.hasProblem {
@@ -39,13 +48,6 @@ struct HistorySettings: View {
             Text("Off unless you turn it on. It saves the text and translation of everything you translate, readable on this Mac without a password. Overgloss can’t recognise passwords or private messages, so they are saved too. Pictures and live areas are never saved. To leave out an app, use the window button in the toolbar.")
                 .foregroundStyle(.secondary)
         }
-        .confirmationDialog("Delete the saved history too?", isPresented: $asksAboutOld) {
-            Button("Delete All", role: .destructive) { model.history.deleteAll() }
-            Button("Keep Until It Expires", role: .cancel) {}
-        } message: {
-            Text("Nothing new is saved from now on. What is there is deleted after \(HistoryPolicy.title(model.settings.history.days)), or now.")
-        }
-        .confirmDeletingHistory($asksAboutAll, model.history)
     }
 }
 
@@ -114,7 +116,6 @@ struct HistoryView: View {
         }
         .focused($focus, equals: .rows)
         .onDeleteCommand { history.delete(Set(history.chosen.map(\.id))) }
-        .onCopyCommand { [] }
         .accessibilityLabel("Saved translations")
     }
 
@@ -137,7 +138,6 @@ struct HistoryView: View {
                             }
                         }
                     }
-                    .textSelection(.enabled)
                     .padding(16)
                 }
                 Divider()
@@ -146,6 +146,8 @@ struct HistoryView: View {
                     Spacer()
                     Button("Copy Original") { copy(chosen.map(\.originalText)) }.keyboardShortcut("c", modifiers: [.command, .shift])
                     Button("Copy Translation") { copy(chosen.map(\.translatedText)) }
+                        // In the search field, ⌘C belongs to the marked text.
+                        .keyboardShortcut(focus == .search ? nil : KeyboardShortcut("c"))
                 }
                 .padding(12)
             }

@@ -1,7 +1,8 @@
 import Foundation
 
-/// The glossary as a file for a spreadsheet: term, translation, language.
+/// The glossary as a file for a spreadsheet: term, translation, language, use.
 ///
+/// "whole" in the last column means that the entry is not for terms inside a sentence.
 /// No language means every language. A translation that equals its term means "keep as it is".
 public enum GlossaryFile {
     public enum Kind: String, Sendable, CaseIterable {
@@ -29,10 +30,10 @@ public enum GlossaryFile {
 
     /// Far more than 2,000 entries need.
     public static let maxBytes = 2_000_000
-    private static let header = ["term", "translation", "language"]
+    private static let header = ["term", "translation", "language", "use"]
 
     public static func write(_ glossary: Glossary, as kind: Kind) -> Data {
-        let rows = glossary.entries.filter(\.isUsable).map(\.tidy).map { [$0.term, $0.translation, $0.target?.bcp47 ?? ""] }
+        let rows = glossary.entries.filter(\.isUsable).map(\.tidy).map { [$0.term, $0.translation, $0.target?.bcp47 ?? "", $0.isForWholeTextOnly ? "whole" : ""] }
         let text = ([header] + rows).map { row in
             row.map { cell in
                 let needsQuotes = cell.contains { $0 == kind.separator || $0 == "\"" || $0.isNewline }
@@ -53,6 +54,7 @@ public enum GlossaryFile {
         for row in rows {
             let code = row.count > 2 ? row[2] : ""
             var entry = GlossaryEntry(term: row[0], translation: row.count > 1 ? row[1] : "", target: code.isEmpty ? nil : LanguageTag(bcp47: code))
+            entry.isForWholeTextOnly = row.count > 3 && row[3].lowercased() == "whole"
             entry = entry.tidy
             entry.isKept = entry.term == entry.translation
             if entry.isUsable, code.isEmpty || isLanguage(code) { entries.append(entry) } else { skipped += 1 }
