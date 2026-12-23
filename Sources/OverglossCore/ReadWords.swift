@@ -25,8 +25,6 @@ public enum LineMerger {
     static let englishMinimum = 60
     /// Between two readings of the same place, English has to be this much surer.
     static let margin = 8
-    /// The same when the other one is a proper word: the English model sees "aly" in many a Persian word.
-    static let marginOverWord = 30
 
     /// Whether it is worth asking the English model: something looks like Latin letters or digits, or was hard to read.
     public static func needsEnglish(_ words: [ReadWord]) -> Bool {
@@ -35,6 +33,7 @@ public enum LineMerger {
 
     /// `own` is in reading order, and the result too.
     public static func merge(own: [ReadWord], english: [ReadWord], isRightToLeft: Bool) -> [ReadWord] {
+        let own = separated(own), english = separated(english)
         let useful = english.filter { isLatinOrNumber($0.text) && $0.confidence >= englishMinimum - 20 }
         guard !useful.isEmpty else { return own }
         var result = own
@@ -57,6 +56,41 @@ public enum LineMerger {
         return isRightToLeft ? withLatinRuns(result) : result
     }
 
+    /// Tesseract gives the first word of some lines a box as wide as the whole line.
+    static func separated(_ words: [ReadWord]) -> [ReadWord] {
+        guard words.count > 1 else { return words }
+        func middle(_ word: ReadWord) -> Int { word.left + word.right }
+        let goesRight = middle(words[words.count - 1]) > middle(words[0])
+        var result = words
+        for index in words.indices {
+            for other in words.indices where other != index {
+                guard words[other].left >= words[index].left, words[other].right <= words[index].right,
+                    words[other].right - words[other].left < words[index].right - words[index].left
+                else { continue }
+                if (other > index) == goesRight {
+                    result[index].right = min(result[index].right, words[other].left)
+                } else {
+                    result[index].left = max(result[index].left, words[other].right)
+                }
+            }
+            if result[index].left >= result[index].right { result[index] = words[index] }
+        }
+        return result
+    }
+
+    /// The last step for a line: today's letters, and signs in their place.
+    public static func finished(_ words: [ReadWord], as language: LanguageTag) -> [ReadWord] {
+        let isRightToLeft = language.scripts.contains(where: \.isRightToLeft)
+        var words = words
+        for index in words.indices {
+            let text = words[index].text
+            // "%85" is how "85%" looks from the right.
+            let isTurned = isRightToLeft && text.count > 1 && text.first == "%" && text.dropFirst().allSatisfy(\.isNumber)
+            words[index].text = isTurned ? text.dropFirst() + "%" : ReadTextRepair.repaired(text, as: language)
+        }
+        return isRightToLeft ? withMarkAtEnd(words) : words
+    }
+
     /// An English app shows a Hebrew question with its mark at the wrong end: "?האם לשמור". No sentence
     /// starts with one, so it goes to the end, where it was written.
     public static func withMarkAtEnd(_ words: [ReadWord]) -> [ReadWord] {
@@ -77,25 +111,52 @@ public enum LineMerger {
         return shared > 0 && shared * 2 >= min(one.right - one.left, other.right - other.left)
     }
 
+    /// Words that apps show in every language. The English model knows them even when it isn't sure.
+    private static let common: Set<String> = [
+        "KB", "MB", "GB", "TB", "PDF", "ZIP", "USB", "URL", "VPN", "PIN", "SIM", "QR", "HTML", "Wi-Fi", "Bluetooth",
+    ]
+
     private static func beats(_ english: ReadWord, _ own: ReadWord) -> Bool {
-        let profile = ScriptProfile(own.text), latin = ScriptProfile(english.text).letters
-        let ownLetters = profile.letters - profile.count(.latin)
-        let hasOwnDigits = own.text.unicodeScalars.contains { !$0.isASCII && $0.properties.numericType != nil }
-        if ownLetters == 0 {
+        let scalars = own.text.unicodeScalars.filter { !".,:;?!\u{200C}\u{200D}".unicodeScalars.contains($0) }
+        let latin = ScriptProfile(english.text), profile = ScriptProfile(own.text)
+        let hasOwnDigits = scalars.contains { !$0.isASCII && $0.properties.numericType != nil }
+        let hasPlainDigits = scalars.contains(where: isDigit)
+        // Vowel signs belong to the letters.
+        let ownLetters = scalars.count { !$0.isASCII && $0.properties.numericType == nil && !"|·•–—’‘“”".unicodeScalars.contains($0) }
+        if common.contains(english.text), english.confidence >= 40, profile.letters <= latin.letters + 1 { return true }
+
+        if ownLetters - profile.count(.latin) <= 0 {
             // Latin letters, ordinary digits or signs: English knows better.
             guard hasOwnDigits else { return true }
-            // "৪" is a four and looks like an 8.
-            return latin > 0 ? english.confidence >= 70 : own.confidence < 75 && english.confidence >= own.confidence + margin
+            // "৪" is a four and looks like an 8. No number mixes the two kinds.
+            if hasPlainDigits { return english.confidence >= 70 }
+            return latin.letters > 0 ? english.confidence >= 70 : own.confidence < 75 && english.confidence >= own.confidence + margin
         }
-        // What the English model isn't sure of is still good enough in place of junk.
-        let needed = english.confidence < englishMinimum ? margin * 2 : margin
-        // Junk mixes letters with digits and signs. In place of a proper word English sees "aly" or "88".
-        let isJunk = own.text.unicodeScalars.contains { ($0.isASCII || $0.properties.numericType != nil) && !".,:;?!".unicodeScalars.contains($0) }
-        if isJunk || ownLetters < 2 { return english.confidence >= own.confidence + needed }
-        if latin == 0 || (latin <= 3 && ownLetters >= 3) {
-            return own.confidence < 30 && english.confidence >= 90 && english.text == english.text.uppercased()
+        if latin.letters == 0 {
+            // "ጊ540" for "1,540".
+            return hasPlainDigits && scalars.count - ownLetters >= 2 && english.confidence >= 85
         }
-        return english.confidence >= own.confidence + (own.confidence >= 50 ? marginOverWord : needed)
+        guard isCleanWord(english.text) else { return false }
+        // Junk mixes letters with digits and signs.
+        if ownLetters < 2 || ownLetters * 10 < scalars.count * 7 {
+            return english.confidence >= own.confidence + (english.confidence < englishMinimum ? margin * 2 : margin)
+        }
+        // In place of a proper word English sees "aly", "sicse" or "QOBSEES", and is sure of the short ones.
+        let isAllCapitals = english.text == english.text.uppercased(), first = english.text.first
+        if isAllCapitals { return (2...3).contains(latin.letters) && ownLetters <= 5 && english.confidence >= 85 && own.confidence < 75 }
+        guard latin.letters >= 4 else { return false }
+        return first?.isUppercase == true
+            ? english.confidence >= 85 && own.confidence < (english.confidence > 92 ? 75 : 60) : english.confidence >= 90 && own.confidence < 50
+    }
+
+    /// Letters, with a hyphen, a dot or digits at most: "Wi-Fi", "s.pdf", "MP3". Not "Sid)" or "Sesi2l".
+    private static func isCleanWord(_ text: String) -> Bool {
+        let core = text.drop { "(\"“‘".contains($0) }.reversed().drop { ".,:;?!)\"”’".contains($0) }.reversed()
+        guard core.allSatisfy({ $0.isLetter || $0.isNumber || "-.@/_’'&+".contains($0) }) else { return false }
+        // Digits stand at one end.
+        let digits = core.drop { !$0.isNumber }
+        guard !digits.isEmpty, core.first?.isNumber == false else { return core.first?.isNumber == false }
+        return digits.allSatisfy { $0.isNumber || ".-".contains($0) }
     }
 
     static func isLatinOrNumber(_ text: String) -> Bool {
@@ -140,21 +201,53 @@ public enum ReadTextRepair {
         ("\u{0D4C}", "\u{0D57}"),
         // The sign for "micro" instead of the Greek letter.
         ("µ", "μ"),
+        // Bengali: no vowel sign follows a vowel letter like this, but it does follow অ.
+        ("আ্যা", "অ্যা"),
     ]
 
-    public static func repaired(_ text: String) -> String {
+    /// Persian and Urdu have their own yeh and kaf, which look like the Arabic ones.
+    private static let persian: [(String, String)] = [("ي", "ی"), ("ى", "ی"), ("ك", "ک"), ("ة", "هٔ")]
+    /// One letter each on today's keyboards. The model writes the two parts.
+    private static let lao: [(String, String)] = [("\u{0ECD}\u{0EB2}", "\u{0EB3}"), ("ຫມ", "ໝ"), ("ຫນ", "ໜ")]
+
+    public static func repaired(_ text: String, as language: LanguageTag? = nil) -> String {
         // Direction marks say nothing here: the letters already do.
         var scalars = text.unicodeScalars.filter { scalar in
             ![0x200E...0x200F, 0x202A...0x202E, 0x2066...0x2069].contains { $0.contains(scalar.value) }
         }.map { $0 }
         // By scalar, because Swift's strings don't find a part of a syllable.
-        for (old, new) in replacements {
+        let more = switch language?.languageCode {
+        case "fa": persian
+        case "ur": Array(persian.dropLast())
+        case "lo": lao
+        default: [(String, String)]()
+        }
+        for (old, new) in replacements + more {
             let old = Array(old.unicodeScalars), new = Array(new.unicodeScalars)
             var index = 0
             while index + old.count <= scalars.count {
                 if Array(scalars[index..<(index + old.count)]) == old { scalars.replaceSubrange(index..<(index + old.count), with: new) }
                 index += 1
             }
+        }
+        // Greek has one accent since 1982. The model still sees the many older ones.
+        if language?.languageCode == "el" {
+            var letters: [Unicode.Scalar] = []
+            for scalar in String(String.UnicodeScalarView(scalars)).decomposedStringWithCanonicalMapping.unicodeScalars {
+                switch scalar.value {
+                case 0x300, 0x301, 0x313, 0x314, 0x342: if letters.last != "\u{301}" { letters.append("\u{301}") }
+                case 0x345: break
+                default: letters.append(scalar)
+                }
+            }
+            scalars = letters
+        }
+        // Malayalam's old digits look like two final letters. Nobody writes them behind a letter.
+        for index in scalars.indices.dropFirst() where (0x0D05...0x0D7F).contains(scalars[index - 1].value)
+            && scalars[index - 1].properties.numericType == nil
+        {
+            if scalars[index] == "\u{0D6F}" { scalars[index] = "ൻ" }
+            if scalars[index] == "\u{0D6A}" { scalars[index] = "ർ" }
         }
         var repaired = String.UnicodeScalarView()
         repaired.append(contentsOf: scalars)

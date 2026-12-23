@@ -58,6 +58,29 @@ struct LineTests {
         #expect(LineMerger.merge(own: hole, english: [word("85%", 95, 90, 130)], isRightToLeft: false).map(\.text) == ["ব্যাটারি", "85%", "বাকি"])
     }
 
+    @Test("English takes the place of what can't be a word, not of a weak but proper one", arguments: [
+        // own, its mark, English, its mark, who wins. All seen on the Mac.
+        ("০৪", 92, "GB", 59, true), ("ΡΌΕ", 42, "PDF", 95, true), ("ԲՕՒ", 60, "PDF", 95, true), ("סק", 67, "PDF", 93, true),
+        ("৪5%", 83, "85%", 95, true), ("ጊ540", 86, "1,540", 91, true), ("6ഠാഠില", 0, "Google", 96, true), ("۷۷۱-۳1", 66, "Wi-Fi", 51, true),
+        ("Εἰγθίοχ", 63, "Firefox", 96, true), ("עוד", 91, "TIY", 86, false), ("60006", 11, "Google", 96, true), ("κλικ", 40, "Dropbox", 91, true),
+        ("ફોલ્ક2", 36, "sicse", 87, false), ("ਚੁਣੋ", 30, "ve", 90, false), ("કાઢી", 15, "Sid)", 80, false), ("ફેરફારો", 14, "Sesi2l", 53, false),
+        ("ಇಂಟರ್ನೆಟ್", 35, "QOBSEES", 63, false), ("કો", 0, "sel", 85, false), ("ጠቅላላ", 19, "MPAA", 91, false), ("μπαταρίας", 29, "uratapiac", 60, false),
+        ("ഇന്റർനെറ്റ്", 0, "soahbamd", 41, false),
+    ] as [(String, Int, String, Int, Bool)])
+    func plausible(own: String, mark: Int, english: String, englishMark: Int, wins: Bool) {
+        let merged = LineMerger.merge(own: [word(own, mark, 0, 50)], english: [word(english, englishMark, 2, 48)], isRightToLeft: false)
+        #expect(merged.map(\.text) == [wins ? english : own])
+    }
+
+    @Test("a first word with a box as wide as the line doesn't keep the others from being replaced")
+    func wideBox() {
+        let own = [word("বেটাৰী", 91, 20, 477), word("৪5%", 65, 171, 245), word("বাকী", 96, 269, 368)]
+        let english = [word("brat", 60, 20, 477), word("85%", 93, 170, 248)]
+        #expect(LineMerger.merge(own: own, english: english, isRightToLeft: false).map(\.text) == ["বেটাৰী", "85%", "বাকী"])
+        let hebrew = [word("נותרו", 91, 10, 400), word("8S%", 40, 210, 280), word("בסוללה", 90, 10, 200)]
+        #expect(LineMerger.merge(own: hebrew, english: [word("85%", 93, 208, 281)], isRightToLeft: true).map(\.text) == ["נותרו", "85%", "בסוללה"])
+    }
+
     @Test("Latin words in a right-to-left line keep their own order")
     func rightToLeft() {
         let own = [word("פתיחת", 95, 200, 260), word("0£", 10, 60, 190), word("עכשיו", 95, 0, 50)]
@@ -80,6 +103,13 @@ struct LineTests {
         #expect(ReadTextRepair.repaired("നല്\u{200D}കുക") == "നൽകുക")
         #expect(ReadTextRepair.repaired("\u{200F}שלום\u{200E}") == "שלום")
         #expect(ReadTextRepair.repaired("µήνυµα") == "μήνυμα")
+        #expect(ReadTextRepair.repaired("കണക്ഷ൯ ഇന്റ൪നെറ്റ് ൯൪") == "കണക്ഷൻ ഇന്റർനെറ്റ് ൯൪")
+        #expect(ReadTextRepair.repaired("مى خواهيد كار", as: LanguageTag(bcp47: "fa")) == "می خواهید کار")
+        #expect(ReadTextRepair.repaired("আ্যাকাউন্ট") == "অ্যাকাউন্ট")
+        #expect(ReadTextRepair.repaired("Αλλαγἡ γλὠσσας ὁλων", as: LanguageTag(bcp47: "el")) == "Αλλαγή γλώσσας όλων")
+        #expect(LineMerger.finished([word("بیٹری", 90, 60, 90), word("%85", 90, 0, 50)], as: LanguageTag(bcp47: "ur")).map(\.text) == ["بیٹری", "85%"])
+        #expect(ReadTextRepair.repaired("كتاب على", as: LanguageTag(bcp47: "ar")) == "كتاب على")
+        #expect(ReadTextRepair.repaired("ທັງຫມົດ ກະທໍານີ້", as: LanguageTag(bcp47: "lo")) == "ທັງໝົດ ກະທຳນີ້")
         // The joiners inside Persian and Sinhala words belong there.
         #expect(ReadTextRepair.repaired("می\u{200C}خواهید") == "می\u{200C}خواهید")
     }

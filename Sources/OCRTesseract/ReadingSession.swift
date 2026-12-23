@@ -108,6 +108,6 @@ public struct TesseractLineReader: LineReading {
             let english = try await session.read(line, with: ReadingCatalog.english)
             words = LineMerger.merge(own: words, english: english, isRightToLeft: isRightToLeft)
         }
-        return isRightToLeft ? LineMerger.withMarkAtEnd(words) : words
+        return LineMerger.finished(words, as: language)
     }
 }

@@ -43,10 +43,11 @@ struct Lab {
                             if readers.count > 1, LineMerger.needsEnglish(result) {
                                 let english = read(readers[1])
                                 if environment["OVERGLOSS_DETAILS"] != nil {
-                                    print("WORDS \(language) \(look) \(result.map { "\($0.text) \($0.confidence)" }) + \(english.map { "\($0.text) \($0.confidence)" })")
+                                    print("WORDS \(language) \(look) \(result.map { "\($0.text) \($0.confidence) \($0.left)-\($0.right)" }) + \(english.map { "\($0.text) \($0.confidence) \($0.left)-\($0.right)" })")
                                 }
                                 result = LineMerger.merge(own: result, english: english, isRightToLeft: isRightToLeft)
                             }
+                            result = LineMerger.finished(result, as: LanguageTag(bcp47: language))
                             results.change { $0.append((line.kind, line.text, result)) }
                         }
                     }

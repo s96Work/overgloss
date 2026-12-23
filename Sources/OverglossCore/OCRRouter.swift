@@ -189,7 +189,7 @@ struct ReadingPlan: Sendable {
         self.lines = lines
         let scripts = Set(languages.flatMap(\.scripts))
         // Vision makes up text for Hebrew, now and then with full confidence.
-        let trustsNothing = scripts.contains(.hebrew)
+        let trustsNothing = !languages.isEmpty
         let sure = lines.map { !$0.isBlank && $0.confidence > 0.9 }
         func isShared(_ line: TextLine) -> Bool {
             guard let script = ScriptProfile(line.text).dominant else { return false }
