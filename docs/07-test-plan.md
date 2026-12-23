@@ -159,7 +159,7 @@ Results set each language's [level](09-language-support.md#support-levels-shown-
 | Characters wrong, lines with English, numbers or dates | 5% or less |
 | Numbers read exactly | All |
 
-Missing one of them in the average of three rounds of screens: **Beta**. More than 10% wrong on plain lines: **Not yet**, and not offered.
+Missing one of them, in the average of all rounds or in round 3 alone: **Beta**. `WholeReport` fails when a language marked Good misses a gate. More than 10% wrong on plain lines: **Not yet**, and not offered.
 
 **Measuring on Linux.** Only the Mac has Apple's fonts and Vision. The *CI* workflow, started by hand with *print_screens*, prints the screens it drew, with Vision's raw answers, between `SCREENS` and `END SCREENS` in the Mac log (base64 of a `tar.xz`). Unpacked, they give the same scores on Linux in half a minute:
 

@@ -30,7 +30,7 @@ struct ReadingLabel: View {
 struct ReadingLevelNote: View {
     private var text: String {
         var parts: [String] = []
-        if ReadingCatalog.offered.contains(where: { $0.level == .beta }) { parts.append("Beta: it works, but expect wrong letters.") }
+        if ReadingCatalog.offered.contains(where: { $0.level == .beta }) { parts.append("Beta: it works, but expect some wrong letters and numbers.") }
         let missing = ReadingCatalog.measured.filter { $0.level == .notYet }.map { $0.language.displayName() }
         if !missing.isEmpty { parts.append("Not yet: \(missing.formatted(.list(type: .and))).") }
         return parts.joined(separator: " ")

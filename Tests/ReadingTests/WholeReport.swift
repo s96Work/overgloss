@@ -61,7 +61,7 @@ struct WholeReport {
         let reader = LanguageData.reader(), details = ProcessInfo.processInfo.environment["OVERGLOSS_DETAILS"] != nil
         for (language, screens) in Dictionary(grouping: try DrawnScreen.all(), by: \.language).sorted(by: { $0.key < $1.key }) {
             let tag = LanguageTag(bcp47: language)
-            guard ReadingCatalog.entry(for: tag) != nil else { continue }
+            guard let entry = ReadingCatalog.entry(for: tag) else { continue }
             var cells: [String] = [], plain = ReadingScore(), mixed = ReadingScore(), strays = 0, slowest = 0.0, lines = 0
             for screen in screens.sorted(by: { $0.look > $1.look }) {
                 let start = Date()
@@ -85,6 +85,9 @@ struct WholeReport {
                 cells.append("\(screen.look) \(one.text)/\(two.text)")
             }
             print("WHOLE \(language) plain \(plain.text) mixed \(mixed.text) numbers \(mixed.rightNumbers)/\(mixed.numbers) junk \(strays) of \(lines) slowest \(String(format: "%.1f", slowest)) s  \(cells.joined(separator: "  "))")
+            // The gates of docs/07. When one fails, the language's level is wrong, not the gate.
+            guard entry.level == .good else { continue }
+            #expect(plain.rate <= 2 && mixed.rate <= 5 && mixed.rightNumbers == mixed.numbers, "\(language) isn't Good")
         }
     }
 

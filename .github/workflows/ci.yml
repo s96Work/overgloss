@@ -135,7 +135,7 @@ jobs:
         run: |
           scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter 'ReadingTests\.SaveScreens'
           echo SCREENS
-          tar cf - -C dist/screens . | xz -9 | base64 -b 4000
+          COPYFILE_DISABLE=1 tar cf - -C dist/screens . | xz -9 | base64 -b 4000
           echo END SCREENS
       - name: Assemble the app
         if: always()

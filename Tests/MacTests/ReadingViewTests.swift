@@ -83,7 +83,8 @@ struct ReadingViewTests {
     }
 
     private func keep(_ view: some View, _ name: String, _ isDark: Bool) throws {
-        let host = NSHostingView(rootView: view)
+        // A window without a frame draws no background of its own.
+        let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

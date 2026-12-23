@@ -94,27 +94,27 @@ Still not real windows. The next table is newer and replaces these findings.
 
 | Language | Plain | With English, numbers, dates | Numbers right | Level |
 |---|---|---|---|---|
-| Georgian | 0.0 | 0.2 | 43 of 43 | **Good** |
-| Bengali | 0.1 | 0.4 | 43 of 43 | **Good** |
-| Tamil | 0.2 | 0.0 | 46 of 46 | **Good** |
-| Greek | 0.4 | 1.2 | 40 of 40 | **Good** |
-| Hebrew | 0.4 | 0.0 | 42 of 42 | **Good** |
-| Marathi | 0.4 | 0.4 | 46 of 46 | **Good** |
-| Telugu | 0.6 | 1.9 | 44 of 44 | **Good** |
-| Nepali | 0.6 | 0.0 | 44 of 44 | **Good** |
-| Assamese | 0.6 | 2.0 | 39 of 39 | **Good** |
-| Hindi | 0.7 | 0.1 | 40 of 40 | **Good** |
-| Kannada | 0.8 | 2.8 | 44 of 44 | **Good** |
-| Armenian | 0.9 | 1.9 | 44 of 44 | **Good** |
-| Malayalam | 1.4 | 1.9 | 44 of 44 | **Good** |
-| Persian | 1.5 | 0.3 | 41 of 42 | **Beta** |
-| Burmese | 1.7 | 0.3 | 41 of 42 | **Beta** |
-| Punjabi | 2.0 | 1.8 | 40 of 40 | **Beta** |
-| Urdu | 2.5 | 3.7 | 36 of 41 | **Beta** |
-| Lao | 3.0 | 4.1 | 44 of 44 | **Beta** |
-| Khmer | 3.2 | 2.1 | 45 of 45 | **Beta** |
-| Gujarati | 5.0 | 7.8 | 44 of 45 | **Beta** |
-| Sinhala | 7.1 | 4.0 | 45 of 45 | **Beta** |
+| Georgian | 0.0 | 0.2 | 66 of 66 | **Good** |
+| Hebrew | 0.3 | 0.2 | 62 of 62 | **Good** |
+| Marathi | 0.4 | 0.3 | 72 of 72 | **Good** |
+| Hindi | 0.6 | 0.2 | 63 of 63 | **Good** |
+| Armenian | 0.8 | 2.0 | 62 of 62 | **Good** |
+| Kannada | 1.0 | 2.8 | 67 of 67 | **Good** |
+| Punjabi | 2.0 | 2.5 | 63 of 63 | **Beta** |
+| Bengali | 0.2 | 0.7 | 62 of 63 | **Beta** |
+| Tamil | 0.2 | 0.1 | 66 of 67 | **Beta** |
+| Nepali | 0.5 | 0.1 | 67 of 68 | **Beta** |
+| Telugu | 0.6 | 3.3 | 65 of 67 | **Beta** |
+| Assamese | 0.6 | 1.6 | 63 of 64 | **Beta** |
+| Greek | 0.8 | 1.4 | 62 of 63 | **Beta** |
+| Malayalam | 1.3 | 1.7 | 66 of 67 | **Beta** |
+| Burmese | 1.3 | 0.3 | 64 of 66 | **Beta** |
+| Persian | 1.4 | 0.4 | 63 of 67 | **Beta** |
+| Urdu | 2.1 | 4.6 | 58 of 63 | **Beta** |
+| Khmer | 3.0 | 3.8 | 66 of 67 | **Beta** |
+| Lao | 3.5 | 4.4 | 62 of 62 | **Beta** |
+| Gujarati | 5.5 | 7.4 | 67 of 68 | **Beta** |
+| Sinhala | 7.9 | 5.3 | 67 of 68 | **Beta** |
 | Amharic | 11.1 | 11.9 | 30 of 30 | **Not yet** |
 
 At least 97% of the lines were found in every language.
@@ -171,8 +171,8 @@ They are about **reading** languages Vision lacks. Nobody fluent has rated trans
 
 | Level | Meaning | In the app |
 |---|---|---|
-| **Good** | Passed every gate on drawn screens | No badge |
-| **Beta** | Useful, but a gate failed | "Beta: it works, but expect wrong letters." |
+| **Good** | Passed every gate on drawn screens, also with sentences no rule was tuned on | No badge |
+| **Beta** | Useful, but a gate failed | "Beta: it works, but expect some wrong letters and numbers." |
 | **Not yet** | Too many mistakes to be useful, or no language data | Not offered |
 
 The gates are in the [test plan](07-test-plan.md#language-levels), the levels in `ReadingCatalog.swift`. A tick for a language Vision reads has no badge either.
