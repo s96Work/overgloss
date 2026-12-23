@@ -3,9 +3,6 @@ import EngineLlama
 import OverglossCore
 import OverglossMac
 
-/// Written at once, so that the test script can follow along.
-private func say(_ line: String) { FileHandle.standardOutput.write(Data("\(line)\n".utf8)) }
-
 /// Follows an area with the real local AI, and measures what that costs in the app as it is released. The test
 /// script shows English subtitles there, which we wrote ourselves:
 ///
