@@ -367,9 +367,9 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 
 **Finding a term**
 
-- Whole words only: "run" isn't found in "runner", "re-run" or "run.sh".
+- Whole words only: "run" isn't found in "runner", "re-run" or "run.sh", nor "won" in "won't". An *'s* may follow.
 - A term in small letters is also found with capitals. A term with a capital is found only as written, so "Apple" doesn't match an apple.
-- Korean: a term of two syllables or more may have a particle behind it (`보고서를`). Other endings don't match.
+- Korean: a term of two syllables or more may have a particle behind it (`보고서를`), in the form that fits the sound before it. So 전문 isn't found in 전문가 (an expert), nor 한국 in 한국인 (a Korean). Other endings don't match.
 - Chinese, Japanese, Thai and other scripts without spaces: both ends of the term must be word borders according to `NLTokenizer`, so 京都 isn't found in 東京都.
 - The longest term wins, then the first. A text takes at most 8.
 
@@ -381,7 +381,7 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 | Hy-MT3 | The glossary answers | The model is told, and nearly always follows: 70 of 70 times for nouns and names |
 | *Keep as it is* | The original stays | As above, with the term as its own translation |
 
-- A whole block may end with `:`, `…` or `...`; the sign is put back. Such an answer comes from the engine called *Your Glossary*.
+- A whole block may end with `:`, `…` or `...`; the sign is put back. An entry may also have such a sign itself. Such an answer comes from the engine called *Your Glossary*.
 - Terms are never put into a finished translation, because a wrong word in a sentence is worse than none. Hiding terms from Apple behind markers such as `⟦1⟧` is not built: whether its sentences stay right around them has to be tried on a Mac with Apple's languages, which the hosted one lacks.
 - The glossary's version, a hash of its entries, is part of the cache key.
 
@@ -412,19 +412,19 @@ There is no published way to combine terms with background text, so a short labe
 
 **Checks.** The terms and their translations are taken out before the checks for script and numbers, because the user's own word may be in any script. An answer that repeats the prompt, or is only the term though the source says more, is asked again with the plain prompt. An answer without the term is kept.
 
-**Files**: UTF-8 (written with a byte order mark, so that Excel reads it) or UTF-16, separated by comma, semicolon or tab, with or without a first line of names: `term,translation,language,use`. The language is a code such as `ko`, or empty for every language. A fourth column with `whole` limits the entry to whole texts. A translation equal to the term means *Keep as it is*. Rows without a term, a translation or a known kind of code are skipped and counted. An entry with the same term and language replaces the old one. The sandbox needs `files.user-selected.read-write` for this: it opens only files the user picks in Apple's own panel.
+**Files**: UTF-8 (written with a byte order mark, so that Excel reads it) or UTF-16, separated by comma, semicolon or tab, with or without a first line of names: `term,translation,language,use`. The language is a code such as `ko`, or empty for every language. A fourth column with `whole` limits the entry to whole texts. A translation equal to the term means *Keep as it is*. Rows without a term, a translation or a known code are skipped and counted, so also "jp" for Japanese. Control characters and marks that turn the writing direction around are removed. When exporting, a cell that starts with `=`, `+`, `-` or `@` gets an apostrophe before it, because a spreadsheet would run it as a formula; importing takes it away again. An entry with the same term and language replaces the old one. The sandbox needs `files.user-selected.read-write` for this: it opens only files the user picks in Apple's own panel. The read-only right would do for importing, but not for exporting.
 
 ## History
 
 `HistoryStore` is the only type that writes screen text to the disk.
 
-- **Off means nothing is written**, not even an empty folder. Every entry checks the switch again.
+- **Off means nothing is written**, not even an empty folder. Every entry checks the switch again, and switching it off waits for a line that is just being written.
 - `Application Support/Overgloss/History.noindex/history.jsonl`: one line of JSON for each capture, with an ID, the time, the languages and pairs of original and translation. New entries are appended. Deleting writes a new file and renames it over the old one.
-- The file has mode 0600 from the moment it exists, the folder 0700. Both are left out of backups; Spotlight skips folders named `.noindex`. A link in place of the file is not followed.
-- An entry is written when a translation is finished, with only the blocks that were translated. Text of apps with the rule *never translate* or *keep out of history* is left out. Translating the same capture again, into the same language, replaces its entry. Live mode doesn't write.
-- **Expiry**: at the start, every 15 minutes, when the user shortens the time, and with every read, also while the history is off. A date in the future, from a clock that was wrong, becomes today.
+- The file has mode 0600 from the moment it exists, the folder 0700. Both are left out of backups; Spotlight skips folders named `.noindex`. Rights that something else opened up are closed again with the next entry. A link in place of the file or the folder is not followed.
+- An entry is written when a translation is finished, with only the blocks that were translated. Text of apps with the rule *never translate* or *keep out of history* is left out: the whole block, if any part of it lies over such an app. Translating the same capture again, into the same language, replaces its entry. Live mode doesn't write.
+- **Expiry**: at the start, every 15 minutes, when the user shortens the time, and with every read, also while the history is off. It runs away from the main thread, because a full file takes about half a second. A date in the future, from a clock that was wrong, becomes today.
 - At 5 MB (*start value*, about 5,000 dialogs) the oldest fifth goes.
-- A damaged line is skipped, and the next rewrite drops it.
+- A damaged line is skipped. It may hold text, so expiry removes it, as well as entries that were replaced. A file that can't be read at the moment is left alone and reported, not taken for an empty one.
 - The text is in memory only while the window is open. The window can't be restored by macOS, which would save a picture of it.
 
 ## Reading aloud

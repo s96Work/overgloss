@@ -40,6 +40,17 @@ struct GlossaryPromptTests {
         #expect(bench.helper.requests.map { $0.text.contains("리포트") } == [false, false, true])
     }
 
+    @Test("59: a piece with another word that only contains the term doesn't get it, one with a curly apostrophe does")
+    func piecesWithSimilarWords() async throws {
+        let bench = TestBench()
+        let filler = (0..<25).map { "Sentence number \($0) says something of medium length." }.joined(separator: " ")
+        let text = "The reporter is here. \(filler) See Anna’s list. \(filler) See the report."
+        _ = try await bench.run([segment(text, [report, GlossaryTerm(term: "Anna's list", translation: "목록")])])
+        let asked = bench.helper.requests.map(\.text)
+        #expect(asked.count > 1 && asked.map { $0.contains("리포트") } == asked.map { $0.contains("the report.") })
+        #expect(asked.map { $0.contains("목록") } == asked.map { $0.contains("Anna’s list.") })
+    }
+
     @Test("60: a bad answer to the terms prompt is asked again without them", arguments: [
         "report 翻译成 리포트", "참고: report translates to 리포트", "Reference the following translations: 리포트 열기", "리포트", "리포트.",
     ])

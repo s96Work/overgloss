@@ -26,8 +26,8 @@ public struct GlossaryIndex: Sendable {
 
     private struct Entry: Sendable {
         let letters: [Character]
-        /// Nil when the term has a capital letter, so that only the same letters count.
-        let anyCase: [String]?
+        /// Without a capital letter in the term, any case counts.
+        let isAnyCase: Bool
         let translation: String
         let isKept: Bool
         let isForWholeTextOnly: Bool
@@ -35,7 +35,10 @@ public struct GlossaryIndex: Sendable {
     }
 
     public let version: Int
-    private var byFirst: [String: [Entry]] = [:]
+    /// By the whole term in small letters, best first.
+    private var byTerm: [String: [Entry]] = [:]
+    /// How long the terms with this first letter are, longest first.
+    private var lengths: [String: [Int]] = [:]
     private let words: any WordSplitting
 
     public init(_ glossary: Glossary = Glossary(), target: LanguageTag, words: any WordSplitting = NoWordSplitter()) {
@@ -43,49 +46,48 @@ public struct GlossaryIndex: Sendable {
         version = glossary.version
         for entry in glossary.entries where entry.isUsable && entry.target?.isSameLanguage(as: target) != false {
             let tidy = entry.tidy, letters = Self.letters(of: tidy.term)
-            guard let first = letters.first else { continue }
-            let hasCapital = letters.contains(where: \.isUppercase)
-            byFirst[first.lowercased(), default: []].append(
+            let small = letters.lowercased
+            guard let first = small.first else { continue }
+            byTerm[small.joined(), default: []].append(
                 Entry(
-                    letters: letters, anyCase: hasCapital ? nil : letters.map { $0.lowercased() }, translation: tidy.translation,
+                    letters: letters, isAnyCase: !letters.contains(where: \.isUppercase), translation: tidy.translation,
                     isKept: tidy.isKept, isForWholeTextOnly: tidy.isForWholeTextOnly, isForOneLanguage: tidy.target != nil))
+            if lengths[first]?.contains(letters.count) != true { lengths[first, default: []].append(letters.count) }
         }
-        for (key, entries) in byFirst {
-            // Longest first; then this language's own, then the user's order.
-            byFirst[key] = entries.enumerated().sorted { left, right in
-                let a = left.element, b = right.element
-                if a.letters.count != b.letters.count { return a.letters.count > b.letters.count }
-                if a.isForOneLanguage != b.isForOneLanguage { return a.isForOneLanguage }
-                return left.offset < right.offset
-            }.map(\.element)
-        }
+        // This language's own first, then the user's order.
+        byTerm = byTerm.mapValues { $0.filter(\.isForOneLanguage) + $0.filter { !$0.isForOneLanguage } }
+        lengths = lengths.mapValues { $0.sorted(by: >) }
     }
 
-    public var isEmpty: Bool { byFirst.isEmpty }
+    public var isEmpty: Bool { byTerm.isEmpty }
 
     /// For a text that is one term and nothing else, such as a button. A colon or dots after it stay.
     public func answer(for text: String) -> Answer? {
         guard !isEmpty else { return nil }
         let letters = Self.letters(of: text)
+        // The entry may have its own dots: "Save As…".
+        if let entry = entry(in: letters, letters.lowercased, at: 0, where: { $0 == letters.count }) {
+            return entry.isKept ? .keep : .translation(entry.translation)
+        }
         var end = letters.count
         while end > 0, ":：….".contains(letters[end - 1]) { end -= 1 }
         let tail = String(letters[end...])
         // One full stop ends a sentence; three are dots.
         guard ["", ":", "：", "…", "..."].contains(tail) else { return nil }
         let body = Array(letters[..<end]).trimmed
-        guard let entry = entry(in: body, at: 0, where: { $0 == body.count }) else { return nil }
+        guard let entry = entry(in: body, body.lowercased, at: 0, where: { $0 == body.count }) else { return nil }
         return entry.isKept ? .keep : .translation(entry.translation + tail)
     }
 
     /// The terms inside a longer text, in its order, each once.
     public func terms(in text: String) -> [GlossaryTerm] {
         guard !isEmpty else { return [] }
-        let letters = Self.letters(of: text)
+        let letters = Self.letters(of: text), small = letters.lowercased
         lazy var borders = Borders(letters, words)
         var found: [GlossaryTerm] = [], index = 0
         while index < letters.count, found.count < Self.maxTerms {
-            guard byFirst[letters[index].lowercased()] != nil, borders.canStart(at: index),
-                let entry = entry(in: letters, at: index, isInside: true, where: { borders.canEnd(at: $0, from: index) })
+            guard lengths[small[index]] != nil, borders.canStart(at: index),
+                let entry = entry(in: letters, small, at: index, isInside: true, where: { borders.canEnd(at: $0, from: index) })
             else {
                 index += 1
                 continue
@@ -98,19 +100,32 @@ public struct GlossaryIndex: Sendable {
         return found
     }
 
-    /// The best entry that starts at `start` and ends where `fits` allows.
-    private func entry(in letters: [Character], at start: Int, isInside: Bool = false, where fits: (Int) -> Bool) -> Entry? {
-        guard start < letters.count, let entries = byFirst[letters[start].lowercased()] else { return nil }
-        var best: Entry?
-        for entry in entries where !(isInside && entry.isForWholeTextOnly) {
-            if let best, best.letters.count > entry.letters.count { break }
-            let end = start + entry.letters.count
-            guard end <= letters.count, fits(end) else { continue }
-            let part = letters[start..<end]
-            if part.elementsEqual(entry.letters) { return entry }
-            if best == nil, let anyCase = entry.anyCase, part.lazy.map({ $0.lowercased() }).elementsEqual(anyCase) { best = entry }
+    /// The best entry that starts at `start` and ends where `fits` allows: the longest, then the one with the same
+    /// capitals.
+    private func entry(
+        in letters: [Character], _ small: [String], at start: Int, isInside: Bool = false, where fits: (Int) -> Bool
+    ) -> Entry? {
+        guard start < letters.count, let lengths = lengths[small[start]] else { return nil }
+        for length in lengths where start + length <= letters.count {
+            let part = start..<start + length
+            let known = (byTerm[small[part].joined()] ?? []).filter { !(isInside && $0.isForWholeTextOnly) }
+            guard let best = known.first(where: { letters[part].elementsEqual($0.letters) }) ?? known.first(where: \.isAnyCase) else { continue }
+            if fits(part.upperBound) { return best }
         }
-        return best
+        return nil
+    }
+
+    /// Whether `term`, as `terms(in:)` found it in a longer text, is in this part of it.
+    public static func has(_ term: GlossaryTerm, in part: String) -> Bool {
+        let letters = letters(of: part), wanted = Self.letters(of: term.term)
+        guard !wanted.isEmpty, letters.count >= wanted.count else { return false }
+        var borders = Borders(letters, NoWordSplitter())
+        return (0...letters.count - wanted.count).contains { start in
+            let end = start + wanted.count
+            guard letters[start..<end].elementsEqual(wanted) else { return false }
+            // Without spaces only the word lists can tell, and those were asked about the whole text.
+            return borders.isOpen(at: start) || borders.isOpen(at: end - 1) || (borders.canStart(at: start) && borders.canEnd(at: end, from: start))
+        }
     }
 
     /// One way of writing: composed accents, single spaces, no full-width letters.
@@ -134,6 +149,11 @@ private struct Borders {
         scripts = letters.map { $0.unicodeScalars.lazy.compactMap { TextScript(letter: $0) }.first }
     }
 
+    func isOpen(at index: Int) -> Bool { scripts[index]?.joinsWithoutSpaces == true }
+
+    /// The letters that follow, up to the next space or sign.
+    private func word(from index: Int) -> String { String((index..<letters.count).prefix(while: isWordPart).map { letters[$0] }) }
+
     private func isWordPart(_ index: Int) -> Bool {
         letters.indices.contains(index) && (letters[index].isLetter || letters[index].isNumber || scripts[index] != nil)
     }
@@ -141,11 +161,15 @@ private struct Borders {
     mutating func canStart(at index: Int) -> Bool {
         // "pre-report", "my_report" and "/report" are other words, or no words at all.
         if index > 0, "-_./\\@&‐‑".contains(letters[index - 1]), index == 1 || !letters[index - 2].isWhitespace { return false }
+        // What is left of "is", "are" and so on. After "l'" in French begins a new word.
+        if index > 0, letters[index - 1] == "'", isWordPart(index - 2), ["s", "t", "re", "ve", "ll", "d", "m"].contains(word(from: index).lowercased()) { return false }
         return isBorder(index)
     }
 
     mutating func canEnd(at index: Int, from start: Int) -> Bool {
         if index < letters.count, "-_./\\@&‐‑".contains(letters[index]), isWordPart(index + 1) { return false }
+        // "won't" isn't about the Korean won; "the report's" is about the report.
+        if index < letters.count, letters[index] == "'", isWordPart(index + 1), word(from: index + 1).lowercased() != "s" { return false }
         if index < letters.count, scripts[index] == .hangul { return isParticle(from: index, after: start) }
         return isBorder(index)
     }
@@ -169,13 +193,31 @@ private struct Borders {
         let rest = String(letters[index...].prefix { $0.unicodeScalars.first.flatMap { TextScript(letter: $0) } == .hangul })
         // 회의 is a meeting, not 회 with a particle.
         guard index - start >= 2 || scripts[index - 1] != .hangul else { return false }
-        return Self.areParticles(Substring(rest), 3)
+        return Self.areParticles(Substring(rest), after: letters[index - 1], 3)
     }
 
-    private static func areParticles(_ text: Substring, _ depth: Int) -> Bool {
-        if text.isEmpty { return true }
+    private static func areParticles(_ text: Substring, after previous: Character, _ depth: Int) -> Bool {
+        guard let last = text.last else { return true }
         guard depth > 0 else { return false }
-        return (1...min(4, text.count)).contains { particles.contains(String(text.prefix($0))) && areParticles(text.dropFirst($0), depth - 1) }
+        return (1...min(4, text.count)).contains { length in
+            let particle = text.prefix(length)
+            return particles.contains(String(particle)) && fits(String(particle), after: previous)
+                && areParticles(text.dropFirst(length), after: particle.last ?? last, depth - 1)
+        }
+    }
+
+    /// Many particles have two forms, one after a consonant and one after a vowel. 전문가, an expert, is not 전문
+    /// with a particle: that would be 전문이. After letters of other scripts either form will do.
+    private static func fits(_ particle: String, after previous: Character) -> Bool {
+        guard let value = previous.unicodeScalars.first?.value, (0xAC00...0xD7A3).contains(value) else { return true }
+        // 0 is none, 8 is ㄹ.
+        let final = (value - 0xAC00) % 28
+        if particle.hasPrefix("으로") { return final != 0 && final != 8 }
+        if ["로", "로서", "로써"].contains(particle) { return final == 0 || final == 8 }
+        if ["은", "이", "을", "과", "이랑", "이나", "이라도", "이란", "이요"].contains(particle) { return final != 0 }
+        if ["는", "가", "를", "와", "랑", "나", "라도", "란"].contains(particle) { return final == 0 }
+        // 한국인 is a Korean person.
+        return particle != "인"
     }
 
     private static let particles: Set<String> = [
@@ -186,6 +228,8 @@ private struct Borders {
 }
 
 extension [Character] {
+    fileprivate var lowercased: [String] { map { $0.lowercased() } }
+
     fileprivate var trimmed: [Character] {
         guard let first = firstIndex(where: { !$0.isWhitespace }), let last = lastIndex(where: { !$0.isWhitespace }) else { return [] }
         return Array(self[first...last])

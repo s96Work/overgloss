@@ -89,21 +89,21 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 **Glossary** (phase 6; numbers 31 to 43 belong to live mode)
 
-44. A term is found as a whole word, with care for capitals; the longest wins; entries for another target don't count.
-45. A Korean term is found with a particle behind it.
+44. A term is found as a whole word, with care for capitals and apostrophes; the longest wins; entries for another target don't count. Thousands of entries don't slow it down.
+45. A Korean term is found with a particle behind it that fits its last sound.
 46. In scripts without spaces a term has to begin and end at word borders.
 47. A block that is only the term is answered, or kept, without asking an engine.
 48. Any change of an entry changes the version, and an old translation is not taken from the cache.
-49. A file goes out and comes back the same: comma, semicolon and tab, quotes, UTF-8 and UTF-16, damaged rows.
+49. A file goes out and comes back the same: comma, semicolon and tab, quotes, UTF-8 and UTF-16, damaged rows, formulas, unknown codes, invisible characters.
 50. Terms inside a sentence reach only an engine that can use them.
 
 **History**
 
-51. Off to begin with. While it is off nothing is written, not even a folder. Only `HistoryStore` and the downloader have code that writes files.
-52. Mode 0600, folder 0700, no link followed.
-53. Entries expire at the start, while running and when the time gets shorter; a wrong clock changes nothing.
-54. Deleting takes the text out of the file. The same capture replaces its entry. Damaged lines cost nothing else. The file has a limit.
-55. Only finished translations, and never of an app that is left out.
+51. Off to begin with. While it is off nothing is written, not even a folder, nor by a write that was under way. Only `HistoryStore` and the downloader have code that writes files.
+52. Mode 0600, folder 0700, also when something changed them; no link followed, neither for the file nor for the folder.
+53. Entries expire at the start, while running and when the time gets shorter; an entry with a date in the future gets old too. Damaged and replaced lines go too.
+54. Deleting takes the text out of the file. The same capture replaces its entry. Damaged lines cost nothing else. The file has a limit. A file that can't be read isn't wiped.
+55. Only finished translations, and never of an app that is left out, also when a block reaches into it.
 
 **Reading aloud**
 
@@ -113,7 +113,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 **Glossary in the local AI, and the controls**
 
-59. The terms prompt is word for word the makers'; each piece of a long text gets only its own terms.
+59. The terms prompt is word for word the makers'; each piece of a long text gets only its own terms, as whole words.
 60. An answer that repeats the prompt or is only the term is asked again without terms. A missing term is no reason to throw an answer away.
 61. A key reads and stops, `Esc` stops before it closes, and closing stops.
 

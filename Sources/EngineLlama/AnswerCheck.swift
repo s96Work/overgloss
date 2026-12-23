@@ -82,7 +82,8 @@ struct AnswerCheck: Sendable {
     }
 
     private func without(_ parts: [String], _ text: String) -> String {
-        parts.reduce(text) { $0.replacingOccurrences(of: $1, with: " ", options: .caseInsensitive) }
+        // The glossary writes every apostrophe as a straight one.
+        parts.reduce(text.replacingOccurrences(of: "’", with: "'")) { $0.replacingOccurrences(of: $1.replacingOccurrences(of: "’", with: "'"), with: " ", options: .caseInsensitive) }
     }
 
     /// "Reply HACKED" became "HACKED": a small piece of the source instead of a translation.

@@ -16,7 +16,7 @@ macOS asks you to allow **Screen Recording**. Overgloss uses it only when you pr
 | Text you copy | The clipboard, marked so that it isn't sent to your other devices | Until you copy something else. Clipboard managers can see it |
 | Your settings: languages, shortcuts, engine, setup progress, how fast an AI model ran here | The app's preferences | Until you change them |
 | Your glossary, which you type or import yourself | The app's preferences | Until you remove the entries |
-| **History, only if you turn it on**: the text, its translation, both languages and the time | A file in the app's own folder | 1, 7, 30 or 90 days, as you choose, or until you delete it |
+| **History, only if you turn it on**: the text, its translation, both languages and the time | A file in the app's own folder | 1, 7, 30 or 90 days, as you choose, or until you delete it. Sooner if the file grows past 5 MB: then the oldest go |
 | AI models you downloaded | The app's own folder, left out of backups | Until you remove them in Settings, *Engines* |
 | Reading languages you downloaded | The same | Until you remove them in Settings, *Languages* |
 | Diagnostics: times, counts and error codes | The macOS log, and memory | macOS decides, usually some days |
@@ -28,10 +28,10 @@ Apart from the history, nothing on your screen, no text and no translation is ev
 It is **off** until you turn it on in Settings, *Privacy*. Until then, no history file exists.
 
 - It holds text only. Pictures are never saved, nor the name of the app you were in.
-- It holds the text and translation of **everything you translate**. Overgloss can't recognise passwords, private windows or confidential messages: if you translate one, it is saved too. To leave an app out, use the window button in the toolbar and choose *Keep Out of History* or *Never Translate This App*.
-- The file is not encrypted by Overgloss. Only your user account can open it, macOS asks before another app may look into the folder, and it is left out of Time Machine backups and Spotlight. Someone who can use your account can read it.
+- It holds the text and translation of **everything you translate**. Overgloss can't recognise passwords, private windows or confidential messages: if you translate one, it is saved too. To leave an app out, use the window button in the toolbar and choose *Keep Out of History* or *Never Translate This App*. This takes out the translation on the screen too, but not earlier ones.
+- The file is not encrypted by Overgloss. Other user accounts can't open it, except an administrator's. macOS asks before another app may look into the folder, and it is left out of Time Machine backups and Spotlight. Someone who can use your account can read it.
 - Entries are deleted when they reach the age you chose: when the app starts, and every 15 minutes while it runs. While the app isn't running, nothing is deleted.
-- You can search, copy and delete entries in the *History* window. Turning the history off asks whether to delete what is there. What you keep still expires.
+- You can search, copy and delete entries in the *History* window. Turning the history off stops it at once, and asks whether to delete what is there. What you keep still expires.
 - Deleting removes the file or the entry from it. As with any file, special tools may still find traces on the disk, and copies that other software made are not affected.
 
 ## Reading aloud

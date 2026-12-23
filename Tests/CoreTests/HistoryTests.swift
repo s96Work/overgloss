@@ -125,6 +125,8 @@ struct HistoryTests {
         store.record(bench.entry("셋", "Three"))
         bench.pass(days: 2)
         store.policy.days = 1
+        #expect(store.entries().isEmpty)
+        store.expire()
         #expect(bench.names == [])
     }
 
@@ -213,6 +215,101 @@ struct HistoryTests {
         // The app itself isn't written down.
         let entry = try #require(HistoryEntry(snapshot, date: Date(), rules: []))
         #expect(!String(decoding: try JSONEncoder().encode(entry), as: UTF8.self).contains("notes"))
+    }
+
+    @Test("51: once it is switched off, nothing arrives any more, not even what was being written")
+    func switchedOffMeanwhile() async {
+        for _ in 0..<30 {
+            let bench = Bench(), store = bench.store()
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0..<4 { group.addTask { for _ in 0..<40 { store.record(bench.entry()) } } }
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(1))
+                    store.policy.isOn = false
+                    let size = bench.text?.utf8.count
+                    try? await Task.sleep(for: .milliseconds(5))
+                    #expect(bench.text?.utf8.count == size)
+                }
+            }
+        }
+    }
+
+    @Test("52: a link in place of the folder is not followed either")
+    func linkedFolder() throws {
+        let bench = Bench(), store = bench.store(), files = FileManager.default
+        let other = bench.folder.deletingLastPathComponent().appendingPathComponent("Shared")
+        try files.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: other.appendingPathComponent("history.jsonl"))
+        try files.createSymbolicLink(at: bench.folder, withDestinationURL: other)
+        #expect(store.record(bench.entry()))
+        #expect(try files.contentsOfDirectory(atPath: other.path) == ["history.jsonl"])
+        #expect(files.contents(atPath: other.appendingPathComponent("history.jsonl").path) == Data("mine".utf8))
+        #expect(try files.attributesOfItem(atPath: bench.folder.path)[.type] as? FileAttributeType == .typeDirectory)
+        #expect(store.entries().count == 1)
+    }
+
+    @Test("52: rights that something else opened up are closed again")
+    func openedUp() throws {
+        let bench = Bench(), store = bench.store(), files = FileManager.default
+        store.record(bench.entry())
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bench.folder.path)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: bench.file.path)
+        store.record(bench.entry("둘", "Two"))
+        func mode(_ url: URL) throws -> Int { try #require(try files.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber).intValue & 0o777 }
+        #expect(try mode(bench.file) == 0o600)
+        #expect(try mode(bench.folder) == 0o700)
+    }
+
+    @Test("53: a damaged line and an entry that was replaced don't outlive the others")
+    func leftovers() throws {
+        let bench = Bench(), store = bench.store(), id = UUID()
+        store.record(bench.entry("비밀", "Secret", id: id))
+        store.record(bench.entry("하나", "One", id: id))
+        let handle = try FileHandle(forWritingTo: bench.file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(#"{"id":"half of a password"#.utf8))
+        try handle.close()
+        store.expire()
+        #expect(bench.text?.contains("Secret") == false && bench.text?.contains("password") == false)
+        #expect(store.entries().map(\.items[0].translation) == ["One"])
+        // Nothing to do: the file isn't written again and again.
+        let before = try FileManager.default.attributesOfItem(atPath: bench.file.path)[.systemFileNumber] as? NSNumber
+        store.expire()
+        #expect(try FileManager.default.attributesOfItem(atPath: bench.file.path)[.systemFileNumber] as? NSNumber == before)
+    }
+
+    @Test("54: a file that can't be read right now is not taken for an empty one")
+    func unreadable() throws {
+        let bench = Bench(), store = bench.store()
+        // Reading a folder fails, for any user.
+        try FileManager.default.createDirectory(at: bench.file, withIntermediateDirectories: true)
+        #expect(!store.expire())
+        #expect(!store.delete([UUID()]))
+        #expect(bench.names == ["history.jsonl"])
+        #expect(store.deleteAll() && !FileManager.default.fileExists(atPath: bench.folder.path))
+    }
+
+    @Test("55: a block that reaches into an app that is left out isn't kept, wherever its middle is")
+    func straddling() throws {
+        var snapshot = JobSnapshot(generation: 1, target: .english)
+        let shot = picture()
+        snapshot.images = [
+            CapturedImage(
+                source: shot.source, placement: shot.placement,
+                windows: [AppArea(frame: CGRect(x: 0, y: 0, width: 800, height: 100), app: "bank"), AppArea(frame: CGRect(x: 0, y: 100, width: 800, height: 700), app: "notes")])
+        ]
+        let lines = [(80.0, "잔액 1,234원"), (110.0, "메모"), (140.0, "메모 둘")].map { TextLine(text: $0.1, box: CGRect(x: 10, y: $0.0, width: 300, height: 18)) }
+        let block = TextBlock(id: 1, lines: lines, text: "잔액 1,234원 메모 메모 둘", box: CGRect(x: 10, y: 80, width: 300, height: 78))
+        snapshot.blocks = [BlockState(block: block, status: .translated("Balance", .apple))]
+        #expect(HistoryEntry(snapshot, date: Date(), rules: []) != nil)
+        #expect(HistoryEntry(snapshot, date: Date(), rules: [AppRule(app: "bank", isKeptOutOfHistory: true)]) == nil)
+        // Two windows side by side, and one line read across both.
+        snapshot.images = [
+            CapturedImage(
+                source: shot.source, placement: shot.placement,
+                windows: [AppArea(frame: CGRect(x: 0, y: 0, width: 100, height: 800), app: "bank"), AppArea(frame: CGRect(x: 100, y: 0, width: 700, height: 800), app: "notes")])
+        ]
+        #expect(HistoryEntry(snapshot, date: Date(), rules: [AppRule(app: "bank", isKeptOutOfHistory: true)]) == nil)
     }
 
     @Test("55: search works as in the side panel")

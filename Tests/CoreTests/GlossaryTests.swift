@@ -78,6 +78,42 @@ struct GlossaryTests {
         #expect(found("PDF를 여세요", glossary(("PDF", "PDF file")), into: "en") == ["PDF file"])
     }
 
+    @Test("44: a word before an apostrophe is another word, except with the 's of a possessor", arguments: [
+        ("I won't pay", "won", false), ("I won’t pay", "won", false), ("We're done", "re", false), ("You can’t", "can", false),
+        ("The report's author", "report", true), ("the reports’ author", "reports", true), ("l’école est fermée", "école", true),
+        ("'report'", "report", true), ("‘report’", "report", true), ("Pay 5 won", "won", true),
+    ])
+    func apostrophes(text: String, term: String, isFound: Bool) {
+        #expect(found(text, glossary((term, "x"))) == (isFound ? ["x"] : []))
+    }
+
+    @Test("44: words of other languages", arguments: [
+        ("Werkbank öffnen", "Werk", false), ("Das Werk öffnen", "Werk", true), ("Straße", "straße", true), ("চালান খুলুন", "চালান", true),
+        ("চালানের তারিখ", "চালান", false), ("C++ and C", "C++", true), ("Open the file", "", false), ("設定(せってい)", "設定", true),
+    ])
+    func scripts(text: String, term: String, isFound: Bool) {
+        #expect(found(text, glossary((term, "x"))) == (isFound ? ["x"] : []))
+    }
+
+    @Test("45: a particle has to fit the sound before it, so that 전문가 is not 전문 with a particle", arguments: [
+        ("전문가에게 문의", "전문", false), ("한국인 사용자", "한국", false), ("건축가", "건축", false), ("파일로 저장", "파일", true),
+        ("폴더로 이동", "폴더", true), ("폴더를 열기", "폴더", true), ("파일이 없습니다", "파일", true), ("파일들은", "파일", true),
+        ("설정으로 이동", "설정", true), ("설정로", "설정", false), ("폴더에서는", "폴더", true), ("폴더에서은", "폴더", false), ("앱으로만", "앱", false),
+    ])
+    func soundOfParticles(text: String, term: String, isFound: Bool) {
+        #expect(found(text, glossary((term, "x")), into: "en") == (isFound ? ["x"] : []))
+    }
+
+    @Test("44: thousands of entries that begin alike don't hold up a translation")
+    func many() {
+        let index = GlossaryIndex(Glossary((0..<Glossary.maxEntries).map { GlossaryEntry(term: "term number \($0)", translation: "x") }), target: tag("de"))
+        let text = String(repeating: "the time to talk ", count: 700)
+        let start = ContinuousClock.now
+        #expect(index.terms(in: text).isEmpty)
+        // It took 20 seconds in a debug build.
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
     @Test("46: without spaces, the word splitter decides")
     func splitter() {
         let kyoto = glossary(("京都", "Kyoto"))
@@ -110,6 +146,15 @@ struct GlossaryTests {
         #expect(index.answer(for: "Save as PDF") == nil)
         #expect(index.answer(for: "Save as?") == nil)
         #expect(index.terms(in: "Quit Overgloss") == [GlossaryTerm(term: "Overgloss", translation: "Overgloss")])
+    }
+
+    @Test("47: an entry may end with dots or a colon itself, as buttons do")
+    func ownDots() {
+        let index = GlossaryIndex(glossary(("Save As…", "Sichern unter …"), ("Name:", "Bezeichnung:"), ("Inc.", "GmbH")), target: tag("de"))
+        #expect(index.answer(for: "Save As…") == .translation("Sichern unter …"))
+        #expect(index.answer(for: "Name:") == .translation("Bezeichnung:"))
+        #expect(index.answer(for: "Inc.") == .translation("GmbH"))
+        #expect(index.answer(for: "Name") == nil)
     }
 
     @Test("48: the version follows what the entries say, and nothing else")
@@ -183,6 +228,35 @@ struct GlossaryFileTests {
         #expect(result.entries.map(\.term) == ["Save", "OverglossX"])
         #expect(result.entries.map(\.isKept) == [false, true])
         #expect(result.skipped == 3)
+    }
+
+    @Test("49: a spreadsheet must not run an entry as a formula, and it comes back as it was", arguments: [GlossaryFile.Kind.csv, .tsv])
+    func formulas(kind: GlossaryFile.Kind) throws {
+        let texts = ["=HYPERLINK(\"x\",\"y\")", "+1 day", "-v", "@name", "'quoted'", "'=x", "''-y", "a=b"]
+        let data = GlossaryFile.write(Glossary(texts.map { GlossaryEntry(term: $0, translation: "\($0) 2") }), as: kind)
+        for row in String(decoding: data, as: UTF8.self).split(separator: "\r\n") {
+            for cell in row.split(separator: kind == .csv ? "," : "\t") {
+                #expect(!"=+-@".contains(cell.drop { $0 == "\"" || $0 == "\u{FEFF}" }.first ?? "x"), "\(row)")
+            }
+        }
+        let back = try GlossaryFile.read(data).entries
+        #expect(back.map(\.term) == texts)
+        #expect(back.map(\.translation) == texts.map { "\($0) 2" })
+    }
+
+    @Test("49: a code that is no language is counted, not kept for a language that never comes")
+    func codes() throws {
+        let result = try GlossaryFile.read(Data("a,1x,jp\nb,1x,cn\nc,1x,xx\nd,1x,ko\ne,1x,kor\nf,1x,zh-Hant\ng,1x,pt_br\nh,1x,fil\ni,1x,KO\n".utf8))
+        #expect(result.entries.map { $0.target?.bcp47 } == ["ko", "ko", "zh-Hant", "pt-BR", "fil", "ko"])
+        #expect(result.skipped == 3)
+    }
+
+    @Test("49: characters nobody sees don't come in with a file")
+    func invisible() throws {
+        let entries = try read("sa\u{202E}ve,\u{1B}[31mSich\u{0007}ern\u{2066}\n\u{FEFF}Zero,می\u{200C}خواهم")
+        #expect(entries.map(\.term) == ["save", "Zero"])
+        // A joiner belongs to the spelling of Persian and Hindi.
+        #expect(entries.map(\.translation) == ["[31mSichern", "می\u{200C}خواهم"])
     }
 
     @Test("49: something that isn't a list is refused")

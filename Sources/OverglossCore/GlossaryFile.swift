@@ -15,7 +15,7 @@ public enum GlossaryFile {
 
         public var userMessage: String {
             switch self {
-            case .notText: "This isn’t a text file. In your spreadsheet app, export the list as CSV or TSV."
+            case .notText: "Overgloss can’t read this file. In your spreadsheet app, save the list as “CSV UTF-8” or as Unicode text, then import that."
             case .tooLarge: "This file is too large for a glossary."
             case .noEntries: "No entries found. Put the term in the first column and its translation in the second."
             }
@@ -33,7 +33,7 @@ public enum GlossaryFile {
     private static let header = ["term", "translation", "language", "use"]
 
     public static func write(_ glossary: Glossary, as kind: Kind) -> Data {
-        let rows = glossary.entries.filter(\.isUsable).map(\.tidy).map { [$0.term, $0.translation, $0.target?.bcp47 ?? "", $0.isForWholeTextOnly ? "whole" : ""] }
+        let rows = glossary.entries.filter(\.isUsable).map(\.tidy).map { [marked($0.term), marked($0.translation), $0.target?.bcp47 ?? "", $0.isForWholeTextOnly ? "whole" : ""] }
         let text = ([header] + rows).map { row in
             row.map { cell in
                 let needsQuotes = cell.contains { $0 == kind.separator || $0 == "\"" || $0.isNewline }
@@ -52,12 +52,12 @@ public enum GlossaryFile {
         rows.removeAll { $0.allSatisfy(\.isEmpty) }
         var entries: [GlossaryEntry] = [], skipped = 0
         for row in rows {
-            let code = row.count > 2 ? row[2] : ""
-            var entry = GlossaryEntry(term: row[0], translation: row.count > 1 ? row[1] : "", target: code.isEmpty ? nil : LanguageTag(bcp47: code))
+            let code = row.count > 2 ? row[2] : "", target = language(code)
+            var entry = GlossaryEntry(term: unmarked(row[0]), translation: row.count > 1 ? unmarked(row[1]) : "", target: target)
             entry.isForWholeTextOnly = row.count > 3 && row[3].lowercased() == "whole"
             entry = entry.tidy
             entry.isKept = entry.term == entry.translation
-            if entry.isUsable, code.isEmpty || isLanguage(code) { entries.append(entry) } else { skipped += 1 }
+            if entry.isUsable, code.isEmpty || target != nil { entries.append(entry) } else { skipped += 1 }
         }
         guard !entries.isEmpty else { throw .noEntries }
         return Content(entries: entries, skipped: skipped)
@@ -69,9 +69,24 @@ public enum GlossaryFile {
             && ["translation", "target", "target term"].contains(names[1])
     }
 
-    private static func isLanguage(_ code: String) -> Bool {
-        let first = code.split { $0 == "-" || $0 == "_" }.first ?? ""
-        return (2...3).contains(first.count) && code.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_".contains($0)) }
+    /// Spreadsheets run a cell that starts with one of these as a formula, and an imported list may hold any text.
+    /// An apostrophe before it says that it is text. Reading takes that one away again.
+    private static func isFormula(_ cell: String) -> Bool {
+        cell.first { $0 != "'" }.map { "=+-@＝＋－＠".contains($0) } == true
+    }
+    private static func marked(_ cell: String) -> String { isFormula(cell) ? "'\(cell)" : cell }
+    private static func unmarked(_ cell: String) -> String { cell.first == "'" && isFormula(cell) ? String(cell.dropFirst()) : cell }
+
+    /// Nil for a code that is no language, such as "jp" for Japanese. "kor" becomes "ko".
+    private static func language(_ code: String) -> LanguageTag? {
+        let parts = code.split(separator: "-").flatMap { $0.split(separator: "_") }
+        guard let first = parts.first, (2...3).contains(first.count),
+            code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_".contains($0)) })
+        else { return nil }
+        let known = Locale.LanguageCode(LanguageTag(bcp47: String(first)).languageCode)
+        guard known.isISOLanguage else { return nil }
+        let short = first.count == 3 ? Locale.LanguageCode(first.lowercased()).identifier(.alpha2) : nil
+        return LanguageTag(bcp47: ([short.map { $0[...] } ?? first] + parts.dropFirst()).joined(separator: "-"))
     }
 
     /// UTF-8, or UTF-16 as Excel writes "Unicode text". Anything else would be a guess.

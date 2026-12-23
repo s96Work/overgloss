@@ -126,7 +126,8 @@ struct HistoryView: View {
         } else {
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    // Lazy, because ⌘A can choose thousands.
+                    LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(chosen) { entry in
                             ForEach(Array(entry.items.enumerated()), id: \.offset) { _, item in
                                 VStack(alignment: .leading, spacing: 3) {

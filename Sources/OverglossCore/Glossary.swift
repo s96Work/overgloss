@@ -48,6 +48,15 @@ public struct GlossaryEntry: Sendable, Equatable, Codable, Identifiable {
         return entry
     }
 
+    /// Characters a file can bring along unseen: control codes, marks that turn the writing direction around, and
+    /// spaces without a width. The joiners stay, because Persian and Hindi are spelled with them.
+    private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0xAD, 0x200B, 0x2060, 0xFEFF, 0x202A...0x202E, 0x2066...0x2069: true
+        default: scalar.properties.generalCategory == .control && !scalar.properties.isWhitespace
+        }
+    }
+
     /// False for a row the user is still filling in.
     public var isUsable: Bool {
         let entry = tidy
@@ -57,7 +66,9 @@ public struct GlossaryEntry: Sendable, Equatable, Codable, Identifiable {
     }
 
     private static func tidy(_ text: String) -> String {
-        text.precomposedStringWithCanonicalMapping.split { $0.isWhitespace || $0.isNewline }.joined(separator: " ")
+        var text = text
+        text.unicodeScalars.removeAll(where: isInvisible)
+        return text.precomposedStringWithCanonicalMapping.split { $0.isWhitespace || $0.isNewline }.joined(separator: " ")
     }
 }
 

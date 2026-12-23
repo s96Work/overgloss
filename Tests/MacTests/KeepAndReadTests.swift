@@ -188,6 +188,51 @@ extension WindowTests {
             #expect(model.history.entries.isEmpty)
         }
 
+        @Test("53: what got too old goes when the app starts and when the time gets shorter, without holding up the app")
+        func expiring() async throws {
+            defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+            let old = HistoryStore(folder: folder, policy: HistoryPolicy(isOn: true, days: 90))
+            func add(_ days: Double, _ text: String) {
+                old.record(HistoryEntry(
+                    date: Date(timeIntervalSinceNow: -days * 86_400), source: .korean, target: .english, items: [HistoryItem(original: text, translation: text)]))
+            }
+            add(40, "Forty")
+            for number in 0..<5000 { add(10, "Ten \(number)") }
+            add(2, "Two")
+            let clock = ContinuousClock(), start = clock.now
+            let model = try await makeModel { $0.history = HistoryPolicy(isOn: true, days: 30) }
+            print("HISTORY model with 5,000 entries: \(clock.now - start)")
+            await model.history.settle()
+            #expect(old.entries().count == 5001)
+            let change = clock.measure { model.settings.history.days = 7 }
+            #expect(change < .milliseconds(100), "\(change)")
+            await model.history.settle()
+            #expect(old.entries().map(\.items[0].original) == ["Two"])
+            model.settings.history.isOn = false
+            model.history.record(Self.entries[0])
+            await model.history.settle()
+            #expect(old.entries().count == 1)
+        }
+
+        @Test("54: everything chosen at once is still shown at once")
+        func manyChosen() async throws {
+            defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+            let model = try await makeModel { $0.history = HistoryPolicy(isOn: true, days: 90) }
+            let store = HistoryStore(folder: folder, policy: HistoryPolicy(isOn: true, days: 90))
+            for number in 0..<5000 {
+                store.record(HistoryEntry(date: Date(), source: .korean, target: .english, items: [HistoryItem(original: "저장 \(number)", translation: "Save \(number)")]))
+            }
+            model.history.open()
+            await model.history.settle()
+            #expect(model.history.visible.count == 5000)
+            model.history.selection = Set(model.history.entries.map(\.id))
+            let shown = try ContinuousClock().measure {
+                try keep(HistoryView(model: model, openSettings: {}), "window-history-all-light", false, size: CGSize(width: 720, height: 460))
+            }
+            print("HISTORY 5,000 chosen entries shown: \(shown)")
+            #expect(shown < .seconds(10))
+        }
+
         private static let entries = [
             HistoryEntry(
                 date: Date(timeIntervalSinceNow: -90_000), source: .japanese, target: .english,
@@ -336,6 +381,16 @@ extension WindowTests {
             #expect(others == 1)
             try await Task.sleep(for: .seconds(1))
             #expect(ends == 1 && others == 1)
+
+            // Stopping and starting quickly: the late news about the old texts must not end the new one.
+            for round in 0..<10 {
+                var isOver = false
+                speaker.speak(plan.utterances) { isOver = true }
+                try await Task.sleep(for: .milliseconds(150))
+                #expect(!isOver, "round \(round)")
+                speaker.stop()
+                #expect(isOver)
+            }
         }
     }
 }

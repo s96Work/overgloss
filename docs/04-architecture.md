@@ -315,7 +315,7 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 |---|---|---|
 | D38 | With Apple Translation, a glossary entry counts only when it is the whole block | Apple has no way to pass terms. Putting them in afterwards breaks endings, particles and word order, and a wrong word inside a sentence is worse than none |
 | D39 | The local AI gets terms through its makers' own prompt, and may ignore them | See the [measurements](06-technical-design.md#glossary). An answer without the term is kept: the word may only have changed its ending. It uses a term also where the word means something else, so an entry can be for whole texts only |
-| D40 | The history is a plain JSON text file, not a database | A few thousand entries need no index, and anyone can check what is in it |
+| D40 | The history is a plain JSON text file, not a database | Reading all of a full file takes half a second, away from the main thread, so it needs no index, and anyone can check what is in it |
 | D41 | The history has its own window, not a place in the overlay | The overlay goes away with a click, and holds one capture |
 | D42 | Only Apple's voices read aloud, and never the Personal Voice | The text stays with the system |
 
