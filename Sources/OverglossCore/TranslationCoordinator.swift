@@ -224,7 +224,7 @@ public actor TranslationCoordinator {
         }
     }
 
-    nonisolated static func withColors(
+    private nonisolated static func withColors(
         _ batch: RecognitionBatch, from image: CapturedImage
     ) -> RecognitionBatch {
         let lines = batch.added.filter { !image.isOnDock($0.box) }.flatMap { line -> [TextLine] in

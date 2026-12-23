@@ -37,7 +37,7 @@ public struct LiveLayout {
             guard let home = homes[block.id], let box = boxes[block.id] else { continue }
             func step(_ distance: CGFloat) -> CGFloat { (distance * scale).rounded() / scale }
             let moved = block.moved(dx: step(box.minX - home.minX), dy: step(box.minY - home.minY))
-            if canvas.contains(moved.frame), !kept.values.contains(where: { $0.frame.overlaps(moved.frame) }) {
+            if canvas.encloses(moved.frame), !kept.values.contains(where: { $0.frame.overlaps(moved.frame) }) {
                 kept[block.id] = moved
             }
         }

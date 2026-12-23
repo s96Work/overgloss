@@ -51,7 +51,8 @@ struct LiveText {
         var outcome = Outcome()
 
         // 1. Lines whose letters didn't change, whatever was read there now.
-        let unmoved = old.filter { $0.mask?.matches(plane) == true }
+        let verdicts = old.map { $0.mask?.verdict(plane) }
+        let unmoved = zip(old, verdicts).filter { $1 == .same }.map(\.0)
         let steady = unmoved.filter { entry in
             let here = open.filter { Self.isOver($0.box, entry.line.box) }
             return here.isEmpty || Self.isExplained(here, by: unmoved.map(\.line))
@@ -60,7 +61,30 @@ struct LiveText {
         open.removeAll { line in steady.contains { Self.isOver($0.line.box, line.box) } }
         kept += steady.map { Entry(line: $0.line, mask: $0.mask) }
 
-        // 2. The same words, in the same place or somewhere else. The nearest pair first.
+        // 2. Lines that all moved by the same distance, as in a chat. Those whose words were read well say how far,
+        // and the others are found by their letters.
+        for (dx, dy) in Self.steps(from: old.map(\.line), to: open) {
+            var exact = CGPoint(x: dx, y: dy)
+            var moved: [(old: Int, line: TextLine)] = []
+            for (index, entry) in old.enumerated() {
+                guard let mask = entry.mask, let found = mask.find(plane, near: exact, reach: 5) else { continue }
+                exact = found
+                moved.append((index, entry.line.shifted(by: found)))
+            }
+            let places = moved.map(\.line)
+            moved.removeAll { move in
+                let here = open.filter { Self.isOver($0.box, move.line.box) }
+                return !here.isEmpty && !Self.isExplained(here, by: places)
+            }
+            guard !moved.isEmpty else { continue }
+            open.removeAll { line in moved.contains { Self.isOver($0.line.box, line.box) } }
+            kept += moved.map { Entry(line: $0.line, mask: InkMask(of: $0.line.box, colors: $0.line.colors, in: plane)) }
+            let gone = Set(moved.map(\.old))
+            old = old.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
+            outcome.hasChanged = true
+        }
+
+        // 3. The same words, in the same place or somewhere else. The nearest pair first.
         var pairs: [(old: Int, new: Int, distance: CGFloat)] = []
         for (i, entry) in old.enumerated() {
             for (j, line) in open.enumerated() where Self.isSame(entry, line, plane) {
@@ -84,12 +108,14 @@ struct LiveText {
         old = old.enumerated().filter { !usedOld.contains($0.offset) }.map(\.element)
         open = open.enumerated().filter { !usedNew.contains($0.offset) }.map(\.element)
 
-        // 3. One letter differs, and the picture doesn't say whether the text or the reading changed.
+        // 4. One letter differs, and the picture doesn't say whether the text or the reading changed.
         for (index, entry) in old.enumerated().reversed() {
             guard let match = open.firstIndex(where: {
                 Self.isInPlace(entry.line.box, $0.box) && TextLikeness.of(entry.line.text, $0.text) == .close(1)
             }) else { continue }
             let line = open[match]
+            // Its letters are gone, so these are others.
+            if entry.mask?.verdict(plane) == .gone { continue }
             if case .other(let before)? = entry.doubt, TextLikeness.of(before, line.text) == .same { continue }
             open.remove(at: match)
             old.remove(at: index)
@@ -97,18 +123,22 @@ struct LiveText {
             outcome.doubtful.append(entry.line.box)
         }
 
-        // 4. New lines.
+        // 5. New lines.
         let added = open.map { line -> Entry in
             let known = recent.last { TextLikeness.of($0, line.text) == .same }
             let line = known.map(line.with(text:)) ?? line
             return Entry(line: line, mask: InkMask(of: line.box, colors: line.colors, in: plane))
         }
 
-        // 5. Lines that weren't read. They are gone when something else is in their place or nothing at all.
+        // 6. Lines that weren't read. They are gone when something else is in their place or nothing at all.
         for entry in old {
             let box = entry.line.box
             let isReplaced = (kept + added).contains { $0.line.box.intersection(box).area > box.area * 0.3 }
-            if isReplaced || entry.doubt == .missing || plane.isFlat(in: box) {
+            let verdict = entry.mask?.verdict(plane)
+            if !isReplaced, verdict == .same || verdict == .covered {
+                // Missed by the reader, but plain to see.
+                kept.append(Entry(line: entry.line, mask: entry.mask))
+            } else if isReplaced || verdict == .gone || entry.doubt == .missing || plane.isFlat(in: box) {
                 outcome.hasChanged = true
                 remember(entry.line.text)
             } else {
@@ -127,7 +157,28 @@ struct LiveText {
         if recent.count > Self.remembered { recent.removeFirst() }
     }
 
+    /// Fills in what was left out while a line might still have turned out to be a known one.
+    mutating func complete(_ change: (inout TextLine) -> Void) {
+        for index in entries.indices { change(&entries[index].line) }
+    }
+
     // MARK: - Comparing
+
+    /// How far lines with the same words moved, the most common distance first. No more than three.
+    private static func steps(from old: [TextLine], to new: [TextLine]) -> [(CGFloat, CGFloat)] {
+        var found: [(x: CGFloat, y: CGFloat, count: Int)] = []
+        for before in old {
+            for now in new where TextLikeness.of(before.text, now.text) == .same {
+                let x = now.box.minX - before.box.minX, y = now.box.midY - before.box.midY
+                if let index = found.firstIndex(where: { abs($0.x - x) < 6 && abs($0.y - y) < 6 }) {
+                    found[index].count += 1
+                } else {
+                    found.append((x, y, 1))
+                }
+            }
+        }
+        return found.filter { abs($0.x) >= 6 || abs($0.y) >= 6 }.sorted { $0.count > $1.count }.prefix(3).map { ($0.x, $0.y) }
+    }
 
     /// Both readings hold the same line, although a letter may have come out differently.
     private static func isSame(_ entry: Entry, _ line: TextLine, _ plane: LumaPlane) -> Bool {
@@ -135,7 +186,7 @@ struct LiveText {
         switch TextLikeness.of(entry.line.text, line.text) {
         case .same: return true
         // It moved, so its letters can't be compared in place. Boxes are off by a few pixels.
-        case .close: return entry.mask?.matches(plane, at: line.box.origin, reach: 3) == true
+        case .close: return entry.mask?.matches(plane, at: line.box.origin, reach: 5) == true
         case .otherNumbers, .different: return false
         }
     }
@@ -158,7 +209,7 @@ struct LiveText {
             guard let first = under.first else { return false }
             let height = min(first.box.width, first.box.height)
             let covered = under.dropFirst().reduce(first.box) { $0.union($1.box) }.insetBy(dx: -height * 0.6, dy: -height * 0.6)
-            guard covered.contains(line.box) else { return false }
+            guard covered.encloses(line.box) else { return false }
             // Part of a line has part of its numbers.
             let known = under.flatMap { TextLikeness.numbers(in: $0.text) }
             return TextLikeness.numbers(in: line.text).allSatisfy(known.contains)

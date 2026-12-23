@@ -75,6 +75,14 @@ public struct LumaPlane: Sendable, Equatable {
     }
 }
 
+extension CGRect {
+    /// Like `contains`, which says no when a side is off by a rounding error.
+    func encloses(_ other: CGRect) -> Bool {
+        let noise: CGFloat = 0.01
+        return minX <= other.minX + noise && minY <= other.minY + noise && maxX >= other.maxX - noise && maxY >= other.maxY - noise
+    }
+}
+
 /// One frame of live mode. Held in memory only, and only the newest one.
 public struct LiveFrame: Sendable {
     public let luma: LumaPlane

@@ -141,7 +141,7 @@ struct LiveModeTests {
         // Something at their end changes all the time, so all four are read again and again.
         var numbers = SeededNumbers(seed: 3), settled = 0
         for step in 0..<240 {
-            await stage.show(lines, size: CGSize(width: 480, height: 200)) { column, _ in column > 42 ? UInt8(numbers.next() % 200) : 20 }
+            await stage.show(lines, size: CGSize(width: 480, height: 200)) { column, _ in column > 45 ? UInt8(numbers.next() % 200) : 20 }
             if step == 20 { settled = stage.draws.count }
         }
         #expect(await stage.session.done.readings > 30)
@@ -346,10 +346,10 @@ final class LiveStage {
     private(set) var now = Duration.zero
     private(set) var draws: [PlannedBlock] = []
     private(set) var moves: [PlannedBlock] = []
-    /// Everything that happened, with the time.
-    private(set) var history: [(time: Duration, change: LiveLayout.Change)] = []
-    /// Time from a reading being due to the end of the reading, as Vision would take.
-    var readingTime = Duration.zero
+    /// What the newest frame shows.
+    private(set) var texts: [ClipText] = []
+    /// Called for everything that changes on the screen.
+    var onChange: (LiveLayout.Change) -> Void = { _ in }
     private let size: CGSize
     private let isOverlayCaptured: Bool
     private let waitsForEngine: Bool
@@ -398,6 +398,7 @@ final class LiveStage {
         }
         now = next
         var texts = texts
+        self.texts = texts
         if isOverlayCaptured {
             let covers = layout.plan.map { block in
                 let box = CGRect(x: block.frame.minX * 2, y: block.frame.minY * 2, width: block.frame.width * 2, height: block.frame.height * 2)
@@ -410,7 +411,7 @@ final class LiveStage {
 
     func update() async {
         for change in layout.update(await session.snapshot, canvas: CGRect(x: 0, y: 0, width: 1000, height: 800)) {
-            history.append((now, change))
+            onChange(change)
             switch change {
             case .draw(let block): draws.append(block)
             case .move(let block): moves.append(block)

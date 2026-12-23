@@ -198,6 +198,11 @@ public actor LiveSession {
             doubtful += outcome.doubtful
             if outcome.hasChanged { hasChanged = true }
         }
+        // Only for lines that are new: this looks far around each of them.
+        text.complete { line in
+            guard line.appearance == nil, let colors = line.colors else { return }
+            line.appearance = AppearanceReader.read(line.box, isVertical: line.isVertical, colors: colors, in: image.source)
+        }
         if !doubtful.isEmpty { settler.lookAgain(after: now) }
         if hasChanged || snapshot.placement == nil { await regroup(image, before) }
         guard age == before else { return }
@@ -232,15 +237,19 @@ public actor LiveSession {
     // MARK: - Reading
 
     private func read(_ area: CGRect, of image: CapturedImage) async throws -> [TextLine] {
-        let isAll = area.contains(CGRect(origin: .zero, size: image.size))
+        let isAll = area.encloses(CGRect(origin: .zero, size: image.size))
         guard let piece = isAll ? image : image.cropped(to: area) else { throw OverglossError.readingFailed }
         var lines: [TextLine] = []
         // All of a reader's batches count as one: a line that is replaced a moment later would flicker.
         for try await batch in recognizer.recognize(piece, hint: preferences.reads) {
             lines.removeAll { line in batch.replacedBoxes.contains { $0.overlaps(line.box) } }
-            lines += TranslationCoordinator.withColors(batch, from: piece).added
+            lines += batch.added.flatMap { line -> [TextLine] in
+                var line = line
+                if line.colors == nil { line.colors = ColorSampler.colors(of: line.box, in: piece.source) }
+                return line.colors.map { WideGaps.split(line, colors: $0, in: piece.source) } ?? [line]
+            }
         }
-        return isAll ? lines : lines.map { $0.shifted(by: area.origin) }
+        return lines.map { isAll ? $0 : $0.shifted(by: area.origin) }.filter { !image.isOnDock($0.box) }
     }
 
     /// Text of an app with the rule "never". Both the windows of now and those of the last reading count,
@@ -285,16 +294,24 @@ public actor LiveSession {
     private func regroup(_ image: CapturedImage, _ before: Int) async {
         let grouped = await grouper.group(text.lines)
         guard age == before else { return }
-        var old = snapshot.blocks
-        let states = grouped.map { block -> BlockState in
+        // The nearest pair first: a chat can say the same thing twice.
+        let old = snapshot.blocks
+        var pairs: [(new: Int, old: Int, distance: CGFloat)] = []
+        for (i, block) in grouped.enumerated() {
+            for (j, state) in old.enumerated() where state.block.text == block.text {
+                pairs.append((i, j, hypot(state.block.box.minX - block.box.minX, state.block.box.minY - block.box.minY)))
+            }
+        }
+        var known: [Int: BlockState] = [:], used: Set<Int> = []
+        for pair in pairs.sorted(by: { $0.distance < $1.distance }) where known[pair.new] == nil && used.insert(pair.old).inserted {
+            known[pair.new] = old[pair.old]
+        }
+        let states = grouped.enumerated().map { index, block -> BlockState in
             var block = block
-            let match = old.indices.filter { old[$0].block.text == block.text }
-                .min { Self.distance(old[$0].block, block) < Self.distance(old[$1].block, block) }
-            if let match {
-                let known = old.remove(at: match)
-                block.id = known.id
-                block.source = known.block.source
-                return BlockState(block: block, status: known.status)
+            if let state = known[index] {
+                block.id = state.id
+                block.source = state.block.source
+                return BlockState(block: block, status: state.status)
             }
             nextID += 1
             block.id = nextID
@@ -311,10 +328,6 @@ public actor LiveSession {
         }
         output.yield(snapshot)
         translateWaiting()
-    }
-
-    private static func distance(_ a: TextBlock, _ b: TextBlock) -> CGFloat {
-        hypot(a.box.minX - b.box.minX, a.box.minY - b.box.minY)
     }
 
     private func resolved(_ states: [BlockState], _ image: CapturedImage) -> [BlockState] {

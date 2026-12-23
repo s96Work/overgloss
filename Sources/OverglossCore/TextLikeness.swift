@@ -139,33 +139,60 @@ struct InkMask: Sendable, Equatable {
         return distance < contrast * 35 ? Kind.ink : distance > contrast * 65 ? Kind.clear : Kind.between
     }
 
-    /// True when the same letters stand at `origin`, in pixels, or up to `reach` pixels beside it.
-    func matches(_ plane: LumaPlane, at origin: CGPoint? = nil, reach: Int = 0) -> Bool {
-        let left = Int((origin?.x ?? box.minX).rounded()), top = Int((origin?.y ?? box.minY).rounded())
-        for y in (-reach...reach).sorted(by: { abs($0) < abs($1) }) {
-            for x in (-reach...reach).sorted(by: { abs($0) < abs($1) }) where isSame(plane, left + x, top + y) { return true }
-        }
-        return false
+    /// What a look at the picture says about the line.
+    enum Verdict: Equatable {
+        /// The same letters and nothing else.
+        case same
+        /// The letters are there. Something as bright as they are is behind or beside them, so there could be more.
+        case covered
+        /// Other letters, or a few parts of these are gone.
+        case unsure
+        /// Much of it is gone.
+        case gone
     }
 
-    private func isSame(_ plane: LumaPlane, _ left: Int, _ top: Int) -> Bool {
-        guard left >= 0, top >= 0, left + width <= plane.width, top + height <= plane.height else { return false }
+    /// True when the same letters stand at `origin`, in pixels, or up to `reach` pixels beside it.
+    func matches(_ plane: LumaPlane, at origin: CGPoint? = nil, reach: Int = 0) -> Bool {
+        find(plane, near: origin.map { CGPoint(x: $0.x - box.minX, y: $0.y - box.minY) } ?? .zero, reach: reach) != nil
+    }
+
+    /// How far the same letters moved, if they are found up to `reach` pixels from `step`.
+    func find(_ plane: LumaPlane, near step: CGPoint, reach: Int) -> CGPoint? {
+        let near = (-reach...reach).sorted { abs($0) < abs($1) }
+        for y in near {
+            for x in near {
+                let dx = Int(step.x.rounded()) + x, dy = Int(step.y.rounded()) + y
+                if verdict(plane, Int(box.minX) + dx, Int(box.minY) + dy, stopsEarly: true) == .same { return CGPoint(x: dx, y: dy) }
+            }
+        }
+        return nil
+    }
+
+    /// Looks at the line's own place.
+    func verdict(_ plane: LumaPlane) -> Verdict { verdict(plane, Int(box.minX), Int(box.minY), stopsEarly: false) }
+
+    private func verdict(_ plane: LumaPlane, _ left: Int, _ top: Int, stopsEarly: Bool) -> Verdict {
+        guard left >= 0, top >= 0, left + width <= plane.width, top + height <= plane.height else { return .gone }
         // Counted in strips half a line high wide, about one letter: a whole line could hide one other letter.
         let strip = max(6, height / 2), limit = max(2, strip * height * 15 / 1000)
-        var wrong = [Int](repeating: 0, count: width / strip + 1)
-        return plane.bytes.withUnsafeBufferPointer { bytes in
+        var lost = [Int](repeating: 0, count: width / strip + 1), added = lost, inks = 0
+        plane.bytes.withUnsafeBufferPointer { bytes in
             for y in 0..<height {
                 let row = (top + y) * plane.width + left
                 for x in 0..<width {
                     let old = kinds[y * width + x]
                     if old == Kind.between { continue }
+                    if old == Kind.ink { inks += 1 }
                     let new = Self.kind(Int(bytes[row + x]), text, contrast)
                     if new == Kind.between || new == old { continue }
-                    wrong[x / strip] += 1
-                    if wrong[x / strip] > limit { return false }
+                    if old == Kind.ink { lost[x / strip] += 1 } else { added[x / strip] += 1 }
+                    if stopsEarly, lost[x / strip] > limit || added[x / strip] > limit { return }
                 }
             }
-            return true
         }
+        let isLost = lost.contains { $0 > limit }, isMore = added.contains { $0 > limit }
+        if !isLost { return isMore ? .covered : .same }
+        // Another text in the same place hits about half of the old letters by chance.
+        return lost.reduce(0, +) * 4 > inks ? .gone : .unsure
     }
 }

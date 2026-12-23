@@ -50,7 +50,7 @@ struct ChangeDetector {
         for index in known.indices {
             let place = CGRect(x: index % columns * Self.tile, y: index / columns * Self.tile, width: Self.tile, height: Self.tile)
                 .intersection(plane.bounds)
-            guard area.contains(place) else { continue }
+            guard area.encloses(place) else { continue }
             if hadNewText || known[index].count >= Self.remembered { known[index] = [] }
             known[index].insert(Self.hash(plane, tile: index))
         }
@@ -144,7 +144,7 @@ struct ChangeDetector {
         area = area.intersection(bounds)
         while let cut = lines.first(where: {
             let line = $0.intersection(bounds)
-            return !line.isNull && line.overlaps(area) && !area.contains(line)
+            return !line.isNull && line.overlaps(area) && !area.encloses(line)
         }) {
             area = area.union(cut.insetBy(dx: -8, dy: -4).intersection(bounds))
         }

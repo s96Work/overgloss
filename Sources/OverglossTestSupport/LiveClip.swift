@@ -51,8 +51,8 @@ public struct ClipPixels: PixelSource {
         bytes.withUnsafeMutableBufferPointer { bytes in
             for y in 0..<height {
                 for tile in 0..<tiles {
-                    let shade = shades[y / 8 * tiles + tile]
-                    for x in (tile * 8)..<min(width, tile * 8 + 8) { bytes[y * width + x] = shade }
+                    let left = min(width, tile * 8), count = min(8, width - left)
+                    if count > 0 { memset(&bytes[y * width + left], Int32(shades[y / 8 * tiles + tile]), count) }
                 }
             }
             for item in texts where item.strength > 0 {
@@ -60,9 +60,9 @@ public struct ClipPixels: PixelSource {
                 for (index, letter) in letters.enumerated() where !letter.isWhitespace {
                     let pattern = Self.pattern(letter)
                     let left = item.box.minX + CGFloat(index) * step
-                    for y in max(0, Int(item.box.minY))..<max(0, min(height, Int(item.box.maxY))) {
+                    for y in 0..<height where y >= Int(item.box.minY) && y < Int(item.box.maxY) {
                         let row = Int((CGFloat(y) - item.box.minY) / item.box.height * 7)
-                        for x in max(0, Int(left))..<max(0, min(width, Int(left + step * 0.8))) {
+                        for x in Int(left)..<Int(left + step * 0.8) where x >= 0 && x < width {
                             let column = Int((CGFloat(x) - left) / (step * 0.8) * 4)
                             if pattern >> UInt64(min(6, row) * 4 + min(3, column)) & 1 == 1 {
                                 let old = Double(bytes[y * width + x])
