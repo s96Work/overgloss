@@ -65,6 +65,16 @@ struct LineTests {
         #expect(LineMerger.merge(own: own, english: english, isRightToLeft: true).map(\.text) == ["פתיחת", "Visual", "Studio", "עכשיו"])
     }
 
+    @Test("a question mark at the wrong end of a right-to-left line goes to the end")
+    func mark() {
+        func moved(_ texts: [String]) -> [String] { LineMerger.withMarkAtEnd(texts.map { word($0, 90, 0, 1) }).map(\.text) }
+        #expect(moved(["?האם", "לשמור"]) == ["האם", "לשמור?"])
+        #expect(moved(["?", "האם", "לשמור"]) == ["האם", "לשמור?"])
+        #expect(moved(["האם", "לשמור?"]) == ["האם", "לשמור?"])
+        #expect(moved(["?האם", "לשמור?"]) == ["?האם", "לשמור?"])
+        #expect(moved(["?"]) == ["?"] && moved([]) == [])
+    }
+
     @Test("old letter forms and invisible marks are repaired")
     func repair() {
         #expect(ReadTextRepair.repaired("നല്\u{200D}കുക") == "നൽകുക")

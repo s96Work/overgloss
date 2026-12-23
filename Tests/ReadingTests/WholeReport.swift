@@ -48,7 +48,11 @@ struct WholeReport {
         let display = DisplayGeometry(id: 1, frame: CGRect(origin: .zero, size: screen.image.size), scale: 1)
         let image = CapturedImage(source: screen.pixels ?? GrayPixels(image: screen.image), placement: ImagePlacement(display: display))
         var lines: [TextLine] = []
-        for try await batch in router.recognize(image, hint: languages) { lines += batch.added }
+        // As the coordinator does it.
+        for try await batch in router.recognize(image, hint: languages) {
+            lines.removeAll { line in batch.replacedBoxes.contains { !$0.intersection(line.box).isEmpty } }
+            lines += batch.added
+        }
         return lines
     }
 
@@ -71,7 +75,7 @@ struct WholeReport {
                     if line.kind == "plain" { one.add(line.text, got) } else { two.add(line.text, got) }
                     if details, ReadingScore.normal(line.text) != ReadingScore.normal(got) { print("WRONG \(language) \(screen.look) \(line.text) | \(got)") }
                 }
-                let stray = read.filter { found in !screen.lines.contains { $0.box.insetBy(dx: -2, dy: -2).intersects(found.box) } }
+                let stray = read.filter { found in found.languageHint != nil && !screen.lines.contains { $0.box.insetBy(dx: -2, dy: -2).intersects(found.box) } }
                 if details { for line in stray { print("JUNK \(language) \(screen.look) \(line.text) \(line.confidence)") } }
                 strays += stray.count
                 lines += screen.lines.count
@@ -131,7 +135,7 @@ struct WholeReport {
         for entry in ReadingCatalog.offered {
             var wrong = 0, all = 0, worst: [String] = []
             for screen in screens where LanguageTag(bcp47: screen.language).scripts.isDisjoint(with: entry.language.scripts) {
-                let read = try await read(screen, as: [entry.language], reader)
+                let read = try await read(screen, as: [entry.language], reader).filter { $0.languageHint != nil }
                 wrong += read.count
                 all += screen.lines.count
                 worst += read.map { "\($0.text) \($0.confidence)" }

@@ -350,7 +350,8 @@ actor LineWork {
         if readsArabic, ScriptProfile(sureText).dominant == .arabic, !result.text.contains(where: { "ٹڈڑںےہھپچژگیک".contains($0) }) {
             return false
         }
-        return result.confidence >= rules.minimumOverVision
+        // English that Vision read well stays, even if a bit of it looks like a short Hebrew word.
+        return result.confidence >= rules.minimumOverVision && result.ownLetters >= 3 && result.ownShare >= 0.25
     }
 
     /// The reading in the language that fits the whole picture, unless it is much worse here.
@@ -384,15 +385,18 @@ actor LineWork {
         /// Only words of the language, and Latin words and numbers.
         let isClean: Bool
         let isMostlyOwn: Bool
+        /// The language's part of all letters.
+        let ownShare: Double
         /// The text when there is nothing of the language in it.
         let latinOnly: String?
 
         init(_ words: [ReadWord], _ language: LanguageTag) {
             text = words.map(\.text).joined(separator: " ")
-            var letters = 0, sum = 0.0, isClean = true
+            var letters = 0, all = 0, sum = 0.0, isClean = true
             for word in words {
                 let profile = ScriptProfile(word.text), own = language.scripts.reduce(0) { $0 + profile.count($1) }
                 letters += own
+                all += profile.letters
                 let isOwn = own == profile.letters && own >= 2 && !word.text.unicodeScalars.contains { $0.isASCII && !".,:;?!\"'()-/".unicodeScalars.contains($0) || $0.properties.numericType != nil }
                 if !isOwn, !(LineMerger.isLatinOrNumber(word.text) && word.confidence >= LineMerger.englishMinimum) { isClean = false }
                 sum += Double(own * word.confidence)
@@ -400,6 +404,7 @@ actor LineWork {
             ownLetters = letters
             confidence = letters > 0 ? sum / Double(letters) : 0
             self.isClean = isClean
+            ownShare = Double(letters) / Double(max(1, all))
             isMostlyOwn = letters * 2 > text.unicodeScalars.count { !$0.properties.isWhitespace && $0.properties.generalCategory != .nonspacingMark && $0.properties.generalCategory != .spacingMark }
             let isClear = !words.isEmpty && words.allSatisfy { LineMerger.isLatinOrNumber($0.text) && $0.confidence >= 70 }
             latinOnly = isClear ? text : nil
@@ -428,6 +433,17 @@ private struct Delivery {
 
     mutating func add(_ outcome: LineWork.Outcome, for index: Int) { outcomes[index] = outcome }
 
+    /// Of the lines that were read well.
+    private var usualHeight: CGFloat {
+        let heights = outcomes.compactMap { index, outcome -> CGFloat? in
+            switch outcome {
+            case .read, .choice: plan.pieces[index].box.height
+            case .doubtful, .other, .failed: nil
+            }
+        }.sorted()
+        return heights.isEmpty ? 0 : heights[heights.count / 2]
+    }
+
     /// A page in a language nobody can read gives a few lines of nonsense that look right.
     private mutating func dropStrays(_ work: LineWork) async {
         var lines: [LanguageTag: [Int]] = [:]
@@ -448,6 +464,7 @@ private struct Delivery {
     mutating func batch(_ work: LineWork, isLast: Bool) async -> RecognitionBatch? {
         var added: [TextLine] = [], replaced: [CGRect] = []
         await dropStrays(work)
+        let usualHeight = usualHeight
         for (index, outcome) in outcomes.sorted(by: { $0.key < $1.key }) where !delivered.contains(index) {
             let text: String, language: LanguageTag, confidence: Double
             switch outcome {
@@ -456,7 +473,9 @@ private struct Delivery {
                 guard let reading = await work.pick(readings) else { continue }
                 (text, language, confidence) = (reading.text, reading.language, reading.confidence)
             case .doubtful(let a, let b, let c):
-                guard await work.isAtHome(b) else { continue }
+                // Dock icons are much taller than the lines around them.
+                guard await work.isAtHome(b), usualHeight == 0 || (0.4...1.8).contains(plan.pieces[index].box.height / usualHeight)
+                else { continue }
                 (text, language, confidence) = (a, b, c)
             case .other, .failed: continue
             }

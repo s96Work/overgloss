@@ -57,6 +57,20 @@ public enum LineMerger {
         return isRightToLeft ? withLatinRuns(result) : result
     }
 
+    /// An English app shows a Hebrew question with its mark at the wrong end: "?האם לשמור". No sentence
+    /// starts with one, so it goes to the end, where it was written.
+    public static func withMarkAtEnd(_ words: [ReadWord]) -> [ReadWord] {
+        guard let first = words.first, let last = words.last, let mark = first.text.first, "?؟!.:…".contains(mark),
+            let end = last.text.last, end.isLetter || end.isNumber, words.count > 1 || first.text.count > 1
+        else { return words }
+        var words = words
+        words[0].text = String(first.text.drop { $0 == mark })
+        if words[0].text.isEmpty { words.removeFirst() }
+        guard !words.isEmpty else { return [first] }
+        words[words.count - 1].text.append(mark)
+        return words
+    }
+
     /// Boxes of neighbours touch now and then, so one of them has to lie mostly within the other.
     private static func overlaps(_ one: ReadWord, _ other: ReadWord) -> Bool {
         let shared = min(one.right, other.right) - max(one.left, other.left)

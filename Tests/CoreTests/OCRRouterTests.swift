@@ -132,6 +132,30 @@ struct OCRRouterTests {
         #expect(await read([], boxes: [rows[0]], reads: ["bn"], unsure).batches.isEmpty)
     }
 
+    @Test("English that Vision read well stays when Hebrew is ticked, and Hebrew junk goes")
+    func overVision() async {
+        for (vision, words, expected) in [
+            ("Water the plants on Monday", [("Monday", 95), ("חסד", 90), ("Water", 95), ("the", 95), ("plants", 95)], "Water the plants on Monday"),
+            ("nin'on nx nina", [("פתיחת", 95), ("המסמך", 95)], "פתיחת המסמך"),
+        ] {
+            let answer = words.enumerated().map { ReadWord($1.0, confidence: $1.1, left: $0 * 50, right: $0 * 50 + 45) }
+            let reader = FakeLineReader(["he": .ready]) { _, _ in answer }
+            #expect(result(await read([TextLine(text: vision, box: rows[0])], boxes: [rows[0]], reads: ["he"], reader).batches) == [expected])
+        }
+    }
+
+    @Test("weak lines are believed among clear ones, unless they are as tall as a Dock icon")
+    func weakLines() async {
+        let small = (0..<4).map { CGRect(x: 20, y: 10 + 24 * CGFloat($0), width: 60 + 20 * CGFloat($0), height: 12) }
+        let boxes = small + [CGRect(x: 200, y: 20, width: 190, height: 12), CGRect(x: 20, y: 130, width: 300, height: 44)]
+        let reader = FakeLineReader(["bn": .ready]) { [words] line, _ in
+            line.width > 500 ? words("চ80চ কখগঘ", 30) : words("ফাইল খুলুন", line.width > 360 ? 20 : 95)
+        }
+        let ended = await read([], boxes: boxes, reads: ["bn"], reader)
+        #expect(result(ended.batches).filter { $0 == "ফাইল খুলুন" }.count == 5)
+        #expect(result(ended.batches).count == 5)
+    }
+
     @Test("the language that fits is tried first on the next lines")
     func learns() async {
         let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: 200, height: 12) }

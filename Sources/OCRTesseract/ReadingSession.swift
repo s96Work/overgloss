@@ -102,9 +102,12 @@ public struct TesseractLineReader: LineReading {
 
     public func read(_ line: GrayImage, as language: LanguageTag) async throws -> [ReadWord] {
         guard let entry = ReadingCatalog.entry(for: language) else { return [] }
-        let own = try await session.read(line, with: entry.data)
-        guard LineMerger.needsEnglish(own) else { return own }
-        let english = try await session.read(line, with: ReadingCatalog.english)
-        return LineMerger.merge(own: own, english: english, isRightToLeft: language.scripts.contains(where: \.isRightToLeft))
+        let isRightToLeft = language.scripts.contains(where: \.isRightToLeft)
+        var words = try await session.read(line, with: entry.data)
+        if LineMerger.needsEnglish(words) {
+            let english = try await session.read(line, with: ReadingCatalog.english)
+            words = LineMerger.merge(own: words, english: english, isRightToLeft: isRightToLeft)
+        }
+        return isRightToLeft ? LineMerger.withMarkAtEnd(words) : words
     }
 }
