@@ -1,5 +1,10 @@
 // swift-tools-version: 6.2
+import Foundation
 import PackageDescription
+
+// llama.cpp is built by scripts/deps/build-llama.sh. Without it everything but the helper still builds.
+let libraries = Context.environment["OVERGLOSS_DEPS"] ?? Context.packageDirectory + "/.build/deps"
+let hasLlama = FileManager.default.fileExists(atPath: libraries + "/llama/lib/libllama-all.a")
 
 var products: [Product] = [
     .library(name: "OverglossCore", targets: ["OverglossCore"])
@@ -9,6 +14,16 @@ var products: [Product] = [
 var targets: [Target] = [
     .target(name: "OverglossCore"),
     .target(name: "OverglossTestSupport", dependencies: ["OverglossCore"]),
+    // The only code that may use the network.
+    .target(name: "Egress"),
+    .testTarget(name: "EgressTests", dependencies: ["Egress"]),
+    // What the app and its helper process say to each other, and the helper's work without the model.
+    .target(name: "HelperCore"),
+    .target(name: "EngineLlama", dependencies: ["OverglossCore", "HelperCore"]),
+    .testTarget(
+        name: "EngineLlamaTests",
+        dependencies: ["EngineLlama", "Egress", "OverglossTestSupport"] + (hasLlama ? ["LlamaRuntime"] : [])),
+    .testTarget(name: "HelperTests", dependencies: ["HelperCore"] + (hasLlama ? ["LlamaRuntime"] : [])),
     .testTarget(name: "CoreTests", dependencies: ["OverglossCore", "OverglossTestSupport"]),
     .testTarget(
         name: "EngineContractTests",
@@ -31,18 +46,38 @@ targets += [
     .target(name: "OverglossMac", dependencies: ["OverglossCore"]),
     .executableTarget(
         name: "OverglossApp",
-        dependencies: ["OverglossCore", "OverglossMac", "EngineApple"]),
+        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress"]),
     .testTarget(
         name: "MacTests",
         dependencies: [
-            "OverglossCore", "OverglossMac", "EngineApple", "OverglossApp", "OverglossTestSupport",
+            "OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "OverglossApp",
+            "OverglossTestSupport",
         ]),
 ]
 #endif
+
+if hasLlama {
+    var system: [LinkerSetting] = [.linkedLibrary("stdc++"), .linkedLibrary("m"), .linkedLibrary("pthread")]
+    #if os(macOS)
+    system = [.linkedLibrary("c++")] + ["Foundation", "Metal", "MetalKit", "Accelerate"].map { .linkedFramework($0) }
+    #endif
+    targets += [
+        .target(
+            name: "LlamaNative",
+            cxxSettings: [.unsafeFlags(["-I\(libraries)/llama/include"])],
+            linkerSettings: [.unsafeFlags(["-L\(libraries)/llama/lib"]), .linkedLibrary("llama-all")] + system),
+        .target(name: "LlamaRuntime", dependencies: ["HelperCore", "LlamaNative"]),
+    ]
+    #if os(macOS)
+    products.append(.executable(name: "OverglossHelper", targets: ["Helper"]))
+    targets.append(.executableTarget(name: "Helper", dependencies: ["HelperCore", "LlamaRuntime"]))
+    #endif
+}
 
 let package = Package(
     name: "Overgloss",
     platforms: [.macOS("26.0")],
     products: products,
-    targets: targets
+    targets: targets,
+    cxxLanguageStandard: .cxx17
 )

@@ -1,5 +1,6 @@
 import AppKit
 import EngineApple
+import EngineLlama
 import Observation
 import OverglossCore
 import OverglossMac
@@ -35,16 +36,26 @@ final class AppModel {
             {
                 registerShortcuts()
             }
-            if settings.preferences != oldValue.preferences { Task { await refresh() } }
+            if settings.aiModel != oldValue.aiModel { ai.choose(settings.aiModel) }
+            let orderChanged = settings.engine != oldValue.engine
+            if orderChanged {
+                let router = router
+                Task { await coordinator.use(router) }
+            }
+            if orderChanged || settings.preferences != oldValue.preferences { Task { await refresh() } }
         }
     }
 
     private(set) var isPermitted: Bool
-    /// Languages Apple can translate on this Mac, by name. Empty until asked for.
+    /// Every language some engine can translate, by name. Empty until asked for.
     private(set) var translatable: [LanguageTag] = []
+    /// The ones Apple can translate on this Mac.
+    private(set) var appleLanguages: [LanguageTag] = []
     /// Languages Vision can read on this Mac.
     private(set) var readable: [LanguageTag] = []
+    /// Whether Apple has the pair.
     private(set) var support: [LanguagePair: PairSupport] = [:]
+    let ai: LocalAI
     private(set) var shortcutProblems: [ShortcutSlot: String] = [:]
 
     @ObservationIgnored let log: DiagnosticsLog
@@ -58,7 +69,7 @@ final class AppModel {
 
     /// Tests pass another engine or permission.
     init(
-        store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(),
+        store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil,
         checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
     ) {
         let recognizer = VisionTextRecognizer(), log = DiagnosticsLog()
@@ -68,16 +79,41 @@ final class AppModel {
         self.recognizer = recognizer
         self.log = log
         self.store = store
-        settings = store.load() ?? .suggested(systemLanguages: Locale.preferredLanguages)
-        coordinator = Self.makeCoordinator(engine: engine, recognizer: recognizer, log: log)
+        let settings = store.load() ?? .suggested(systemLanguages: Locale.preferredLanguages)
+        self.settings = settings
+        let ai = ai ?? LocalAI(chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
+        self.ai = ai
+        coordinator = Self.makeCoordinator(
+            engines: Self.order(engine, ai.engine, settings.engine), recognizer: recognizer, log: log)
+        ai.onChange = { [weak self] in
+            guard let self else { return }
+            if self.settings.aiSpeeds != self.ai.speeds { self.settings.aiSpeeds = self.ai.speeds }
+        }
     }
+
+    private static func order(
+        _ apple: any TranslationEngine, _ ai: any TranslationEngine, _ preference: EnginePreference
+    ) -> [any TranslationEngine] {
+        switch preference {
+        case .automatic: [apple, ai]
+        case .preferAI: [ai, apple]
+        }
+    }
+
+    private var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.engine)) }
 
     static func makeCoordinator(
         engine: any TranslationEngine, recognizer: any TextRecognizing, log: any DiagnosticLogging
     ) -> TranslationCoordinator {
+        makeCoordinator(engines: [engine], recognizer: recognizer, log: log)
+    }
+
+    static func makeCoordinator(
+        engines: [any TranslationEngine], recognizer: any TextRecognizing, log: any DiagnosticLogging
+    ) -> TranslationCoordinator {
         TranslationCoordinator(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
-            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: EngineRouter(order: [engine]),
+            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: EngineRouter(order: engines),
             log: log)
     }
 
@@ -85,6 +121,17 @@ final class AppModel {
     var neededPairs: [LanguagePair] {
         settings.reads.filter { !$0.isSameLanguage(as: settings.target) }
             .map { LanguagePair(source: $0, target: settings.target) }
+    }
+
+    /// The pairs Apple can do, with or without a download.
+    var applePairs: [LanguagePair] { neededPairs.filter { support[$0] != .unsupported } }
+
+    /// Something the user wants to translate goes through the local AI.
+    var needsAI: Bool {
+        if settings.engine == .preferAI { return true }
+        guard !appleLanguages.isEmpty else { return false }
+        return !appleLanguages.contains { $0.isSameLanguage(as: settings.target) }
+            || neededPairs.contains { support[$0] == .unsupported }
     }
 
     /// Languages that can be both read and translated, for "languages I read".
@@ -107,7 +154,10 @@ final class AppModel {
     /// Looks again at everything the user can change outside the app.
     func refresh() async {
         isPermitted = checkPermission()
-        if translatable.isEmpty { translatable = Self.tidy(await AppleEngine.supportedLanguages()) }
+        if translatable.isEmpty {
+            appleLanguages = Self.tidy(await AppleEngine.supportedLanguages())
+            translatable = Self.tidy(appleLanguages + HyLanguages.targets)
+        }
         if readable.isEmpty { readable = Self.tidy(await recognizer.supportedLanguages()) }
         for pair in neededPairs { support[pair] = await engine.support(from: pair.source, to: pair.target) }
     }

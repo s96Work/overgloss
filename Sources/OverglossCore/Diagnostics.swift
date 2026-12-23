@@ -9,6 +9,13 @@ public enum DiagnosticEvent: Sendable, Equatable {
     case finished(translated: Int, failed: Int, milliseconds: Int)
     case problem(code: String)
     case cancelled
+    /// A request of the downloader: where to, how it ended, how much came.
+    case request(host: String, status: Int, milliseconds: Int, bytes: Int64)
+    case modelLoaded(id: String, milliseconds: Int)
+    case modelSpeed(id: String, tokensPerSecond: Double)
+    /// An answer of the local AI that a check turned down. The code says which check.
+    case answerRejected(check: String)
+    case helperStopped
 
     public var line: String {
         switch self {
@@ -19,6 +26,11 @@ public enum DiagnosticEvent: Sendable, Equatable {
             "finished translated=\(translated) failed=\(failed) ms=\(ms)"
         case .problem(let code): "problem code=\(code)"
         case .cancelled: "cancelled"
+        case .request(let host, let status, let ms, let bytes): "request host=\(host) status=\(status) ms=\(ms) bytes=\(bytes)"
+        case .modelLoaded(let id, let ms): "model-loaded id=\(id) ms=\(ms)"
+        case .modelSpeed(let id, let speed): "model-speed id=\(id) tokens-per-second=\(Int(speed.rounded()))"
+        case .answerRejected(let check): "answer-rejected check=\(check)"
+        case .helperStopped: "helper-stopped"
         }
     }
 }

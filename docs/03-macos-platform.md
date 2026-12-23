@@ -120,7 +120,7 @@ For the public: it costs trust. A screen-reading app that macOS warns about is a
 
 ## Security settings
 
-- **App Sandbox on**, so the app cannot read the user's files. Outgoing network is the only extra right it will ever have. Phase 1 has no network code, so it leaves that right out too; phase 2a adds it with the downloader.
+- **App Sandbox on**, so the app cannot read the user's files. Outgoing network is the only extra right it will ever have. It came with the downloader in phase 2a. `scripts/check-network.sh` checks that the helper doesn't have it.
 - **A helper process (XPC service) with no network right** runs llama.cpp and Tesseract. Both are C and C++ code reading whatever is on screen, so a bug there must not be able to send anything out. It receives raw pixels or text, never image files.
 - Both work with a self-signed certificate on GitHub's hosted Mac, macOS 26.7 ([S5](spikes/S5.md)): the app had network access, the helper was refused every connection and every file of the user. The app opens the model file and hands the open file to the helper.
 - **Hardened runtime on.**

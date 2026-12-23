@@ -11,6 +11,8 @@ public final class FakeEngine: TranslationEngine {
     public let privacy: PrivacyTier
     public let version: String
     public let needsSourceLanguage: Bool
+    /// Texts up to this length ask for the text nearby.
+    private let contextUpTo: Int
     private let supportFor: @Sendable (LanguageTag?, LanguageTag) -> PairSupport
     private let behaviour: Behaviour
     private let calls = Calls()
@@ -29,7 +31,7 @@ public final class FakeEngine: TranslationEngine {
 
     public init(
         id: EngineID = .apple, privacy: PrivacyTier = .onDevice, version: String = "1",
-        needsSourceLanguage: Bool = true,
+        needsSourceLanguage: Bool = true, contextUpTo: Int = 0,
         support: @escaping @Sendable (LanguageTag?, LanguageTag) -> PairSupport,
         behaviour: @escaping Behaviour = FakeEngine.echo
     ) {
@@ -37,6 +39,7 @@ public final class FakeEngine: TranslationEngine {
         self.privacy = privacy
         self.version = version
         self.needsSourceLanguage = needsSourceLanguage
+        self.contextUpTo = contextUpTo
         supportFor = support
         self.behaviour = behaviour
     }
@@ -64,6 +67,8 @@ public final class FakeEngine: TranslationEngine {
     public func support(from source: LanguageTag?, to target: LanguageTag) async -> PairSupport {
         supportFor(source, target)
     }
+
+    public func usesContext(for text: String) -> Bool { text.count <= contextUpTo }
 
     public func translate(_ job: TranslationJob) -> AsyncThrowingStream<TranslatedBlock, any Error> {
         AsyncThrowingStream { output in

@@ -84,6 +84,10 @@ struct AdapterTests {
         for text in [
             "Settings", "ÅÇÊỆ Ấgjy", "설정", "การตั้งค่า ที่นี่ ผู้ใช้", "الإعدادات", "सेटिंग्स र्कीं", "ဆက်တင်", "ការកំណត់", "اردو ترتیبات", "সেটিংস",
             "設定、変更",
+            // Sentences with stacked marks, for the languages only the local AI translates into.
+            "আপনি কি পরিবর্তনগুলি সংরক্ষণ করতে চান? স্ত্রী ক্ষ্ম র্ক্ষ্য", "তূর্য ঊর্ধ্ব দুঃখিত",
+            "តើអ្នកចង់រក្សាទុកការផ្លាស់ប្តូរទេ? ស្ត្រី ញ៉ាំ ក្រុមគ្រួសារ", "ပြောင်းလဲမှုများကို သိမ်းဆည်းလိုပါသလား။ မြို့ ညွှန်ကြား က္ကြို",
+            "کیا آپ تبدیلیاں محفوظ کرنا چاہتے ہیں؟ ٹُھہرِیے", "آپ کی فائل محفوظ نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
         ] {
             for width: CGFloat in [500, 70] {
                 let size = measurer.size(of: text, fontSize: 20, width: width)
@@ -94,6 +98,13 @@ struct AdapterTests {
                 #expect(ink.minY >= -1)
                 #expect(ink.maxY <= size.height + 1)
             }
+        }
+        // The lines of one text must not touch each other either: the ink of two lines is one line height apart.
+        for (language, line) in [("bn", "স্ত্রী ক্ষ্ম র্ক্ষ্য তূর্য"), ("km", "ស្ត្រី ញ៉ាំ ក្រុម ផ្លាស់"), ("my", "မြို့ ညွှန်ကြား က္ကြို"), ("ur", "ٹُھہرِیے کوشش ہیں؟")] {
+            let one = measurer.size(of: line, fontSize: 20, width: 900), two = measurer.size(of: "\(line)\n\(line)", fontSize: 20, width: 900)
+            let ink = try ink(of: line, fontSize: 20, size: CGSize(width: 900, height: one.height))
+            print("LINES \(language): one \(Int(one.height)), two \(Int(two.height)), ink \(ink.rounded)")
+            #expect(ink.height <= two.height - one.height + 1, "\(language): lines overlap")
         }
         #expect(measurer.size(of: "Configuration", fontSize: 20, width: 30).width > 100)
         let one = measurer.size(of: "Settings", fontSize: 20, width: 500)

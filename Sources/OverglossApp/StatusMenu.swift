@@ -59,6 +59,25 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             title: "Translate into \(model.settings.target.displayName())", action: nil, keyEquivalent: "")
         let menu = NSMenu()
         let languages = model.translatable.isEmpty ? [model.settings.target] : model.translatable
+        // About a hundred languages would be one very long list.
+        let more = languages.filter { language in
+            !language.isSameLanguage(as: model.settings.target) && !model.appleLanguages.isEmpty
+                && !model.appleLanguages.contains { $0.isSameLanguage(as: language) }
+        }
+        add(languages.filter { !more.contains($0) }, to: menu)
+        if !more.isEmpty {
+            let entry = NSMenuItem(title: "More with Local AI", action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            add(more, to: submenu)
+            entry.submenu = submenu
+            menu.addItem(.separator())
+            menu.addItem(entry)
+        }
+        holder.submenu = menu
+        return holder
+    }
+
+    private func add(_ languages: [LanguageTag], to menu: NSMenu) {
         for language in languages {
             let choice = NSMenuItem(
                 title: language.displayName(), action: #selector(chooseTarget(_:)), keyEquivalent: "")
@@ -67,8 +86,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             choice.state = language.isSameLanguage(as: model.settings.target) ? .on : .off
             menu.addItem(choice)
         }
-        holder.submenu = menu
-        return holder
     }
 
     @objc private func translateArea() { actions.translateArea() }

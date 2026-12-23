@@ -16,24 +16,46 @@ version="$(tr -d '[:space:]' < VERSION)"
 build="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 app="dist/Overgloss.app"
 
-swift build -c release --arch arm64 --product Overgloss
-binary="$(swift build -c release --arch arm64 --show-bin-path)/Overgloss"
+helper="$app/Contents/XPCServices/app.overgloss.mac.helper.xpc"
+libraries="${OVERGLOSS_DEPS:-.build/deps}"
+
+# The first time takes a few minutes. It needs CMake.
+scripts/deps/build-llama.sh
+
+# Package.swift looks for the library, and SwiftPM must not remember that it wasn't there.
+flags=(-c release --arch arm64 --manifest-cache none)
+swift build "${flags[@]}" --product Overgloss
+swift build "${flags[@]}" --product OverglossHelper
+products="$(swift build "${flags[@]}" --show-bin-path)"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$binary" "$app/Contents/MacOS/Overgloss"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$helper/Contents/MacOS"
+cp "$products/Overgloss" "$app/Contents/MacOS/Overgloss"
+cp "$products/OverglossHelper" "$helper/Contents/MacOS/OverglossHelper"
+cp Resources/Helper-Info.plist "$helper/Contents/Info.plist"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns LICENSE "$app/Contents/Resources/"
 printf 'APPL????' > "$app/Contents/PkgInfo"
-plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
-plutil -replace CFBundleVersion -string "$build" "$app/Contents/Info.plist"
+{
+  printf 'llama.cpp and ggml, https://github.com/ggml-org/llama.cpp\n\n'
+  cat "$libraries/llama/LICENSE"
+  printf '\n\nHy-MT3, the AI models. They are downloaded separately, from https://huggingface.co/tencent\n\n'
+  cat Resources/Licences/Apache-2.0.txt
+} > "$app/Contents/Resources/ThirdParty.txt"
+for info in "$app/Contents/Info.plist" "$helper/Contents/Info.plist"; do
+  plutil -replace CFBundleShortVersionString -string "$version" "$info"
+  plutil -replace CFBundleVersion -string "$build" "$info"
+done
 
 # Local symbols hold paths from this Mac.
-strip -x "$app/Contents/MacOS/Overgloss"
+strip -x "$app/Contents/MacOS/Overgloss" "$helper/Contents/MacOS/OverglossHelper"
 
+# From the inside out: the app's signature covers the helper's.
+codesign --force --options runtime --timestamp=none \
+  --entitlements Resources/Helper.entitlements --sign "$identity" "$helper"
 codesign --force --options runtime --timestamp=none \
   --entitlements Resources/Overgloss.entitlements --sign "$identity" "$app"
-codesign --verify --strict --verbose=2 "$app"
+codesign --verify --strict --deep --verbose=2 "$app"
 
 scripts/check-network.sh "$app"
 echo "Built $app, version $version ($build), signed with: ${identity/#-/ad hoc}"

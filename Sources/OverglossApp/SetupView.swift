@@ -1,3 +1,4 @@
+import EngineLlama
 import OverglossCore
 import OverglossMac
 import SwiftUI
@@ -57,7 +58,8 @@ struct SetupView: View {
         switch step {
         case .permission: !model.isPermitted
         case .reads: model.settings.reads.isEmpty
-        case .downloads: model.neededPairs.contains { model.support[$0] == .needsDownload }
+        case .downloads:
+            model.neededPairs.contains { model.support[$0] == .needsDownload } || (model.needsAI && model.ai.inUse == nil && !model.ai.isDownloading)
         default: false
         }
     }
@@ -92,7 +94,7 @@ private struct WelcomeStep: View {
             text: "Press a shortcut, pick an area, and the translation appears on top of the original text.")
         VStack(alignment: .leading, spacing: 10) {
             Label("Everything is read and translated on this Mac.", systemImage: "lock.fill")
-            Label("Overgloss makes no network connections of its own.", systemImage: "wifi.slash")
+            Label("Overgloss goes online only to download an AI model you ask for.", systemImage: "wifi.slash")
             Label("Pictures and text are forgotten when you close a translation.", systemImage: "trash")
         }
         .padding(.top, 4)
@@ -128,6 +130,13 @@ struct TargetPicker: View {
                 systemImage: "exclamationmark.triangle.fill"
             )
             .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+        } else if model.needsAI, model.ai.inUse == nil {
+            Label(
+                "Needs an AI model, \(ByteText.short(ModelCatalog.small.bytes)). It is downloaded once and then works offline.",
+                systemImage: "arrow.down.circle"
+            )
+            .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -222,23 +231,44 @@ struct ReadsList: View {
 private struct DownloadsStep: View {
     let model: AppModel
 
+    /// Only what these languages need.
+    private var explanation: String {
+        var parts: [String] = []
+        if !model.applePairs.isEmpty { parts.append("Apple’s languages are downloaded by macOS, which shows their size and asks first.") }
+        if model.settings.engine == .preferAI {
+            parts.append("You chose the AI model for everything. It runs on this Mac.")
+        } else if model.needsAI {
+            parts.append("Apple can’t translate all of your languages. An AI model that runs on this Mac does the rest.")
+        }
+        return (parts + ["After the download, translating works without a connection."]).joined(separator: " ")
+    }
+
     var body: some View {
         StepHeader(
             symbol: "arrow.down.circle", title: "Get the languages",
-            text: "Apple’s languages are downloaded once by macOS, which shows their size and asks first. After that, translating works without a connection.")
-        PairList(model: model)
+            text: explanation)
+        NeededDownloads(model: model)
+        if model.needsAI, model.ai.inUse == nil {
+            Text("The AI model comes from huggingface.co. The site sees your internet address and which file you get, never your text.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
         Text("You can continue while a download runs.").font(.callout).foregroundStyle(.secondary)
     }
 }
 
-struct PairList: View {
+/// Everything the chosen languages need: Apple's languages, the AI model, or both.
+struct NeededDownloads: View {
     let model: AppModel
 
     var body: some View {
-        if model.neededPairs.isEmpty {
+        if model.neededPairs.isEmpty, !model.needsAI {
             Text("Tick a language you read to see what it needs.").foregroundStyle(.secondary)
         }
-        ForEach(model.neededPairs) { LanguagePairRow(model: model, pair: $0) }
+        ForEach(model.applePairs) { LanguagePairRow(model: model, pair: $0) }
+        if model.needsAI {
+            let entry = model.ai.inUse ?? model.ai.listed.first { model.ai.state(of: $0) != .notDownloaded } ?? ModelCatalog.small
+            ModelRow(ai: model.ai, model: entry)
+        }
     }
 }
 
@@ -274,7 +304,7 @@ private struct TryItStep: View {
             if isRunning { ProgressView().controlSize(.small) }
             if let problem = snapshot?.problem {
                 Text(problem.userMessage)
-                if case .pairNotDownloaded = problem {
+                if problem.isAboutDownload {
                     Button("Get It…") { model.settings.setupStep = .downloads }
                 }
             } else if snapshot?.phase == .complete {

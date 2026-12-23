@@ -1,6 +1,6 @@
 # Privacy
 
-Overgloss reads and translates text on your Mac. It doesn't send your screen, your text or your translations anywhere.
+Overgloss reads and translates text on your Mac, with Apple's tools or a local AI model. It doesn't send your screen, your text or your translations anywhere.
 
 ## What the app can see
 
@@ -14,25 +14,34 @@ macOS asks you to allow **Screen Recording**. Overgloss uses it only when you pr
 | The text and its translation | Memory | Until you close the translation |
 | Finished translations, so the same text isn't translated twice | Memory | Until you quit, or press *Forget Now* in Settings |
 | Text you copy | The clipboard, marked so that it isn't sent to your other devices | Until you copy something else. Clipboard managers can see it |
-| Your settings: languages, shortcuts, setup progress | The app's preferences | Until you change them |
+| Your settings: languages, shortcuts, engine, setup progress, how fast an AI model ran here | The app's preferences | Until you change them |
+| AI models you downloaded | The app's own folder, left out of backups | Until you remove them in Settings, *Engines* |
 | Diagnostics: times, counts and error codes | The macOS log, and memory | macOS decides, usually some days |
 
 Nothing on your screen, no text and no translation is ever written to a file or to a log. macOS itself can move any app's memory to its swap file, and it writes its own crash reports. We can't prevent either.
 
 ## Requests the app makes
 
-**None.** This version contains no network code, and its sandbox has no permission to use the network.
+Translating makes none. There is one request, and only you can start it:
+
+| Request | When | To | What the other side sees |
+|---|---|---|---|
+| Download of an AI model | You press *Download* or *Resume* | `huggingface.co`, which passes it on to its file servers (`*.hf.co`, `*.huggingface.co`) | Your internet address, the time, the name "Overgloss", which file it is and, after a pause, where to go on |
+
+- The addresses are fixed in the app. It accepts no others, sends no cookies, and keeps a file only if its checksum is the one built into the app.
+- The code for this is in one folder, `Sources/Egress`. Only the part of the app that manages models calls it, and that part never sees your text. A test checks this on every change.
+- The AI runs in a **separate helper process that has no permission to use the network**. The app sends it the text, and gets the translation back.
 
 macOS downloads Apple's translation languages when you ask for them. Apple says that it may collect the app's identifier and the language pair, but not the text.
 
 There are no analytics, accounts or automatic crash reports.
 
-A later version will be able to download other language models and look for a new version, only after you agree. This page will list each request first.
+A later version will be able to download small reading models and look for a new version, only after you agree. This page will list each request first.
 
 ## Check it yourself
 
-1. Turn Wi-Fi off. With the languages downloaded, everything works.
-2. Run `codesign -d --entitlements - /Applications/Overgloss.app`. The sandbox is on, and there is no `com.apple.security.network` entry.
-3. Run `scripts/check-network.sh /Applications/Overgloss.app` from the source folder. It fails if the source or the app contains network code. The same check runs on every change.
+1. Turn Wi-Fi off. With the languages or the AI model downloaded, everything works.
+2. Look at the helper's permissions: `codesign -d --entitlements - /Applications/Overgloss.app/Contents/XPCServices/app.overgloss.mac.helper.xpc`. The sandbox is on, and there is no `com.apple.security.network` entry. The app itself has one, `network.client`, for the downloads.
+3. Run `scripts/check-network.sh /Applications/Overgloss.app` from the source folder. It fails if there is network code outside `Sources/Egress`, or any in the helper. The same check runs on every change.
 4. Watch the app with a network monitor while you translate.
-5. Settings, *About*, *Diagnostics* shows everything the app has noted.
+5. Settings, *About*, *Diagnostics* shows everything the app has noted, each download request included.

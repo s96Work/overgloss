@@ -71,6 +71,8 @@ Four things to take from this:
 
 Earlier **HY-MT1.5 is different**: its licence does not apply in the EU, UK and South Korea. [P] Use Hy-MT3 or Hy-MT2 (also Apache 2.0 [P]), never 1.5.
 
+**What the app does with this** (phase 2a). It always starts with the 1.8B, times it, and offers the 7B from 16 GB of memory if it should reach 12 tokens a second (*start value*): the 1.8B's measured speed, divided by how much larger the file is. A measured speed replaces the guess. The 30B can be chosen from 32 GB but is never suggested, because its speed can't be guessed that way. The user can always choose. What the 1.8B wrote in our tests is in [S4](spikes/S4.md#through-the-apps-own-code).
+
 The model comes from a Chinese company. It runs in a helper process with no network access ([shown in spike S5](spikes/S5.md)), so it has no way to send text out. Even so, some organisations have a policy on model origin. TranslateGemma is the alternative for them.
 
 ### Others
