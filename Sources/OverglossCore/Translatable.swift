@@ -3,7 +3,9 @@ import Foundation
 /// Finds text that must be left alone: numbers, addresses, file paths and symbols.
 public enum Translatable {
     public static func isWorthTranslating(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A little arrow after a file name, as in a window's title, is read as one of these.
+        while let last = trimmed.last, "~›>*•".contains(last) { trimmed.removeLast() }
         let profile = ScriptProfile(trimmed)
         if profile.letters == 0 { return false }
         // One Latin letter is a keyboard key, a close button or a misread icon.

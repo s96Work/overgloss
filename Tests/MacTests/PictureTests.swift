@@ -19,7 +19,7 @@ extension WindowTests {
     struct PictureTests {
         private static let folder = ProcessInfo.processInfo.environment["OVERGLOSS_PICTURES"]
 
-        private func save(_ view: NSView, _ name: String, dark: Bool = false) throws -> NSBitmapImageRep {
+        private func save(_ view: NSView, _ name: String, dark: Bool = false, margin: CGFloat = 0) throws -> NSBitmapImageRep {
             let window = NSWindow(
                 contentRect: CGRect(origin: .zero, size: view.frame.size), styleMask: [.borderless], backing: .buffered,
                 defer: false)
@@ -31,16 +31,17 @@ extension WindowTests {
             let content = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: content)
             // The picture has no window background of its own.
+            let edge = Int(margin * CGFloat(content.pixelsWide) / view.bounds.width)
             let context = try #require(
                 CGContext(
-                    data: nil, width: content.pixelsWide, height: content.pixelsHigh, bitsPerComponent: 8, bytesPerRow: 0,
+                    data: nil, width: content.pixelsWide + 2 * edge, height: content.pixelsHigh + 2 * edge, bitsPerComponent: 8, bytesPerRow: 0,
                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let whole = CGRect(x: 0, y: 0, width: content.pixelsWide, height: content.pixelsHigh)
+            let place = CGRect(x: edge, y: edge, width: content.pixelsWide, height: content.pixelsHigh)
             context.setFillColor(CGColor(gray: dark ? 0.15 : 0.95, alpha: 1))
-            context.fill(whole)
-            context.draw(try #require(content.cgImage), in: whole)
+            context.fill(place.insetBy(dx: CGFloat(-edge), dy: CGFloat(-edge)))
+            context.draw(try #require(content.cgImage), in: place)
             let picture = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
-            picture.size = view.bounds.size
+            picture.size = view.bounds.insetBy(dx: -margin, dy: -margin).size
             if let folder = Self.folder {
                 try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
                 try picture.representation(using: .png, properties: [:])?
@@ -145,7 +146,9 @@ extension WindowTests {
             let host = NSHostingView(rootView: view)
             host.frame = CGRect(origin: .zero, size: host.fittingSize)
             #expect(host.frame.width > 20 && host.frame.height > 20)
-            let seen = try await text(in: try save(host, name, dark: dark), name)
+            var seen = try await text(in: try save(host, name, dark: dark), name)
+            // Vision sometimes finds nothing in a picture that is little more than one line. More page around it helps.
+            if seen.isEmpty { seen = try await text(in: try save(host, name, dark: dark, margin: 40), name) }
             #expect(!seen.isEmpty)
             return seen
         }

@@ -29,7 +29,7 @@ ScreenCaptureKit covers every mode:
 | Mode | API |
 |---|---|
 | Area or display, once | `SCScreenshotManager.captureImage(contentFilter:configuration:)` |
-| Window, once | `SCContentFilter(desktopIndependentWindow:)` |
+| Window, once | `SCContentFilter(desktopIndependentWindow:)`, without the shadow. It also shows what other windows cover. A window that nothing covers is cut out of the frozen picture instead, so its open menus stay |
 | Live | `SCStream` with `sourceRect` and `minimumFrameInterval` |
 
 Findings that shape the design:
@@ -50,7 +50,7 @@ The only permission we ask for. It is also the biggest source of friction.
 | macOS 27.3 beta 2 | A developer reports the request shows no prompt and does not list the app (FB25646769). [S] Always offer the Settings button and "add with +" instructions |
 | Periodic re-approval | macOS asks people from time to time whether an app should keep access, reportedly monthly. [S] We cannot suppress it, so we explain it in setup |
 | macOS 27 "bypass the window picker" panel | May appear on full-screen capture; the grant stays. [S][T] |
-| User refuses | Setup and the overlay explain how to allow it. A fallback with Apple's own `SCContentSharingPicker`, where the user hands us one window or display [T], comes with window capture in phase 3 |
+| User refuses | Setup and the overlay explain how to allow it. *Pick a Window…* in the message and in the menu opens Apple's own `SCContentSharingPicker`, where the user hands us one window or display. Apple says that an app using it "is not required to obtain separate permission to capture the screen" ([What’s new in privacy, WWDC 2023](https://developer.apple.com/videos/play/wwdc2023/10053/)). Apple says it about streams. We take a single picture with the picker's filter, and nobody has tried that without the permission yet [T] |
 
 **Not needed: Accessibility.** Shortcuts use the hot-key API. Watching scrolls and clicks to dismiss the overlay uses mouse monitors, which do not need it. [T] Watching *keys* in other apps would need it [P], so `Esc` and hold-`⌥` work only while our own panel receives keys.
 

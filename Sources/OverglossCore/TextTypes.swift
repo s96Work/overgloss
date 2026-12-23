@@ -16,10 +16,12 @@ public struct TextLine: Sendable, Equatable {
     /// The OCR engine's own idea of whether the sentence goes on in the next line. Nil when it can't tell.
     public let continuesOnNextLine: Bool?
     public var colors: TextColors?
+    public var appearance: TextAppearance?
 
     public init(
         text: String, box: CGRect, confidence: Float = 1, languageHint: LanguageTag? = nil,
-        isVertical: Bool = false, continuesOnNextLine: Bool? = nil, colors: TextColors? = nil
+        isVertical: Bool = false, continuesOnNextLine: Bool? = nil, colors: TextColors? = nil,
+        appearance: TextAppearance? = nil
     ) {
         self.text = text
         self.box = box
@@ -28,6 +30,12 @@ public struct TextLine: Sendable, Equatable {
         self.isVertical = isVertical
         self.continuesOnNextLine = continuesOnNextLine
         self.colors = colors
+        self.appearance = appearance
+    }
+
+    /// Some of the words, with the place they have in the picture.
+    func part(_ text: String, _ box: CGRect) -> TextLine {
+        TextLine(text: text, box: box, confidence: confidence, languageHint: languageHint, isVertical: isVertical, colors: colors)
     }
 }
 

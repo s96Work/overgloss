@@ -180,7 +180,7 @@ struct TranslatableTests {
         "numbers, addresses, paths and symbols are left alone",
         arguments: [
             "1,540", "27.3 %", "2026-12-22", "→ ✓", "https://example.com/a?b=c", "www.example.com", "example.com/help",
-            "someone@example.com", "/usr/local/bin", "~/Documents/My Files/a.txt", "C:\\Windows\\System32", "report.pdf",
+            "someone@example.com", "/usr/local/bin", "~/Documents/My Files/a.txt", "C:\\Windows\\System32", "report.pdf", "report.pdf~",
             "X", "",
         ])
     func left(text: String) { #expect(!Translatable.isWorthTranslating(text)) }

@@ -7,6 +7,8 @@ import Foundation
 public enum OverglossError: Error, Sendable, Equatable {
     case permissionMissing
     case captureFailed
+    /// Nothing but the desktop is open.
+    case noWindow
     case protectedContent
     case noText
     /// Only numbers, addresses or symbols.
@@ -16,6 +18,8 @@ public enum OverglossError: Error, Sendable, Equatable {
     case unknownSource
     case unsupportedPair(from: LanguageTag?, to: LanguageTag)
     case pairNotDownloaded(from: LanguageTag, to: LanguageTag)
+    /// The user said never to translate this app.
+    case appExcluded
     /// The local AI could do it, once its model is here. `bytes` is the size of the suggested one.
     case aiModelMissing(from: LanguageTag?, to: LanguageTag, bytes: Int64)
     /// The Mac has too little free memory for the model in use.
@@ -35,6 +39,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case changeTarget
         case chooseSource
         case download(from: LanguageTag, to: LanguageTag)
+        case openAppRules
         case downloadModel
         case useSmallerModel
         case downloadReadingData(LanguageTag)
@@ -48,6 +53,7 @@ public enum OverglossError: Error, Sendable, Equatable {
             case .changeTarget: "Change Target"
             case .chooseSource: "Choose Language"
             case .download, .downloadModel, .downloadReadingData: "Download…"
+            case .openAppRules: "Change"
             case .useSmallerModel: "Use the Smaller Model"
             case .addLanguage: "Add a Language"
             }
@@ -57,6 +63,7 @@ public enum OverglossError: Error, Sendable, Equatable {
     public var userMessage: String {
         switch self {
         case .permissionMissing: "Overgloss needs Screen Recording to read this area."
+        case .noWindow: "There’s no open window to translate."
         case .captureFailed: "The screen couldn’t be captured."
         case .protectedContent: "This content is protected and can’t be captured."
         case .noText: "No text found here."
@@ -72,6 +79,7 @@ public enum OverglossError: Error, Sendable, Equatable {
             }
         case .pairNotDownloaded(let from, let to):
             "\(from.displayName()) to \(to.displayName()) isn’t downloaded yet."
+        case .appExcluded: "You chose never to translate this app."
         case .aiModelMissing(let from, let to, let bytes):
             "\(from.map { "\($0.displayName()) to \(to.displayName())" } ?? to.displayName()) needs the AI model (\(ByteText.short(bytes)))."
         case .lowMemory(let canUseSmallerModel):
@@ -88,11 +96,12 @@ public enum OverglossError: Error, Sendable, Equatable {
     public var suggestedAction: Action? {
         switch self {
         case .permissionMissing: .openPermissionSettings
-        case .captureFailed, .noText, .nothingToTranslate, .readingFailed, .engineFailed, .badResponse: .tryAgain
+        case .captureFailed, .noWindow, .noText, .nothingToTranslate, .readingFailed, .engineFailed, .badResponse: .tryAgain
         case .protectedContent, .cancelled: nil
         case .alreadyInTarget, .unsupportedPair: .changeTarget
         case .unknownSource: .chooseSource
         case .pairNotDownloaded(let from, let to): .download(from: from, to: to)
+        case .appExcluded: .openAppRules
         case .aiModelMissing: .downloadModel
         case .readingDataMissing(let language, _): .downloadReadingData(language)
         case .unreadText: .addLanguage
@@ -112,6 +121,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         switch self {
         case .permissionMissing: "permission.missing"
         case .captureFailed: "capture.failed"
+        case .noWindow: "capture.nowindow"
         case .protectedContent: "capture.protected"
         case .noText: "ocr.empty"
         case .nothingToTranslate: "ocr.nothing"
@@ -120,6 +130,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .unknownSource: "language.unknown"
         case .unsupportedPair: "route.unsupported"
         case .pairNotDownloaded: "route.download"
+        case .appExcluded: "app.excluded"
         case .aiModelMissing: "route.model"
         case .lowMemory: "engine.memory"
         case .readingDataMissing: "ocr.data"

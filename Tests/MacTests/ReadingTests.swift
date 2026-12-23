@@ -1,9 +1,9 @@
 import AppKit
 import Foundation
-import OverglossCore
 import OverglossTestSupport
 import Testing
 
+@testable import OverglossCore
 @testable import OverglossMac
 
 /// Apple Vision on text drawn with macOS fonts. Results are printed, so CI logs double as a report.
@@ -88,6 +88,32 @@ struct ReadingTests {
         let lines = try await read(Page.list(texts, spacing: 22), hint: [language])
         for line in lines { print("MENU \(language) continues=\(String(describing: line.continuesOnNextLine)) box=\(line.box.rounded)") }
         #expect(await grouper.group(lines).count == texts.count)
+    }
+
+    @Test("titles of a menu bar and cells of a table come out one by one", arguments: [1, 2] as [CGFloat])
+    func wideGaps(scale: CGFloat) async throws {
+        func row(_ words: [String], _ xs: [CGFloat], _ y: CGFloat) -> [Page.Line] {
+            zip(words, xs).map { Page.Line(text: $0, origin: CGPoint(x: $1, y: y)) }
+        }
+        let rows = [["File", "Edit", "View", "Window", "Help"], ["Name", "Size", "Kind", "Owner", "Date"]]
+        // As far apart as macOS sets them, and a little wider.
+        func places(_ words: [String], _ gap: CGFloat) -> [CGFloat] {
+            words.reduce(into: [20]) { xs, word in
+                xs.append((xs.last ?? 0) + NSAttributedString(string: word, attributes: [.font: NSFont.systemFont(ofSize: 13)]).size().width + gap)
+            }
+        }
+        let page = Page(
+            size: CGSize(width: 520, height: 130),
+            lines: row(rows[0], places(rows[0], 21), 14) + row(rows[1], places(rows[1], 34), 50)
+                + [Page.Line(text: "This sentence has ordinary spaces and stays whole", origin: CGPoint(x: 20, y: 90))], scale: scale)
+        let image = page.image()
+        let read = try await VisionTextRecognizer.lines(in: try #require(image.source as? CGImagePixels), hint: [.english])
+        print("GAPS read: \(read.map(\.text))")
+        let parts = read.flatMap { line in
+            ColorSampler.colors(of: line.box, in: image.source).map { WideGaps.split(line, colors: $0, in: image.source) } ?? [line]
+        }
+        print("GAPS split: \(parts.map(\.text))")
+        #expect(Set(parts.map(\.text)) == Set(rows.flatMap { $0 } + ["This sentence has ordinary spaces and stays whole"]))
     }
 
     @Test("a dialog and two columns are grouped like a person would")

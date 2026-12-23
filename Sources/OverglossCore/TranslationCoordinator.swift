@@ -33,6 +33,8 @@ public actor TranslationCoordinator {
         /// The OCR lines of each picture.
         var lines: [[TextLine]] = []
         var readingFailed = false
+        /// Some text belongs to an app the user never wants translated.
+        var hasExcludedText = false
         var readingDone = false
         var nextID = 0
         let started = ContinuousClock.now
@@ -228,9 +230,16 @@ public actor TranslationCoordinator {
     private nonisolated static func withColors(
         _ batch: RecognitionBatch, from image: CapturedImage
     ) -> RecognitionBatch {
-        let lines = batch.added.filter { !image.isOnDock($0.box) }.map { line in
+        let lines = batch.added.filter { !image.isOnDock($0.box) }.flatMap { line -> [TextLine] in
             var line = line
             if line.colors == nil { line.colors = ColorSampler.colors(of: line.box, in: image.source) }
+            return line.colors.map { WideGaps.split(line, colors: $0, in: image.source) } ?? [line]
+        }.map { line in
+            var line = line
+            if line.appearance == nil, let colors = line.colors {
+                line.appearance = AppearanceReader.read(
+                    line.box, isVertical: line.isVertical, colors: colors, in: image.source)
+            }
             return line
         }
         return RecognitionBatch(added: lines, replacedBoxes: batch.replacedBoxes)
@@ -238,7 +247,12 @@ public actor TranslationCoordinator {
 
     /// Groups one picture's lines again. Blocks that didn't change keep their ID and translation.
     private func regroup(_ number: Int, image: Int) async {
-        guard isCurrent(number), let lines = job?.lines[image] else { return }
+        guard isCurrent(number), let current = job else { return }
+        let picture = current.snapshot.images[image], rules = current.preferences.appRules
+        let lines = current.lines[image].filter { line in
+            rules.rule(for: picture.app(at: line.box))?.isNeverTranslated != true
+        }
+        if lines.count < current.lines[image].count { job?.hasExcludedText = true }
         let grouped = await grouper.group(lines, image: image)
         guard isCurrent(number) else { return }
 
@@ -266,7 +280,11 @@ public actor TranslationCoordinator {
 
     /// Sets the source of every block, and starts a block over when its source changed.
     private func resolve(_ states: [BlockState], for job: inout Job) -> [BlockState] {
-        let resolved = resolver.resolve(states.map(\.block), preferences: job.preferences)
+        let images = job.snapshot.images, rules = job.preferences.appRules
+        let resolved = resolver.resolve(states.map(\.block), preferences: job.preferences) { block in
+            rules.rule(for: images[block.image].app(at: block.box))?.source
+        }
+        let hasKnownText = resolved.contains { $0.source.language != nil }
         return zip(states, resolved).map { state, block in
             var block = block
             for correction in job.corrections where correction.covers(block.source.language) {
@@ -274,7 +292,7 @@ public actor TranslationCoordinator {
                 block.source = LanguageGuess(language: language, confidence: 1, origin: .user)
             }
             let staysOriginal =
-                !Translatable.isWorthTranslating(block.text)
+                !Translatable.isWorthTranslating(block.text) || (hasKnownText && Self.isStray(block))
                 || block.source.language?.isSameLanguage(as: job.preferences.target) == true
             if !staysOriginal, state.status != .original, state.block.source.language == block.source.language {
                 return BlockState(block: block, status: state.status)
@@ -286,6 +304,11 @@ public actor TranslationCoordinator {
             }
             return BlockState(block: block, status: staysOriginal ? .original : .waiting)
         }
+    }
+
+    /// One letter of no known language: most likely an icon that was misread.
+    private static func isStray(_ block: TextBlock) -> Bool {
+        block.source.language == nil && ScriptProfile(block.text).letters == 1
     }
 
     // MARK: - Translating
@@ -452,7 +475,7 @@ public actor TranslationCoordinator {
                 snapshot.images.indices.contains(state.block.image)
             else { return segment }
             let context = NearbyText.around(
-                state.block, in: snapshot.blocks.map(\.block), windows: snapshot.images[state.block.image].windows)
+                state.block, in: snapshot.blocks.map(\.block), windows: snapshot.images[state.block.image].windows.map(\.frame))
             return TranslationSegment(id: segment.id, text: segment.text, context: context)
         }
     }
@@ -500,7 +523,8 @@ public actor TranslationCoordinator {
 
     private func finish(_ number: Int) {
         guard isCurrent(number), let current = job else { return }
-        let phase = Self.finalPhase(current.snapshot, readingFailed: current.readingFailed)
+        let phase = Self.finalPhase(
+            current.snapshot, readingFailed: current.readingFailed, hasExcludedText: current.hasExcludedText)
         publish(number) { $0.snapshot.phase = phase }
         let translated = current.snapshot.blocks.count { $0.translation != nil }
         let failed = current.snapshot.blocks.count { $0.error != nil }
@@ -512,10 +536,14 @@ public actor TranslationCoordinator {
         snapshot.blocks.contains { $0.translation != nil } ? .showing : .translating
     }
 
-    private static func finalPhase(_ snapshot: JobSnapshot, readingFailed: Bool) -> JobPhase {
+    private static func finalPhase(
+        _ snapshot: JobSnapshot, readingFailed: Bool, hasExcludedText: Bool
+    ) -> JobPhase {
         let blocks = snapshot.blocks
         if blocks.isEmpty {
             if readingFailed { return .failed(.readingFailed) }
+            // First: a language to read wouldn't bring back an app the user left out.
+            if hasExcludedText { return .empty(.appExcluded) }
             if let problem = snapshot.readingProblem { return .empty(problem) }
             return !snapshot.images.isEmpty && snapshot.images.allSatisfy(\.isSolidBlack)
                 ? .failed(.protectedContent) : .empty(.noText)

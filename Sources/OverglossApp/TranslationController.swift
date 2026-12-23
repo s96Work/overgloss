@@ -37,11 +37,17 @@ final class TranslationController {
                 self?.translateAgain(correction: nil)
             },
             openPermission: { [weak self] in self?.askForPermission() },
-            dismissed: { [weak self] in self?.stop() }))
+            dismissed: { [weak self] in self?.stop() },
+            pickContent: { [weak self] in self?.pickContent() },
+            openAppRules: { [weak self] in
+                self?.overlay.close()
+                self?.windows.showSettings(.overlay)
+            }))
 
     init(model: AppModel, windows: AppWindows) {
         self.model = model
         self.windows = windows
+        overlay.toolbar.appRule.change = { [weak self] in self?.changeRule($0, $1) }
     }
 
     func translateArea() {
@@ -49,7 +55,9 @@ final class TranslationController {
             guard let self else { return }
             // Capture first, so that open menus and tooltips are in the picture.
             let shots = try await model.capture.snapshot(.allDisplays)
-            guard !Task.isCancelled, let outcome = await selector.select(on: shots), !Task.isCancelled else { return }
+            let open = openWindows()
+            guard !Task.isCancelled, let outcome = await selector.select(on: shots, windows: open), !Task.isCancelled
+            else { return }
             switch outcome {
             case .display(let id):
                 await run(shots.filter { $0.placement.display.id == id }, isWholeDisplay: true)
@@ -59,8 +67,56 @@ final class TranslationController {
                     shots.first { $0.placement.display.id == region.display.id }?.cropped(to: region.pixels)
                 }
                 await run(parts, isWholeDisplay: false)
+            case .window(let window):
+                if let part = Self.part(of: window, in: shots, windows: open) {
+                    await run([part], isWholeDisplay: false)
+                } else {
+                    try await run(window)
+                }
             }
         }
+    }
+
+    /// The window the user is working in.
+    func translateWindow() {
+        // Before our own overlay or a permission question can change it.
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        restart { [weak self] in self?.translateWindow() } work: { [weak self] in
+            guard let self else { return }
+            guard let window = WindowPicker.front(of: front, in: openWindows()) else { throw OverglossError.noWindow }
+            // Such a window isn't even looked at.
+            if model.settings.appRules.rule(for: window.app)?.isNeverTranslated == true { throw OverglossError.appExcluded }
+            try await run(window)
+        }
+    }
+
+    /// Apple's own picker, for when the Screen Recording permission is missing.
+    func pickContent() {
+        restart { [weak self] in self?.pickContent() } work: { [weak self] in
+            guard let self, let image = try await ContentPicker.shared.pick(), !Task.isCancelled else { return }
+            await run([image], isWholeDisplay: false)
+        }
+    }
+
+    private func run(_ window: ScreenWindow) async throws {
+        let images = try await model.capture.snapshot(.window(window))
+        guard !Task.isCancelled else { return }
+        await run(images, isWholeDisplay: false)
+    }
+
+    private func openWindows() -> [ScreenWindow] {
+        let displays = DisplayList.frames().map { DisplayGeometry(id: $0.key, frame: $0.value, scale: 1) }
+        return WindowPicker.choices(ScreenWindowList.windows(), on: displays)
+    }
+
+    /// The window cut out of the picture we already have, which still shows its open menus. Nil when
+    /// something covers it or when it isn't all on one display.
+    static func part(of window: ScreenWindow, in shots: [CapturedImage], windows: [ScreenWindow]) -> CapturedImage? {
+        guard !WindowPicker.isCovered(window, in: windows),
+            let shot = shots.first(where: { !WindowPicker.isCutOff(window, on: [$0.placement.display]) })
+        else { return nil }
+        let pixels = shot.placement.display.pixels(fromGlobal: window.frame)
+        return shot.cropped(to: pixels.integral.intersection(CGRect(origin: .zero, size: shot.size)))
     }
 
     func translateDisplay() {
@@ -75,6 +131,7 @@ final class TranslationController {
 
     private func restart(again: @escaping () -> Void, work: @escaping () async throws -> Void) {
         stop()
+        ContentPicker.shared.cancel()
         selector.close()
         overlay.close()
         self.again = again
@@ -98,7 +155,10 @@ final class TranslationController {
         guard !images.isEmpty else { return }
         overlay.toolbar.sourceChoices = model.sourceChoices
         overlay.toolbar.targetChoices = model.translatable
-        overlay.open(images, isWholeDisplay: isWholeDisplay)
+        let app = images.first?.mainApp, rules = model.settings.appRules
+        overlay.toolbar.appRule.show(app, rules)
+        overlay.open(
+            images, isWholeDisplay: isWholeDisplay, style: rules.rule(for: app)?.style ?? model.settings.displayStyle)
         startedJobs += 1
         self.images = images
         // Loading the model takes a moment, so it starts while the text is still being read.
@@ -118,6 +178,8 @@ final class TranslationController {
     private func translateAgain(correction: SourceCorrection?, insteadOfDownload: EngineID? = nil) {
         flow?.cancel()
         generation = nil
+        // The rules may have changed in Settings meanwhile.
+        overlay.toolbar.appRule.show(overlay.toolbar.appRule.app, model.settings.appRules)
         flow = Task {
             await follow(
                 await model.coordinator.translateAgain(
@@ -145,6 +207,7 @@ final class TranslationController {
             guard isDone, !images.isEmpty else { return }
             let images = images
             flow?.cancel()
+            startedJobs += 1
             flow = Task { await self.follow(await self.model.coordinator.start(preferences: self.model.settings.preferences) { images }) }
         }
     }
@@ -154,6 +217,24 @@ final class TranslationController {
         overlay.reveal()
         if isDone { translateAgain(correction: nil) }
         Task { await model.refresh() }
+    }
+
+    /// "Always for this app" takes effect at once.
+    private func changeRule(_ app: String, _ edit: (inout AppRule) -> Void) {
+        let old = model.settings.appRules.rule(for: app)
+        model.settings.appRules.change(app, edit)
+        let new = model.settings.appRules.rule(for: app)
+        overlay.toolbar.appRule.show(app, model.settings.appRules)
+        guard new != old else { return }
+        if new?.isNeverTranslated == true {
+            overlay.close()
+            stop()
+            announce("\(AppNames.name(of: app)) will not be translated. You can change this in Settings.")
+        } else if new?.source != old?.source {
+            translateAgain(correction: nil)
+        } else {
+            overlay.change(style: new?.style ?? model.settings.displayStyle)
+        }
     }
 
     private func askForPermission() {

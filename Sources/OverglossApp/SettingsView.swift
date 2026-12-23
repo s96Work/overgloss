@@ -4,7 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-    enum Page: CaseIterable { case general, languages, engines, shortcuts, privacy, about }
+    enum Page: CaseIterable { case general, languages, engines, overlay, shortcuts, privacy, about }
 
     let model: AppModel
     let openSetup: () -> Void
@@ -21,11 +21,13 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape", value: Page.general) { GeneralSettings(model: model, openSetup: openSetup) }
             Tab("Languages", systemImage: "globe", value: Page.languages) { LanguageSettings(model: model) }
             Tab("Engines", systemImage: "cpu", value: Page.engines) { EngineSettings(model: model) }
+            Tab("Overlay", systemImage: "text.below.photo", value: Page.overlay) { OverlaySettings(model: model) }
             Tab("Shortcuts", systemImage: "keyboard", value: Page.shortcuts) { ShortcutSettings(model: model) }
             Tab("Privacy", systemImage: "lock", value: Page.privacy) { PrivacySettings(model: model) }
             Tab("About", systemImage: "info.circle", value: Page.about) { AboutSettings(model: model) }
         }
-        .frame(width: 560, height: 460)
+        .padding(.top, 14)
+        .frame(width: 600, height: 480)
     }
 }
 

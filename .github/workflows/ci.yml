@@ -59,7 +59,7 @@ jobs:
     needs: changes
     if: always() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true')
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v5
         with:
@@ -125,7 +125,7 @@ jobs:
         # For reviewers who can't reach the artifact. These are pictures of our own views and test text.
         # To get them back: sed -n '/^PICTURE a.jpg$/,/^END a.jpg$/p', without the first and last line, into base64 -d.
         run: |
-          for file in dist/pictures/window-*.png dist/pictures/overlay-*.png dist/pictures/live-*.png dist/pictures/sample-*.png dist/pictures/selector.png dist/pictures/screen-*.png; do
+          for file in dist/pictures/window-*.png dist/pictures/overlay-*.png dist/pictures/live-*.png dist/pictures/sample-*.png dist/pictures/toolbar-*.png dist/pictures/selector.png dist/pictures/screen-*.png; do
             [ -f "$file" ] || continue
             name="$(basename "$file" .png).jpg"
             size="$(sips -g pixelWidth "$file" | awk '/pixelWidth/ { print $2 }')"

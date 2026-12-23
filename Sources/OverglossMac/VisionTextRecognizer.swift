@@ -60,7 +60,10 @@ public struct VisionTextRecognizer: TextRecognizing {
         let size = CGSize(width: image.width, height: image.height)
         return try await request.perform(on: image, orientation: nil).compactMap { observation in
             guard let best = observation.topCandidates(1).first else { return nil }
-            let isVertical = observation.textDirection == .topToBottom
+            // Vision has a field for the direction, but it was always empty on macOS 26.
+            let isVertical =
+                observation.textDirection == .topToBottom
+                || VerticalText.isColumn(best.string, observation.boundingBox.toImageCoordinates(size, origin: .upperLeft))
             let box =
                 (isVertical ? nil : levelBox(of: observation, in: size))
                 ?? observation.boundingBox.toImageCoordinates(size, origin: .upperLeft)

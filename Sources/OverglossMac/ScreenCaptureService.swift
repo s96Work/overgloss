@@ -20,6 +20,7 @@ public struct ScreenCaptureService: ScreenCapturing {
     }
 
     private static func capture(_ target: CaptureTarget) async throws -> [CapturedImage] {
+        if case .window(let window) = target { return [try await picture(of: window)] }
         let (frames, visible) = await MainActor.run { (DisplayList.frames(), DisplayList.visibleFrames()) }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let ourselves = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
@@ -37,16 +38,66 @@ public struct ScreenCaptureService: ScreenCapturing {
             configuration.captureResolution = .best
             configuration.colorSpaceName = CGColorSpace.sRGB
             // Looked up right before the picture, so that both show the same moment.
-            let windows = WindowList.frames(on: display.displayID, scale: scale)
+            let windows = await MainActor.run { ScreenWindowList.windows() }
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
             let geometry = DisplayGeometry(id: display.displayID, frame: frame, scale: scale)
             let dock = visible[display.displayID].flatMap { geometry.dock(visible: $0) }
             images.append(
                 CapturedImage(
-                    source: CGImagePixels(image), placement: ImagePlacement(display: geometry), windows: windows, dock: dock))
+                    source: CGImagePixels(image), placement: ImagePlacement(display: geometry),
+                    windows: ScreenWindowList.areas(windows, on: geometry), dock: dock))
         }
         guard !images.isEmpty else { throw OverglossError.captureFailed }
         return images
+    }
+
+    // MARK: - One window
+
+    private static func picture(of window: ScreenWindow) async throws -> CapturedImage {
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        guard let match = content.windows.first(where: { $0.windowID == window.id }) else { throw OverglossError.noWindow }
+        return try await picture(of: SCContentFilter(desktopIndependentWindow: match), at: match.frame, app: window.app)
+    }
+
+    /// What the user picked in Apple's own picker.
+    static func picture(of picked: PickedContent) async throws -> CapturedImage {
+        let filter = picked.filter
+        if let window = filter.includedWindows.first {
+            return try await picture(of: filter, at: window.frame, app: window.owningApplication?.bundleIdentifier)
+        }
+        return try await picture(of: filter, at: filter.includedDisplays.first?.frame ?? filter.contentRect, app: nil)
+    }
+
+    /// `place` counts from the top left of the main display, as Quartz does. The part of a window
+    /// outside its display is left out, since nothing could be shown there.
+    private static func picture(of filter: SCContentFilter, at place: CGRect, app: String?) async throws -> CapturedImage {
+        let frames = await MainActor.run { DisplayList.frames() }
+        let frame = ScreenWindowList.flipped(place, mainHeight: CGDisplayBounds(CGMainDisplayID()).height)
+        func shared(_ display: CGRect) -> CGFloat {
+            let part = display.intersection(frame)
+            return part.isNull ? 0 : part.width * part.height
+        }
+        guard let home = frames.max(by: { shared($0.value) < shared($1.value) }), shared(home.value) > 0 else {
+            throw OverglossError.noWindow
+        }
+        let display = DisplayGeometry(id: home.key, frame: home.value, scale: CGFloat(filter.pointPixelScale))
+        let pixels = display.pixels(fromGlobal: frame)
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int(pixels.width.rounded())
+        configuration.height = Int(pixels.height.rounded())
+        configuration.showsCursor = false
+        configuration.captureResolution = .best
+        configuration.colorSpaceName = CGColorSpace.sRGB
+        configuration.ignoreShadowsSingleWindow = true
+        let image = CGImagePixels(
+            try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration))
+        let whole = CapturedImage(
+            source: image, placement: ImagePlacement(display: display, origin: pixels.origin),
+            windows: [AppArea(frame: CGRect(origin: .zero, size: image.size), app: app)])
+        let seen = CGRect(origin: .zero, size: display.pixelSize).offsetBy(dx: -pixels.minX, dy: -pixels.minY)
+            .intersection(CGRect(origin: .zero, size: image.size)).integral
+        guard let part = whole.cropped(to: seen) else { throw OverglossError.captureFailed }
+        return part
     }
 }
 

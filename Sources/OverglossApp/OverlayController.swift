@@ -18,6 +18,8 @@ final class OverlayController {
         let changeTarget: (LanguageTag) -> Void
         let openPermission: () -> Void
         let dismissed: () -> Void
+        var pickContent: () -> Void = {}
+        var openAppRules: () -> Void = {}
     }
 
     private struct Screenful {
@@ -28,6 +30,13 @@ final class OverlayController {
     }
 
     let toolbar = ToolbarModel()
+    let sidePanel = SidePanelModel()
+    private(set) var sidePanelView: SidePanelHost?
+    private(set) var style = DisplayStyle.inPlace
+    /// What the user wants with the side panel. Nil until they said something.
+    private var wantsSidePanel: Bool?
+    private var peekKey = PeekKey()
+    private var isPeekLocked = false
     private let actions: Actions
     private var screens: [Screenful] = []
     private(set) var toolbarView: ToolbarHost?
@@ -35,13 +44,17 @@ final class OverlayController {
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
 
-    init(actions: Actions) { self.actions = actions }
+    init(actions: Actions) {
+        self.actions = actions
+        sidePanel.onSelect = { [weak self] ids in self?.screens.forEach { $0.canvas?.marked = ids } }
+    }
 
     var isVisible: Bool { !screens.isEmpty }
 
     /// Opens over the pictures' displays. `isWholeDisplay` lets a click anywhere close it.
-    func open(_ images: [CapturedImage], isWholeDisplay: Bool) {
+    func open(_ images: [CapturedImage], isWholeDisplay: Bool, style: DisplayStyle = .inPlace) {
         close()
+        self.style = style
         // A display appears once, even if it had two pictures.
         for (index, image) in images.enumerated() {
             guard let screen = DisplayList.screen(image.placement.display.id) else { continue }
@@ -50,6 +63,7 @@ final class OverlayController {
             add(screen, canvas: canvas, display: image.placement.display, isWholeDisplay: isWholeDisplay)
         }
         finishOpening()
+        updateSidePanel()
     }
 
     /// Only a message, for example when nothing could be captured.
@@ -67,8 +81,10 @@ final class OverlayController {
         let root = OverlayRootView(canvas: canvas, closesOnClick: isWholeDisplay)
         root.onDismiss = { [weak self] in self?.dismiss() }
         let panel = OverlayPanel(screen: screen, content: root)
-        panel.onCancel = { [weak self] in self?.dismiss() }
+        panel.onCancel = { [weak self] in self?.cancel() }
         panel.onKeyEquivalent = { [weak self] in self?.handleKey($0) ?? false }
+        panel.onKeyDown = { [weak self] in self?.goToRows($0) ?? false }
+        panel.onModifiers = { [weak self] in self?.modifiersChanged($0) }
         screens.append(Screenful(panel: panel, root: root, canvas: canvas, display: display))
     }
 
@@ -93,6 +109,8 @@ final class OverlayController {
         screens.forEach { $0.panel.orderFrontRegardless() }
         screens.first?.panel.makeKeyAndOrderFront(nil)
         screens.first.map { _ = $0.panel.makeFirstResponder($0.root) }
+        peekKey = PeekKey(isOptionDown: NSEvent.modifierFlags.contains(.option))
+        updatePeek()
         watch()
     }
 
@@ -101,7 +119,8 @@ final class OverlayController {
         self.snapshot = snapshot
         screens.forEach { $0.canvas?.show(snapshot) }
         toolbar.show(snapshot)
-        placeToolbar()
+        sidePanel.show(snapshot)
+        updateSidePanel()
         if snapshot.phase.isFinished, !wasFinished { announce(toolbar.spokenResult) }
     }
 
@@ -110,14 +129,25 @@ final class OverlayController {
         screens.forEach { $0.panel.orderOut(nil) }
         screens = []
         toolbarView = nil
+        sidePanelView = nil
         snapshot = nil
+        wantsSidePanel = nil
+        isPeekLocked = false
+        peekKey = PeekKey()
+        style = .inPlace
         toolbar.reset()
+        sidePanel.reset()
     }
 
     private func dismiss() {
         guard isVisible else { return }
         close()
         actions.dismissed()
+    }
+
+    /// Escape. The first one clears the search, the next one closes.
+    private func cancel() {
+        if sidePanelView != nil, !sidePanel.query.isEmpty { sidePanel.query = "" } else { dismiss() }
     }
 
     // MARK: - Toolbar
@@ -138,6 +168,73 @@ final class OverlayController {
         }
         let frame = ToolbarPlacement.frame(size: view.fittingSize, beside: area, in: usable)
         if view.frame != frame { view.frame = frame }
+        if let list = sidePanelView {
+            let place = SidePanelPlacement.frame(beside: area, toolbar: frame, in: usable)
+            if list.frame != place { list.frame = place }
+        }
+    }
+
+    // MARK: - Side panel
+
+    /// Open when the user or the app's rule says so, or when a translation had no room.
+    private var needsSidePanel: Bool {
+        guard let snapshot, snapshot.blocks.contains(where: { $0.status != .original }) else { return false }
+        if let wantsSidePanel { return wantsSidePanel }
+        if style == .sidePanel { return true }
+        return snapshot.phase.isFinished && screens.contains { $0.canvas?.cutBlocks.isEmpty == false }
+    }
+
+    private func updateSidePanel() {
+        let isOpen = needsSidePanel
+        toolbar.hasSidePanel = isOpen
+        // With the list closed, the translations have to be somewhere.
+        let isListOnly = style == .sidePanel && (isOpen || wantsSidePanel == nil)
+        screens.forEach { $0.canvas?.showsTranslations = !isListOnly }
+        if isOpen, sidePanelView == nil, let host = screens.first {
+            let view = SidePanelHost(rootView: SidePanelView(model: sidePanel) { [weak self] in self?.perform($0) })
+            view.sizingOptions = []
+            host.root.addSubview(view)
+            sidePanelView = view
+        } else if !isOpen, let view = sidePanelView {
+            sidePanel.closed()
+            view.removeFromSuperview()
+            sidePanelView = nil
+            screens.first.map { _ = $0.panel.makeFirstResponder($0.root) }
+        }
+        placeToolbar()
+    }
+
+    func change(style: DisplayStyle) {
+        self.style = style
+        wantsSidePanel = nil
+        updateSidePanel()
+    }
+
+    private func setSidePanel(_ isOpen: Bool) {
+        wantsSidePanel = isOpen
+        updateSidePanel()
+    }
+
+    private func perform(_ action: SidePanelView.Action) {
+        switch action {
+        case .close: setSidePanel(false)
+        case .copy(let text): copy(text)
+        }
+    }
+
+    // MARK: - Seeing the original
+
+    private func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
+        let others = !flags.isDisjoint(with: [.command, .control, .shift])
+        peekKey.changed(isOptionDown: flags.contains(.option), withOthers: others)
+        updatePeek()
+    }
+
+    private func updatePeek() {
+        // The button locks the view of the original; holding the key then shows the translation again.
+        let isPeeking = peekKey.isPeeking != isPeekLocked
+        toolbar.isPeeking = isPeekLocked
+        screens.forEach { $0.canvas?.isPeeking = isPeeking }
     }
 
     private func perform(_ action: ToolbarView.Action) {
@@ -149,6 +246,13 @@ final class OverlayController {
         case .correctSource(let correction): actions.correctSource(correction)
         case .retry: actions.retry()
         case .openPermission: actions.openPermission()
+        case .pickContent: actions.pickContent()
+        case .openAppRules: actions.openAppRules()
+        case .toggleSidePanel: setSidePanel(!toolbar.hasSidePanel)
+        case .togglePeek:
+            isPeekLocked.toggle()
+            updatePeek()
+            announce(isPeekLocked ? "Showing the original" : "Showing the translation")
         case .download(let pair): actions.download(pair)
         case .downloadModel: actions.downloadModel()
         case .useSmallerModel: actions.useSmallerModel()
@@ -164,22 +268,56 @@ final class OverlayController {
         case ("c", .command): copyTranslation()
         case ("c", [.command, .shift]): copyOriginal()
         case ("w", .command): dismiss()
+        case ("f", .command):
+            guard toolbar.canCopy else { return false }
+            setSidePanel(true)
+            sidePanel.search()
+        // While a word is being composed, in Japanese for example, Escape belongs to the input method.
+        case ("\u{1B}", []):
+            guard searchEditor?.hasMarkedText() != true else { return false }
+            cancel()
         default: return false
         }
         return true
     }
 
+    /// The search field's editor, while the cursor is there.
+    private var searchEditor: NSTextView? { screens.first?.panel.firstResponder as? NSTextView }
+
+    /// The down arrow leads from the search field into the rows it found.
+    private func goToRows(_ event: NSEvent) -> Bool {
+        guard event.specialKey == .downArrow, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+            let editor = searchEditor, !editor.hasMarkedText(), !sidePanel.visible.isEmpty
+        else { return false }
+        sidePanel.goToRows()
+        return true
+    }
+
     private func copyTranslation() {
-        guard let snapshot, toolbar.canCopy else { return }
-        copy(snapshot.translatedText)
+        guard let snapshot, toolbar.canCopy, !copySearchText() else { return }
+        copy(isListNarrowed ? sidePanel.text(original: false) : snapshot.translatedText)
     }
 
     private func copyOriginal() {
         guard let snapshot, !snapshot.blocks.isEmpty else { return }
-        copy(snapshot.originalText)
+        copy(isListNarrowed ? sidePanel.text(original: true) : snapshot.originalText)
+    }
+
+    /// Rows were chosen or searched for, so copying is about those.
+    private var isListNarrowed: Bool { sidePanelView != nil && (!sidePanel.selection.isEmpty || !sidePanel.query.isEmpty) }
+
+    /// While typing in the search field, ⌘C is about the marked part of it.
+    private func copySearchText() -> Bool {
+        guard let editor = searchEditor, editor.selectedRange().length > 0,
+            let part = Range(editor.selectedRange(), in: editor.string)
+        else { return false }
+        copy(String(editor.string[part]))
+        return true
     }
 
     private func copy(_ text: String) {
+        // A search that found nothing must not empty the clipboard.
+        guard !text.isEmpty else { return NSSound.beep() }
         LocalPasteboard.copy(text)
         toolbar.confirmCopy()
         announce("Copied")
@@ -262,8 +400,17 @@ final class OverlayRootView: FlippedView {
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { if closesOnClick { onDismiss() } }
-    override func scrollWheel(with event: NSEvent) { onDismiss() }
-    override func cancelOperation(_ sender: Any?) { onDismiss() }
+    override func mouseDown(with event: NSEvent) { if closesOnClick, !isOnPanel(event) { onDismiss() } }
+    override func scrollWheel(with event: NSEvent) { if !isOnPanel(event) { onDismiss() } }
+    override func insertTab(_ sender: Any?) { window?.selectNextKeyView(sender) }
+    override func insertBacktab(_ sender: Any?) { window?.selectPreviousKeyView(sender) }
+
+    /// The toolbar and the side panel pass on what they have no use for.
+    private func isOnPanel(_ event: NSEvent) -> Bool {
+        let point = convert(event.locationInWindow, from: nil)
+        return subviews.contains { !($0 is TranslationCanvas) && $0.frame.contains(point) }
+    }
+    /// Also reached from the search field while someone types there.
+    override func cancelOperation(_ sender: Any?) { window?.cancelOperation(sender) }
     override func keyDown(with event: NSEvent) { interpretKeyEvents([event]) }
 }

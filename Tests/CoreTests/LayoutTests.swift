@@ -3,7 +3,7 @@ import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
-import OverglossCore
+@testable import OverglossCore
 import OverglossTestSupport
 import Testing
 
@@ -23,6 +23,91 @@ struct LayoutTests {
     }
 
     private func item(_ id: Int, _ text: String) -> LayoutPlanner.Item { LayoutPlanner.Item(id: id, text: text) }
+
+    @Test("a word without any room is cut on its own line and doesn't cover the screen below it")
+    func noRoom() throws {
+        // A menu title between two others, and nothing but wallpaper under it.
+        let boxes = [CGRect(x: 117, y: 8, width: 30, height: 14), CGRect(x: 152, y: 8, width: 22, height: 14), CGRect(x: 178, y: 8, width: 30, height: 14)]
+        let originals = boxes.enumerated().map { LayoutPlanner.Original(id: $0, box: $1, lineHeight: 14, fontSize: 13) }
+        let plan = LayoutPlanner(measurer: FakeMeasurer())
+            .plan(
+                [LayoutPlanner.Item(id: 1, text: "Bearbeitungsmenü")], originals: originals,
+                canvas: CGRect(x: 0, y: 0, width: 1024, height: 768))
+        let block = try #require(plan.first)
+        #expect(block.isCut && block.fullText == "Bearbeitungsmenü")
+        #expect(block.frame.height < 20, "\(block.frame)")
+    }
+
+    @Test("a button's label uses the button's height before it gets smaller")
+    func buttonHeight() throws {
+        // At 1x, boxes are often lower than a line of the translation.
+        let original = LayoutPlanner.Original(
+            id: 0, box: CGRect(x: 30, y: 5, width: 40, height: 12), lineHeight: 12, fontSize: 13,
+            plain: CGRect(x: 0, y: 0, width: 100, height: 22), isOnPlate: true)
+        let plan = LayoutPlanner(measurer: FakeMeasurer())
+            .plan([LayoutPlanner.Item(id: 0, text: "Keep")], originals: [original], canvas: CGRect(x: 0, y: 0, width: 200, height: 100))
+        #expect(try #require(plan.first).fontSize == 13)
+    }
+
+    @Test("titles in one row share a size, although short words are hard to measure")
+    func rowOfTitles() throws {
+        let fonts: [CGFloat] = [17, 12.2, 12, 16.5]
+        let originals = fonts.enumerated().map {
+            LayoutPlanner.Original(id: $0, box: CGRect(x: CGFloat($0) * 45, y: 6, width: 24, height: 14), lineHeight: 14, fontSize: $1)
+        }
+        let plan = LayoutPlanner(measurer: FakeMeasurer())
+            .plan(fonts.indices.map { LayoutPlanner.Item(id: $0, text: "Go") }, originals: originals, canvas: CGRect(x: 0, y: 0, width: 400, height: 100))
+        #expect(plan.count == 4 && Set(plan.map { ($0.fontSize * 10).rounded() }).count == 1, "\(plan.map(\.fontSize))")
+    }
+
+    @Test("a long clock in the menu bar gets smaller instead of hanging below the bar", arguments: [1.2, 1.46])
+    func clock(lineHeight: Double) throws {
+        func clock(_ plain: CGRect) throws -> PlannedBlock {
+            let originals = [
+                LayoutPlanner.Original(id: 0, box: CGRect(x: 829, y: 8, width: 22, height: 14), lineHeight: 14, fontSize: 13),
+                LayoutPlanner.Original(id: 1, box: CGRect(x: 870, y: 8, width: 135, height: 13), lineHeight: 13, fontSize: 13.9, plain: plain),
+            ]
+            let plan = LayoutPlanner(measurer: FakeMeasurer(lineHeightFactor: lineHeight))
+                .plan(
+                    [LayoutPlanner.Item(id: 1, text: "Wednesday, 23 December, 06:09 a.m.")], originals: originals,
+                    canvas: CGRect(x: 0, y: 0, width: 1024, height: 768))
+            return try #require(plan.first)
+        }
+        let inBar = try clock(CGRect(x: 853, y: 0, width: 171, height: 24))
+        #expect(!inBar.isCut && inBar.fontSize >= 9 && inBar.frame.maxY <= 25, "\(inBar.frame)")
+        // On a page there is room below, and larger text is easier to read.
+        let onPage = try clock(CGRect(x: 853, y: 0, width: 171, height: 160))
+        #expect(onPage.fontSize > inBar.fontSize)
+    }
+
+    @Test("a label in the head of a table keeps its column's edge, although letters next to it look like a button's edges")
+    func tableHead() throws {
+        func head(_ neighbours: Bool) throws -> TextAlignmentSide {
+            var originals = [
+                LayoutPlanner.Original(
+                    id: 0, box: CGRect(x: 290, y: 12, width: 24, height: 14), lineHeight: 14, fontSize: 12,
+                    plain: CGRect(x: 222, y: 8, width: 160, height: 22), isOnPlate: true)
+            ]
+            for row in 1...3 {
+                originals.append(
+                    LayoutPlanner.Original(
+                        id: row, box: CGRect(x: 290, y: 12 + CGFloat(row) * 21, width: 48, height: 14), lineHeight: 14, fontSize: 12))
+            }
+            if neighbours {
+                for (id, x) in [(4, 198), (5, 382)] as [(Int, CGFloat)] {
+                    originals.append(
+                        LayoutPlanner.Original(id: id, box: CGRect(x: x, y: 12, width: 24, height: 14), lineHeight: 14, fontSize: 12))
+                }
+            }
+            let plan = LayoutPlanner(measurer: FakeMeasurer())
+                .plan(
+                    [LayoutPlanner.Item(id: 0, text: "Status")], originals: originals,
+                    canvas: CGRect(x: 0, y: 0, width: 480, height: 150))
+            return try #require(plan.first).alignment
+        }
+        #expect(try head(true) == .left)
+        #expect(try head(false) == .center)
+    }
 
     @Test("a short translation uses the largest size that fits and covers the original")
     func fitsInPlace() throws {
@@ -162,9 +247,44 @@ struct LayoutTests {
             [item(1, "First block with a rather long translation"), item(2, "Second block")],
             originals: originals, canvas: canvas, keeping: second)
         #expect(both.map(\.id) == [1, 2])
-        #expect(both.last == second.first)
+        #expect(both.last?.frame == second.first?.frame)
+        // Two labels of one column share a size, so the first one may have become smaller.
+        #expect(both.first?.fontSize == both.last?.fontSize)
         let changed = planner.plan([item(2, "Other")], originals: originals, canvas: canvas, keeping: second)
         #expect(changed.first?.fullText == "Other")
+    }
+
+    @Test("saving the last word doesn't strand a short one in the middle")
+    func strandedWord() {
+        // Nine letters a line: "decided / to the / park." is better than "decided / to / the park."
+        let text = "decided to the park."
+        let fitter = Fitter(
+            text: text, isBold: false, isVertical: false, alignment: .left, rules: LayoutPlanner.Rules(),
+            measurer: CachedMeasurer(FakeMeasurer()))
+        #expect(fitter.withoutLoneWord(20, CGRect(x: 0, y: 0, width: 95, height: 90)) == text)
+    }
+
+    @Test("a short word is not left alone on the last line")
+    func loneWord() throws {
+        let box = CGRect(x: 100, y: 100, width: 206, height: 60)
+        let text = "You need the files once the first time you use it"
+        let plan = try #require(
+            planner.plan([item(1, text)], originals: [original(1, box, line: 20)], canvas: canvas).first)
+        // 20 letters a line at the largest size: the last line would hold "it" alone.
+        #expect(plan.text.hasSuffix("use\u{A0}it"))
+        #expect(plan.text.replacingOccurrences(of: "\u{A0}", with: " ") == text)
+        #expect(plan.fullText == text && !plan.isCut)
+    }
+
+    @Test("a paragraph keeps the original's distance between lines where there is room")
+    func lineSpacing() throws {
+        let lines = (0..<4).map { CGRect(x: 100, y: 100 + CGFloat($0) * 30, width: 300, height: 18) }
+        let box = LayoutPlanner.Original(
+            id: 1, box: lines.dropFirst().reduce(lines[0]) { $0.union($1) }, lineHeight: 18, fontSize: 16, lines: lines)
+        let text = "The file could not be saved to the disk because there is no space left on it any more"
+        let plan = try #require(planner.plan([item(1, text)], originals: [box], canvas: canvas).first)
+        #expect(plan.lineSpacing > 5 && plan.lineSpacing <= 11)
+        #expect(plan.startsAtTop)
     }
 
     @Test("a taller font gets a smaller size")
@@ -240,5 +360,59 @@ struct LayoutTests {
         #expect(bottom.minX == 10)
         let whole = ToolbarPlacement.frame(size: size, beside: canvas, in: canvas)
         #expect(whole.maxY == 590)
+    }
+
+    @Test("white text on macOS's blue stays white, whichever blue it is")
+    func defaultButton() {
+        // The accent colours of macOS 15 and 26, light and dark, and red and green buttons.
+        for (red, green, blue) in [(0, 122, 255), (10, 132, 255), (0, 136, 255), (0, 145, 255), (255, 56, 60)] as [(Double, Double, Double)] {
+            let button = PixelColor(red: red / 255, green: green / 255, blue: blue / 255)
+            let found = TextColors(text: .white, background: button).readable()
+            #expect(found.text == .white && found.background.distance(to: button) < 0.25)
+            #expect(found.text.contrast(with: found.background) >= 4.5)
+        }
+        // White on yellow can't be saved, and where the text alone is enough the background stays.
+        let yellow = PixelColor(red: 0.95, green: 0.85, blue: 0.2), deep = PixelColor(red: 0.6, green: 0.2, blue: 0.2)
+        #expect(TextColors(text: .white, background: yellow).readable().text.luminance < 0.2)
+        let pink = TextColors(text: PixelColor(red: 0.8, green: 0.5, blue: 0.5), background: deep).readable()
+        #expect(pink.background == deep && pink.text.luminance > 0.3)
+    }
+
+    @Test("something close above a label doesn't stop it from growing to the side")
+    func closeAbove() throws {
+        // Found with TextEdit: the numbers of its ruler touch the margin of the first line.
+        let line = CGRect(x: 80, y: 156, width: 190, height: 20)
+        let ruler = [80, 152, 226, 300].enumerated().map { original($0.offset + 2, CGRect(x: $0.element, y: 145, width: 8, height: 10.5)) }
+        let plan = try #require(
+            planner.plan([item(1, "The file could not be saved")], originals: [original(1, line)] + ruler, canvas: canvas).first)
+        #expect(plan.frame.height < 30 && !plan.text.contains("\n"))
+        #expect(plan.frame.width > 200)
+    }
+
+    @Test("a tie between the middle and the right edge is settled by the rest of the column")
+    func tie() {
+        // Labels before the fields of a form; the last two are almost equally wide.
+        let widths: [CGFloat] = [24, 60, 47, 50]
+        let labels = widths.enumerated().map { index, width in
+            original(index, CGRect(x: 150 - width, y: 40 + CGFloat(index) * 38, width: width, height: 15))
+        }
+        #expect(Set(LayoutFamilies(labels).alignment.values) == [.right])
+        // Two labels of different columns whose ends happen to meet say nothing.
+        let chance = [
+            original(1, CGRect(x: 330, y: 100, width: 47, height: 14)), original(2, CGRect(x: 280, y: 156, width: 97, height: 14)),
+        ]
+        #expect(LayoutFamilies(chance).alignment == [1: .left, 2: .left])
+    }
+
+    @Test("one cut off box doesn't make a paragraph small")
+    func cutOffBox() {
+        let texts = ["오버글로스는 화면에 보이는 글자를 읽어서", "프로그램입니다 모든 작업은 이 기기에서", "밖으로 보내지 않습니다 처음 사용할 때에"]
+        let lines = texts.enumerated().map { index, text in
+            line(text, y: CGFloat(index) * 54, width: (FontEstimate.width(of: text) ?? 0) * 30, height: index == 0 ? 15 : 30)
+        }
+        let block = TextBlock(
+            id: 0, image: 0, lines: lines, text: texts.joined(separator: " "), box: CGRect(x: 0, y: 0, width: 600, height: 138),
+            source: .unknown)
+        #expect(abs(block.fontSize - 30) < 2)
     }
 }
