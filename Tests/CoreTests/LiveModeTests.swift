@@ -500,6 +500,56 @@ struct LiveModeTests {
         #expect(await stage.engine.jobs.count == 1, "the cache still knows it")
     }
 
+    @Test("92. a live area uses the glossary: for a whole text, inside a sentence, and for a name to keep")
+    func glossary() async throws {
+        let words = Glossary([
+            GlossaryEntry(term: "settings", translation: "환경설정"), GlossaryEntry(term: "invoice", translation: "인보이스"), GlossaryEntry(term: "Lumora", isKept: true),
+        ])
+        let engine = FakeEngine(usesTerms: true, support: { _, _ in .ready })
+        let stage = LiveStage(engine: engine, preferences: LanguagePreferences(target: tag("ko"), glossary: words))
+        let shown = [text(1, "Settings", y: 10), text(2, "Open the invoice now", y: 60), text(3, "Lumora", y: 110)]
+        for _ in 0..<6 { await stage.show(shown) }
+        let blocks = await stage.session.snapshot.blocks
+        #expect(blocks.map(\.status) == [.translated("환경설정", .glossary), .translated("[ko] Open the invoice now", .apple), .original])
+        let sent = await engine.jobs.flatMap(\.segments)
+        #expect(sent.map(\.text) == ["Open the invoice now"])
+        #expect(sent.first?.terms == [GlossaryTerm(term: "invoice", translation: "인보이스")])
+        #expect(stage.draws.count == 2, "each is drawn once")
+    }
+
+    @Test("92. an entry that changes counts at once, also for what was translated before")
+    func changedGlossary() async throws {
+        let engine = FakeEngine(usesTerms: true, support: { _, _ in .ready }) { job, output in
+            for segment in job.segments { output.yield(TranslatedBlock(id: segment.id, text: "ko: \(segment.terms.map(\.translation))")) }
+        }
+        let stage = LiveStage(engine: engine), shown = [text(1, "Settings", y: 10), text(2, "Open the invoice now", y: 60)]
+        func use(_ entries: [GlossaryEntry]) async -> [String?] {
+            await stage.session.use(LanguagePreferences(target: tag("ko"), glossary: Glossary(entries)))
+            for _ in 0..<6 { await stage.show(shown) }
+            return await stage.session.snapshot.blocks.map(\.translation)
+        }
+        #expect(await use([]) == ["ko: []", "ko: []"])
+        #expect(await use([GlossaryEntry(term: "invoice", translation: "인보이스")]) == ["ko: []", "ko: [\"인보이스\"]"])
+        #expect(await use([GlossaryEntry(term: "invoice", translation: "송장"), GlossaryEntry(term: "settings", translation: "설정")]) == ["설정", "ko: [\"송장\"]"])
+        #expect(await use([]) == ["ko: []", "ko: []"])
+    }
+
+    @Test("93. nothing but a one-shot translation is given to the history")
+    func neverInHistory() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        var users: Set<String> = []
+        for file in try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap({ $0 as? URL })
+        where file.pathExtension == "swift" {
+            let code = try String(contentsOf: file, encoding: .utf8)
+            if code.contains("HistoryEntry(") || code.contains("history.record") { users.insert(file.lastPathComponent) }
+        }
+        #expect(users == ["TranslationController.swift"])
+        // The self-test has settings of its own. With the user's file, those would decide what is too old in it.
+        let test = try String(contentsOf: sources.appendingPathComponent("OverglossApp/LiveSelfTest.swift"), encoding: .utf8)
+        #expect(test.contains("historyFolder:"))
+    }
+
     @Test("a missing download is reported, and what failed is tried again afterwards")
     func missingDownload() async throws {
         let isThere = Switch()

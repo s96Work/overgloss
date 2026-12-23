@@ -15,6 +15,9 @@ final class TranslationCanvas: NSView {
     private let markLayer = CAShapeLayer()
     private var blocks: [Int: BlockView] = [:]
     var onCopy: (String) -> Void = { _ in }
+    /// Reads a block aloud, the original if true.
+    var onRead: (Int, Bool) -> Void = { _, _ in }
+    var isReading: () -> Bool = { false }
 
     /// `index` is the picture's number in the job. The view covers the whole display.
     init(
@@ -88,6 +91,8 @@ final class TranslationCanvas: NSView {
             if view.superview == nil { addSubview(view) }
             blocks[state.id] = view
             view.onCopy = onCopy
+            view.isReading = isReading
+            view.onRead = { [weak self] in self?.onRead(state.id, $0) }
             view.show(content, original: state.block.text)
             kept.insert(state.id)
             ordered.append(view)
@@ -141,6 +146,8 @@ final class BlockView: FlippedView {
     private var content: Content?
     private var original = ""
     var onCopy: (String) -> Void = { _ in }
+    var onRead: (Bool) -> Void = { _ in }
+    var isReading: () -> Bool = { false }
 
     func show(_ content: Content, original: String) {
         guard content != self.content || original != self.original else { return }
@@ -203,9 +210,15 @@ final class BlockView: FlippedView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard case .translation = content else { return nil }
         let menu = NSMenu()
+        // While reading, either of the two stops it.
+        let reading: [(String, Selector)] =
+            isReading()
+            ? [("Stop Reading", #selector(readTranslation(_:)))]
+            : [("Read Translation Aloud", #selector(readTranslation(_:))), ("Read Original Aloud", #selector(readOriginal(_:)))]
         for (title, action) in [
             ("Copy Translation", #selector(copyTranslation(_:))), ("Copy Original", #selector(copyOriginal(_:))),
-        ] {
+        ] + reading {
+            if action == reading[0].1 { menu.addItem(.separator()) }
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
             menu.addItem(item)
@@ -218,4 +231,6 @@ final class BlockView: FlippedView {
     }
 
     @objc private func copyOriginal(_ sender: Any?) { onCopy(original) }
+    @objc private func readTranslation(_ sender: Any?) { onRead(false) }
+    @objc private func readOriginal(_ sender: Any?) { onRead(true) }
 }

@@ -39,6 +39,7 @@ final class AppModel {
             {
                 registerShortcuts()
             }
+            if settings.history != oldValue.history { history.use(settings.history) }
             if settings.aiModel != oldValue.aiModel { ai.choose(settings.aiModel) }
             let orderChanged = settings.engine != oldValue.engine
             if orderChanged {
@@ -66,13 +67,15 @@ final class AppModel {
     let ai: LocalAI
     /// Language data for reading what Vision can't.
     let reading: ReadingLibrary
+    let history: HistoryModel
     private(set) var shortcutProblems: [ShortcutSlot: String] = [:]
 
     @ObservationIgnored let log: DiagnosticsLog
     @ObservationIgnored let coordinator: TranslationCoordinator
-    @ObservationIgnored let capture: any ScreenCapturing = ScreenCaptureService()
+    @ObservationIgnored let capture: any ScreenCapturing
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
         ({}, {}, {})
+    @ObservationIgnored var showHistory: () -> Void = {}
     /// For live mode, which goes on while settings change.
     @ObservationIgnored var languagesChanged: () -> Void = {}
     @ObservationIgnored var cleared: () async -> Void = {}
@@ -83,15 +86,17 @@ final class AppModel {
     @ObservationIgnored private let recognizer: any TextRecognizing
     @ObservationIgnored private let store: SettingsStore
 
-    /// Tests pass another engine or permission.
+    /// Tests pass others.
     init(
         store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil, reading: ReadingLibrary? = nil,
+        capture: any ScreenCapturing = ScreenCaptureService(), historyFolder: URL = HistoryModel.folder,
         checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
     ) {
         // One helper process does both: it reads lines and runs the AI model.
         let helper = XPCHelper(), log = DiagnosticsLog()
         let reading = reading ?? ReadingLibrary(helper: helper, log: log)
         self.reading = reading
+        self.capture = capture
         let recognizer = OCRRouter(first: VisionTextRecognizer(), reader: reading.reader)
         self.engine = engine
         self.checkPermission = checkPermission
@@ -101,6 +106,7 @@ final class AppModel {
         self.store = store
         let settings = store.load() ?? .suggested(systemLanguages: Locale.preferredLanguages)
         self.settings = settings
+        history = HistoryModel(folder: historyFolder, policy: settings.history, log: log)
         let ai = ai ?? LocalAI(helper: helper, chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
         self.ai = ai
         coordinator = Self.makeCoordinator(
@@ -135,14 +141,14 @@ final class AppModel {
         TranslationCoordinator(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
             resolver: LanguageResolver(detector: SystemLanguageDetector()), router: EngineRouter(order: engines),
-            cache: cache, log: log)
+            cache: cache, words: SystemWordSplitter(), log: log)
     }
 
     func makeLiveSession() -> LiveSession {
         LiveSession(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
             resolver: LanguageResolver(detector: SystemLanguageDetector()), router: router, cache: cache,
-            preferences: settings.preferences, log: log)
+            preferences: settings.preferences, words: SystemWordSplitter(), log: log)
     }
 
     /// The pairs the ticked languages need.

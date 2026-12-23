@@ -11,6 +11,7 @@ public final class FakeEngine: TranslationEngine {
     public let privacy: PrivacyTier
     public let version: String
     public let needsSourceLanguage: Bool
+    public let usesTerms: Bool
     /// Texts up to this length ask for the text nearby.
     private let contextUpTo: Int
     private let supportFor: @Sendable (LanguageTag?, LanguageTag) -> PairSupport
@@ -31,7 +32,7 @@ public final class FakeEngine: TranslationEngine {
 
     public init(
         id: EngineID = .apple, privacy: PrivacyTier = .onDevice, version: String = "1",
-        needsSourceLanguage: Bool = true, contextUpTo: Int = 0,
+        needsSourceLanguage: Bool = true, contextUpTo: Int = 0, usesTerms: Bool = false,
         support: @escaping @Sendable (LanguageTag?, LanguageTag) -> PairSupport,
         behaviour: @escaping Behaviour = FakeEngine.echo
     ) {
@@ -40,6 +41,7 @@ public final class FakeEngine: TranslationEngine {
         self.version = version
         self.needsSourceLanguage = needsSourceLanguage
         self.contextUpTo = contextUpTo
+        self.usesTerms = usesTerms
         supportFor = support
         self.behaviour = behaviour
     }

@@ -60,6 +60,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(targetMenu())
         menu.addItem(.separator())
+        if model.settings.history.isOn || model.history.hasEntries {
+            menu.addItem(entry("History…", #selector(openHistory), nil))
+        }
         let settings = entry("Settings…", #selector(openSettings), nil)
         settings.keyEquivalent = ","
         menu.addItem(settings)
@@ -113,6 +116,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func translateDisplay() { actions.translateDisplay() }
     @objc private func translateWindow() { actions.translateWindow() }
     @objc private func pickContent() { actions.pickContent() }
+    @objc private func openHistory() { model.showHistory() }
     @objc private func startLive() { live.start() }
     @objc private func pauseLive() { live.togglePause() }
     @objc private func stopLive() { live.stop() }

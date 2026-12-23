@@ -113,14 +113,14 @@ extension WindowTests.ScreenTests {
         try keep(try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)), name)
     }
 
-    func makeModel(_ engine: (any TranslationEngine)?, isPermitted: Bool = true, ai: LocalAI? = nil) async throws -> AppModel {
+    func makeModel(_ engine: (any TranslationEngine)?, isPermitted: Bool = true, ai: LocalAI? = nil, historyFolder: URL = HistoryModel.folder) async throws -> AppModel {
         let name = "app.overgloss.tests.live"
         let defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         let store = SettingsStore(defaults: defaults)
         let model =
-            engine.map { AppModel(store: store, engine: $0, ai: ai, checkPermission: { isPermitted }) }
-            ?? AppModel(store: store, ai: ai, checkPermission: { isPermitted })
+            engine.map { AppModel(store: store, engine: $0, ai: ai, historyFolder: historyFolder, checkPermission: { isPermitted }) }
+            ?? AppModel(store: store, ai: ai, historyFolder: historyFolder, checkPermission: { isPermitted })
         model.settings.target = .english
         model.settings.reads = [.korean]
         await model.refresh()

@@ -15,18 +15,22 @@ public struct AppRule: Sendable, Equatable, Codable, Identifiable {
     public var source: LanguageTag?
     public var style: DisplayStyle?
     public var isNeverTranslated: Bool
+    /// Translated, but never written into the history.
+    public var isKeptOutOfHistory: Bool
 
     public var id: String { app }
     /// Says nothing any more, so it can go.
-    public var isEmpty: Bool { source == nil && style == nil && !isNeverTranslated }
+    public var isEmpty: Bool { source == nil && style == nil && !isNeverTranslated && !isKeptOutOfHistory }
 
     public init(
-        app: String, source: LanguageTag? = nil, style: DisplayStyle? = nil, isNeverTranslated: Bool = false
+        app: String, source: LanguageTag? = nil, style: DisplayStyle? = nil, isNeverTranslated: Bool = false,
+        isKeptOutOfHistory: Bool = false
     ) {
         self.app = app
         self.source = source
         self.style = style
         self.isNeverTranslated = isNeverTranslated
+        self.isKeptOutOfHistory = isKeptOutOfHistory
     }
 
     public init(from decoder: any Decoder) throws {
@@ -35,6 +39,7 @@ public struct AppRule: Sendable, Equatable, Codable, Identifiable {
         source = try? values.decode(LanguageTag.self, forKey: .source)
         style = try? values.decode(DisplayStyle.self, forKey: .style)
         isNeverTranslated = (try? values.decode(Bool.self, forKey: .isNeverTranslated)) ?? false
+        isKeptOutOfHistory = (try? values.decode(Bool.self, forKey: .isKeptOutOfHistory)) ?? false
     }
 }
 

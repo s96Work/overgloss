@@ -105,6 +105,41 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 44. A line that only Tesseract can read is translated and drawn once, also when it is misread now and then, and isn't read again while nothing changes. Lines nobody can read don't stop the others.
 45. A subtitle that was centred gets a centred translation, from the first one on when it is in the middle of the area. Messages of a chat start at their edge. Text that was read while it faded in is drawn in the colour it has by then.
 
+**Glossary** (phase 6)
+
+46. A term is found as a whole word, with care for capitals and apostrophes; the longest wins; entries for another target don't count. Thousands of entries don't slow it down.
+47. A Korean term is found with a particle behind it that fits its last sound.
+48. In scripts without spaces a term has to begin and end at word borders.
+49. A block that is only the term is answered, or kept, without asking an engine.
+50. Any change of an entry changes the version, and an old translation is not taken from the cache.
+51. A file goes out and comes back the same: comma, semicolon and tab, quotes, UTF-8 and UTF-16, damaged rows, formulas, unknown codes, invisible characters.
+52. Terms inside a sentence reach only an engine that can use them.
+
+**History**
+
+53. Off to begin with. While it is off nothing is written, not even a folder, nor by a write that was under way. Only `HistoryStore` and the downloader have code that writes files.
+54. Mode 0600, folder 0700, also when something changed them; no link followed, neither for the file nor for the folder.
+55. Entries expire at the start, while running and when the time gets shorter; an entry with a date in the future gets old too. Damaged and replaced lines go too.
+56. Deleting takes the text out of the file. The same capture replaces its entry. Damaged lines cost nothing else. The file has a limit. A file that can't be read isn't wiped.
+57. Only finished translations, and never of an app that is left out, also when a block reaches into it.
+
+**Reading aloud**
+
+58. The best installed voice: region, quality, no Cantonese for Chinese.
+59. Only Apple's voices, no personal and no joke voice.
+60. What can be read is read, and what is missing gets named.
+
+**Glossary in the local AI, and the controls** (62 to 89 belong to the cloud engine)
+
+61. The terms prompt is word for word the makers'; each piece of a long text gets only its own terms, as whole words.
+90. An answer that repeats the prompt or is only the term is asked again without terms. A missing term is no reason to throw an answer away.
+91. A key reads and stops, `Esc` stops before it closes, and closing stops.
+
+**Glossary and history in live mode**
+
+92. A live area uses the glossary: an entry answers a whole text, the engine gets the terms inside a sentence, and a name to keep stays. An entry that is added, changed or removed counts at once.
+93. Nothing of a live area reaches the history, also while the history is on.
+
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
     let apple = FakeEngine(id: .apple, privacy: .onDevice, support: .needsDownload)
@@ -211,7 +246,7 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 - CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. A search can always be fooled, so the real guard is the sandbox: the helper, which runs the AI, has no network right. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-sandbox.sh` signs a tiny program that tries to connect with the helper's rights (must be blocked) and with the app's (must be allowed). It also asks the helper from another program (must be refused), and `scripts/test-local-ai.sh` checks that the running helper is in a sandbox and has no socket.
 - Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. This can't show what macOS itself sends.
-- After a test run, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
+- After a test run with the history off, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
 - Copied text is marked for this Mac only.
 
 ## Manual release checklist
@@ -227,4 +262,7 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 - [ ] Translate a window behind others, one half off the screen, and one across two displays
 - [ ] Wi-Fi off: on-device modes all work
 - [ ] Protected video shows the right message
+- [ ] Turn the history on, translate, quit, reopen: the entry is there. `ls -le@` shows mode 0600; `tmutil isexcluded` says excluded; Spotlight doesn't find its text. Turn it off and choose *Delete All*: the folder is gone
+- [ ] Read a Korean and an English block aloud, stop with `⌘R` and with `Esc`; try a language without a voice and follow the message
+- [ ] Import and export a glossary, and open the export in Excel or Numbers
 - [ ] Newest macOS release and the oldest supported one

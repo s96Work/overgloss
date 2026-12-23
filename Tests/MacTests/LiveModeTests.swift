@@ -364,7 +364,10 @@ extension WindowTests.ScreenTests {
             await Task.detached { try? await Task.sleep(for: .seconds(1)) }.value
             for segment in job.segments { output.yield(TranslatedBlock(id: segment.id, text: "Answer to \(segment.text)")) }
         }
-        let model = try await makeModel(engine), windows = AppWindows(model: model), film = MadeUpFrames(scale: scale)
+        // 93: with the history on, a live area still leaves no trace in it.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overgloss-live-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await makeModel(engine, historyFolder: folder), windows = AppWindows(model: model), film = MadeUpFrames(scale: scale)
         let translation = TranslationController(model: model, windows: windows)
         let live = LiveController(model: model, windows: windows, translation: translation, capture: film)
         defer {
@@ -435,6 +438,18 @@ extension WindowTests.ScreenTests {
         model.settings.appRules = []
         #expect(await wait(10) { plan().count == 1 })
 
+        // 92: an entry of the glossary counts at once, when it is added and when it is gone. The history stays empty.
+        model.settings.history.isOn = true
+        let translated = try #require(plan().first?.fullText)
+        // As it was read, whatever that is.
+        let original = translated.replacingOccurrences(of: "Answer to ", with: "")
+        model.settings.glossary = Glossary([GlossaryEntry(term: original, translation: "Too late for the train")])
+        #expect(await wait(10) { plan().map(\.fullText) == ["Too late for the train"] })
+        model.settings.glossary = Glossary()
+        #expect(await wait(10) { plan().map(\.fullText) == [translated] })
+        await model.history.settle()
+        #expect(!model.history.hasEntries && !FileManager.default.fileExists(atPath: folder.path))
+
         // Stopped while the engine works.
         before = await jobs()
         film.text = "그럼 버스를 타고 갑시다"
@@ -452,6 +467,8 @@ extension WindowTests.ScreenTests {
         await pump(0.5)
         live.follow(region)
         #expect(await waitForJob(after: before))
+        await model.history.settle()
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
 
         // "Stop sharing" in the menu bar ends it.
         live.follow(region)

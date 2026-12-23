@@ -18,6 +18,9 @@ final class SidePanelModel {
     /// Goes up when the rows should get the focus.
     private(set) var rowRequests = 0
     @ObservationIgnored var onSelect: (Set<Int>) -> Void = { _ in }
+    let speech: ReadAloudModel
+
+    init(speech: ReadAloudModel = ReadAloudModel()) { self.speech = speech }
 
     var visible: [BlockList.Row] { list.matching(query) }
 
@@ -51,12 +54,18 @@ final class SidePanelModel {
 
     /// The chosen rows, or all of them.
     func text(original: Bool) -> String { list.text(of: selection, visible: visible, original: original) }
+    func parts(original: Bool) -> [SpeechPart] {
+        // A search that found nothing must not read everything.
+        visible.isEmpty ? [] : list.parts(of: selection, visible: visible, original: original)
+    }
 }
 
 struct SidePanelView: View {
     enum Action {
         case close
         case copy(String)
+        case read(original: Bool)
+        case readRow(Int, original: Bool)
     }
 
     @Bindable var model: SidePanelModel
@@ -76,6 +85,10 @@ struct SidePanelView: View {
                     .textFieldStyle(.roundedBorder)
                     .focused($focus, equals: .search)
                     .accessibilityLabel("Search original and translation")
+                ReadAloudMenu(speech: model.speech) { perform(.read(original: $0)) }
+                    .menuStyle(.borderlessButton)
+                    .buttonStyle(.borderless)
+                    .disabled(model.visible.isEmpty && !model.speech.isReading)
                 Menu {
                     Button("Copy Translation") { perform(.copy(model.text(original: false))) }
                     Button("Copy Original") { perform(.copy(model.text(original: true))) }
@@ -124,6 +137,14 @@ struct SidePanelView: View {
                     .contextMenu {
                         Button("Copy Translation") { perform(.copy(row.translation ?? row.original)) }
                         Button("Copy Original") { perform(.copy(row.original)) }
+                        Divider()
+                        if model.speech.isReading {
+                            Button("Stop Reading") { model.speech.stop() }
+                        } else {
+                            Button("Read Translation Aloud") { perform(.readRow(row.id, original: false)) }
+                                .disabled(row.translation == nil)
+                            Button("Read Original Aloud") { perform(.readRow(row.id, original: true)) }
+                        }
                     }
             }
             .focused($focus, equals: .rows)

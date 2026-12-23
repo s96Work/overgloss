@@ -25,11 +25,14 @@ public struct LanguagePreferences: Sendable, Equatable {
     public var reads: [LanguageTag]
     /// "Always for this app".
     public var appRules: [AppRule]
+    /// The user's own fixed translations.
+    public var glossary: Glossary
 
-    public init(target: LanguageTag, reads: [LanguageTag] = [], appRules: [AppRule] = []) {
+    public init(target: LanguageTag, reads: [LanguageTag] = [], appRules: [AppRule] = [], glossary: Glossary = Glossary()) {
         self.target = target
         self.reads = reads
         self.appRules = appRules
+        self.glossary = glossary
     }
 }
 

@@ -7,11 +7,14 @@ public struct EngineID: Hashable, Sendable, Codable, RawRepresentable {
     public static let apple = EngineID(rawValue: "apple")
     /// The local AI, from phase 2a on.
     public static let hyMT3 = EngineID(rawValue: "hy-mt3")
+    /// Not an engine: the user's own glossary answered.
+    public static let glossary = EngineID(rawValue: "glossary")
 
     public var displayName: String {
         switch self {
         case .apple: "Apple Translation"
         case .hyMT3: "Hy-MT3"
+        case .glossary: "Your Glossary"
         default: rawValue
         }
     }
@@ -32,11 +35,14 @@ public struct TranslationSegment: Sendable, Equatable {
     public let text: String
     /// Text next to it in the same window, for engines that ask for it with `usesContext`.
     public let context: [String]
+    /// Glossary entries in the text, for engines that say `usesTerms`.
+    public let terms: [GlossaryTerm]
 
-    public init(id: Int, text: String, context: [String] = []) {
+    public init(id: Int, text: String, context: [String] = [], terms: [GlossaryTerm] = []) {
         self.id = id
         self.text = text
         self.context = context
+        self.terms = terms
     }
 }
 
@@ -81,12 +87,15 @@ public protocol TranslationEngine: Sendable {
     func translate(_ job: TranslationJob) -> AsyncThrowingStream<TranslatedBlock, any Error>
     /// True when text nearby changes how this one is translated.
     func usesContext(for text: String) -> Bool
+    /// True when it has a reliable way to use the glossary inside a sentence.
+    var usesTerms: Bool { get }
     /// What to tell the user when `support` says that a download is needed.
     func missing(from source: LanguageTag?, to target: LanguageTag) async -> OverglossError
 }
 
 extension TranslationEngine {
     public func usesContext(for text: String) -> Bool { false }
+    public var usesTerms: Bool { false }
     public func missing(from source: LanguageTag?, to target: LanguageTag) async -> OverglossError {
         source.map { .pairNotDownloaded(from: $0, to: target) } ?? .unknownSource
     }

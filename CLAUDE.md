@@ -19,7 +19,7 @@ make test-mac              # on your own Mac: all tests, Apple Translation inclu
 - Swift 6 language mode, strict concurrency. No force unwraps outside tests.
 - `Sources/OverglossCore` imports Foundation only, so it builds and tests on Linux. (`CGRect` and friends come from CoreGraphics on a Mac, behind `#if canImport`.) Put logic there, and keep the macOS targets thin.
 - Only `Sources/Egress` may use the network, and only `Sources/OverglossApp` may import it. The helper never gets a network right.
-- Never write screen text, translations or images to logs or disk. Log counts, timings and error codes.
+- Never write screen text, translations or images to logs or disk, with one exception: the history, text only, written by `HistoryStore` alone and only while the user has it switched on. Log counts, timings and error codes.
 - Never fall back to a less private engine.
 - New behaviour in Core starts with a failing test. The numbered tests are in `docs/07-test-plan.md`; name the number in the test.
 - Fixtures: write our own strings or use CC0 text. Never commit strings from GTK, GNOME or other apps, or real screenshots.

@@ -11,6 +11,7 @@ final class AppWindows {
     private var setup: NSWindow?
     private var settings: NSWindow?
     private var download: NSWindow?
+    private var history: NSWindow?
     private var downloadClosed: NSObjectProtocol?
     private var downloadFinished: ((Bool) -> Void)?
 
@@ -40,6 +41,24 @@ final class AppWindows {
             self?.showSetup(at: .welcome)
         })
         settings = window
+        present(window)
+    }
+
+    func showHistory() {
+        let isNew = history == nil
+        let window = history ?? make("History", HistoryView(model: model) { [weak self] in self?.showSettings(.privacy) })
+        if isNew {
+            window.styleMask.insert(.resizable)
+            window.setContentSize(NSSize(width: 720, height: 460))
+            // macOS saves pictures of windows it may restore later.
+            window.isRestorable = false
+            window.center()
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model.history.close() }
+            }
+        }
+        history = window
+        model.history.open()
         present(window)
     }
 

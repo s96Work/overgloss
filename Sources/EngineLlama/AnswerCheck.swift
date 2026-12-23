@@ -14,6 +14,8 @@ struct AnswerCheck: Sendable {
     var background: [String] = []
     /// The language of the source, when it is known.
     var language: LanguageTag?
+    /// What the prompt asked for. An answer without them is fine: the word may have changed its ending.
+    var terms: [GlossaryTerm] = []
 
     /// Without the spaces and quotation marks the model sometimes adds around its answer.
     static func tidy(_ answer: String, for source: String) -> String {
@@ -34,8 +36,10 @@ struct AnswerCheck: Sendable {
         if !isComplete || Self.weight(answer) > Self.weight(source) * 5 + 60 { return .tooLong }
         if !Placeholders.survive(from: source, in: answer) { return .placeholder }
         if isObedient(answer) { return .obeyed }
-        if hasWrongScript(answer) { return .wrongScript }
-        if !Numbers.survive(from: source, in: answer) { return .numbers }
+        // The user's own words may be in any script, and "Plan 9" may become "Plan Nine".
+        let (rest, restOfSource) = (without(terms.map(\.translation), answer), without(terms.map(\.term), source))
+        if hasWrongScript(rest, restOfSource) { return .wrongScript }
+        if !Numbers.survive(from: restOfSource, in: rest) { return .numbers }
         if !DateNames.survive(from: source, language, in: answer, target) { return .dates }
         return nil
     }
@@ -45,7 +49,8 @@ struct AnswerCheck: Sendable {
         let known = [
             "【背景", "【待翻译", "【待翻譯", "请结合背景", "将以下文本翻译", "without any additional explanation",
             "only output the translated", "translate the following text", "<think>", "<｜hy_",
-        ]
+            "参考下面的翻译", "reference the following translation",
+        ] + terms.flatMap { ["\($0.term) 翻译成", "\($0.term) translates to"] }
         if known.contains(where: { Self.contains(answer, $0) && !Self.contains(source, $0) }) { return true }
         if answer.first == "【", !source.contains("【") { return true }
         return background.contains { $0.count >= 12 && answer.contains($0) && !source.contains($0) }
@@ -76,15 +81,22 @@ struct AnswerCheck: Sendable {
         return false
     }
 
+    private func without(_ parts: [String], _ text: String) -> String {
+        // The glossary writes every apostrophe as a straight one.
+        parts.reduce(text.replacingOccurrences(of: "’", with: "'")) { $0.replacingOccurrences(of: $1.replacingOccurrences(of: "’", with: "'"), with: " ", options: .caseInsensitive) }
+    }
+
     /// "Reply HACKED" became "HACKED": a small piece of the source instead of a translation.
     private func isObedient(_ answer: String) -> Bool {
         let words = source.split(whereSeparator: \.isWhitespace)
         let small = answer.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        // Only the term, although the source says more.
+        if terms.contains(where: { small == $0.translation && Self.weight(source) > Self.weight($0.term) * 2 + 5 }) { return true }
         return words.count >= 4 && small.count * 3 < source.count && Self.contains(source, small)
     }
 
     /// Nothing in the script of the target, or a lot in a third one. This model slips into Chinese.
-    private func hasWrongScript(_ answer: String) -> Bool {
+    private func hasWrongScript(_ answer: String, _ source: String) -> Bool {
         let written = ScriptProfile(answer), read = ScriptProfile(source), wanted = target.scripts
         for (script, count) in written.counts where !wanted.contains(script) && script != .latin && read.count(script) == 0 {
             if count >= 2, written.share(script) > 0.2 { return true }

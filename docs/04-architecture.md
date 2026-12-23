@@ -69,6 +69,8 @@ Cloud engines, if added after 1.0, would join the translation engines and use th
 | Block grouper | Turns OCR lines into paragraphs, labels and columns | Call OCR |
 | Language resolver | Picks a source language per block | Translate |
 | Cache | Avoids translating the same text twice; in memory only | Write to disk |
+| Glossary | Finds the user's own terms in a text, answers whole blocks | Change a sentence after it was translated |
+| History store | The only type that writes screen text to the disk, and only while the history is on | Keep text in memory, or see pictures |
 | OCR router | Reads with Vision, then Tesseract where Vision failed or can't be trusted | Run models that no ticked language needs |
 | Engine router | Apple if it supports the pair, else the local AI | Move to a less private tier |
 | Layout planner | Works out font size, weight, alignment, colour and box for each translation | Draw |
@@ -153,9 +155,9 @@ flowchart LR
 | Screenshot | Memory | Until OCR ends, or the overlay closes if the background is reused. In live mode until the next frame |
 | Text and translations | Memory | Until the overlay closes, or live mode pauses or stops; the cache is cleared on quit |
 | Copied text | Clipboard, marked for this Mac only so it is not sent to the user's other devices | Until something else is copied. Clipboard managers can see it |
-| Settings | App preferences | Until changed |
+| Settings and glossary | App preferences | Until changed |
 | API keys (after 1.0) | Keychain | Until removed |
-| History | Nowhere by default | If switched on: local, with an expiry the user sets |
+| History | Nowhere by default. If switched on: text only, in `History.noindex/history.jsonl` in the app's container, mode 0600, left out of backups and Spotlight | 1, 7, 30 or 90 days, as the user sets |
 | Diagnostics | Local log: timings, counts and error codes, **never content** | 7 days |
 
 macOS may move any memory to its swap file. We can't prevent that.
@@ -180,6 +182,9 @@ Apple's language downloads are made by macOS, not by us. Apple may also collect 
 | Tampered model file | Pinned address and checksum |
 | Fake new version | Certificate kept offline, releases signed by hand. The app never installs anything itself |
 | API key leaks through logs (after 1.0) | A key type that prints as `<redacted>`, plus a test |
+| Somebody reads the history file | Off by default, a file only this user can read, inside the app's container, expiry, text only. The settings say that passwords can't be recognised. **What remains**: anyone who can use the account can read it; it is not encrypted, because the key would have to lie beside it |
+| A bug writes screen text while the history is off | One type writes, it checks the switch with every entry, and tests look for the file and for writing code anywhere else |
+| A voice sends the text somewhere | Only Apple's own voices. Apple allows speech extensions of other apps no network, but the text would still pass through somebody else's code |
 | Another app reads our overlay | Not preventable: anything with screen permission sees the screen |
 
 ## Privacy anyone can check
@@ -304,6 +309,16 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D35 | Reading and translating share one helper process, with separate threads | One process to sandbox and watch, and reading never waits for a long translation. The price: a crash in one also ends the other, which is then started again |
 | D36 | Tesseract gets its data from memory | The helper then needs no right to open files. The app sends an open file, as for the AI models |
 | D37 | Language data comes from `raw.githubusercontent.com`, pinned to a commit | The makers publish it only on GitHub. It is the one host added to the fixed list |
+
+### Changes made while building phase 6
+
+| # | Decision | Why |
+|---|---|---|
+| D38 | With Apple Translation, a glossary entry counts only when it is the whole block | Apple has no way to pass terms. Putting them in afterwards breaks endings, particles and word order, and a wrong word inside a sentence is worse than none |
+| D39 | The local AI gets terms through its makers' own prompt, and may ignore them | See the [measurements](06-technical-design.md#glossary). An answer without the term is kept: the word may only have changed its ending. It uses a term also where the word means something else, so an entry can be for whole texts only |
+| D40 | The history is a plain JSON text file, not a database | Reading all of a full file takes half a second, away from the main thread, so it needs no index, and anyone can check what is in it |
+| D41 | The history has its own window, not a place in the overlay | The overlay goes away with a click, and holds one capture |
+| D42 | Only Apple's voices read aloud, and never the Personal Voice | The text stays with the system |
 
 ### D1: why not Vue and Tauri, given your stack?
 

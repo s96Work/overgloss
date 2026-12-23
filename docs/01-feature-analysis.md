@@ -34,12 +34,12 @@ Text that cannot be selected cannot be pasted into a translator: images, video, 
 | F13 | Manual source-language override | Should | 2a |
 | F14 | Local AI engine, for languages Apple can't translate | Must | 2a |
 | F15 | Cloud engines with the user's own key | Could | 6 |
-| F16 | Glossary: fixed translations for chosen terms | Could | 6 |
+| F16 | Glossary: fixed translations for chosen terms. What it can do [depends on the engine](06-technical-design.md#glossary) | Could | 6 |
 | F17 | Never send these apps to the cloud (blocklist); needed with F15 | Could | 6 |
 | F18 | Live mode for a fixed area | Could | 5 |
 | F19 | OCR for scripts Apple does not read, such as Bengali | Must | 2b |
-| F20 | History, off by default, stored locally | Could | 6 |
-| F21 | Read aloud | Could | 6 |
+| F20 | History, off by default, text only, stored locally, with an expiry | Could | 6 |
+| F21 | Read aloud, with the voices on the Mac | Could | 6 |
 
 ### Not doing
 

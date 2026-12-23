@@ -21,7 +21,9 @@ struct LiveSelfTest {
         guard numbers.count == 5, let screen = NSScreen.screens.first, let id = screen.displayNumber,
             let defaults = UserDefaults(suiteName: "live-self-test")
         else { return false }
-        let model = AppModel(store: SettingsStore(defaults: defaults))
+        // Not the user's history: with these settings, everything older than a week would be deleted from it.
+        let model = AppModel(
+            store: SettingsStore(defaults: defaults), historyFolder: FileManager.default.temporaryDirectory.appending(path: "live-self-test"))
         model.settings.target = .korean
         model.settings.reads = [.english]
         model.settings.engine = .preferAI

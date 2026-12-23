@@ -14,6 +14,7 @@ public actor TranslationCoordinator {
     private let resolver: LanguageResolver
     private var router: EngineRouter
     private let cache: TranslationCache
+    private let words: any WordSplitting
     private let log: any DiagnosticLogging
     private let patience: Duration
 
@@ -28,6 +29,7 @@ public actor TranslationCoordinator {
         let corrections: [SourceCorrection]
         /// Used instead of waiting for another engine's download.
         let insteadOfDownload: EngineID?
+        let glossary: GlossaryIndex
         let output: AsyncStream<JobSnapshot>.Continuation
         var task: Task<Void, Never>?
         /// The OCR lines of each picture.
@@ -44,13 +46,14 @@ public actor TranslationCoordinator {
     public init(
         recognizer: any TextRecognizing, grouper: BlockGrouper, resolver: LanguageResolver,
         router: EngineRouter, cache: TranslationCache = TranslationCache(),
-        log: any DiagnosticLogging = NoLog(), patience: Duration = .seconds(60)
+        words: any WordSplitting = NoWordSplitter(), log: any DiagnosticLogging = NoLog(), patience: Duration = .seconds(60)
     ) {
         self.recognizer = recognizer
         self.grouper = grouper
         self.resolver = resolver
         self.router = router
         self.cache = cache
+        self.words = words
         self.log = log
         self.patience = patience
     }
@@ -117,7 +120,8 @@ public actor TranslationCoordinator {
         let (stream, output) = AsyncStream.makeStream(of: JobSnapshot.self)
         job = Job(
             snapshot: JobSnapshot(generation: number, target: preferences.target),
-            preferences: preferences, corrections: corrections, insteadOfDownload: insteadOfDownload, output: output)
+            preferences: preferences, corrections: corrections, insteadOfDownload: insteadOfDownload,
+            glossary: GlossaryIndex(preferences.glossary, target: preferences.target, words: words), output: output)
         let task = Task { await work(self, number) }
         job?.task = task
         output.onTermination = { reason in
@@ -292,7 +296,10 @@ public actor TranslationCoordinator {
             let staysOriginal =
                 !Translatable.isWorthTranslating(block.text) || (hasKnownText && Self.isStray(block))
                 || block.source.language?.isSameLanguage(as: job.preferences.target) == true
-            if !staysOriginal, state.status != .original, state.block.source.language == block.source.language {
+            // A button or label that is one of the user's own terms needs no engine.
+            let answer = staysOriginal ? nil : job.glossary.answer(for: block.text)
+            if case .translation(let text) = answer { return BlockState(block: block, status: .translated(text, .glossary)) }
+            if !staysOriginal, answer == nil, state.status != .original, state.block.source.language == block.source.language {
                 return BlockState(block: block, status: state.status)
             }
             // A new ID, so that a late result for the old guess can't land here.
@@ -300,7 +307,7 @@ public actor TranslationCoordinator {
                 block.id = job.nextID
                 job.nextID += 1
             }
-            return BlockState(block: block, status: staysOriginal ? .original : .waiting)
+            return BlockState(block: block, status: staysOriginal || answer == .keep ? .original : .waiting)
         }
     }
 
@@ -387,13 +394,13 @@ public actor TranslationCoordinator {
         }
 
         // Fixed for the whole job, also when another model is chosen meanwhile.
-        let version = engine.version
+        let version = engine.version, glossary = job?.glossary.version ?? 0
         func key(_ segment: TranslationSegment) -> TranslationCache.Key {
             TranslationCache.Key(
                 text: segment.text, source: request.source, target: request.target, engine: id,
-                engineVersion: version, context: segment.context)
+                engineVersion: version, context: segment.context, glossaryVersion: glossary)
         }
-        let segments = withContext(request.segments, for: engine)
+        let segments = withTerms(withContext(request.segments, for: engine), for: engine)
         var open: [Int: TranslationSegment] = [:]
         for segment in segments {
             if let known = await cache.value(for: key(segment)) {
@@ -475,6 +482,14 @@ public actor TranslationCoordinator {
             let context = NearbyText.around(
                 state.block, in: snapshot.blocks.map(\.block), windows: snapshot.images[state.block.image].windows.map(\.frame))
             return TranslationSegment(id: segment.id, text: segment.text, context: context)
+        }
+    }
+
+    /// Adds the glossary entries in a text, for engines that can use them inside a sentence.
+    private func withTerms(_ segments: [TranslationSegment], for engine: any TranslationEngine) -> [TranslationSegment] {
+        guard engine.usesTerms, let glossary = job?.glossary, !glossary.isEmpty else { return segments }
+        return segments.map {
+            TranslationSegment(id: $0.id, text: $0.text, context: $0.context, terms: glossary.terms(in: $0.text))
         }
     }
 

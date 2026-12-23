@@ -56,6 +56,8 @@ public actor LiveSession {
     private let patience: Duration
     private let rules: LiveSettler.Rules
     private var preferences: LanguagePreferences
+    private var glossary: GlossaryIndex
+    private let words: any WordSplitting
 
     /// The newest state. Older ones nobody looked at are dropped.
     public nonisolated let snapshots: AsyncStream<LiveSnapshot>
@@ -81,8 +83,9 @@ public actor LiveSession {
 
     public init(
         recognizer: any TextRecognizing, grouper: BlockGrouper, resolver: LanguageResolver, router: EngineRouter,
-        cache: TranslationCache, preferences: LanguagePreferences, log: any DiagnosticLogging = NoLog(),
-        rules: LiveSettler.Rules = .init(), patience: Duration = .seconds(60)
+        cache: TranslationCache, preferences: LanguagePreferences, words: any WordSplitting = NoWordSplitter(),
+        log: any DiagnosticLogging = NoLog(), rules: LiveSettler.Rules = .init(),
+        patience: Duration = .seconds(60)
     ) {
         self.recognizer = recognizer
         self.grouper = grouper
@@ -90,6 +93,8 @@ public actor LiveSession {
         self.router = router
         self.cache = cache
         self.preferences = preferences
+        self.words = words
+        glossary = GlossaryIndex(preferences.glossary, target: preferences.target, words: words)
         self.log = log
         self.rules = rules
         self.patience = patience
@@ -238,6 +243,7 @@ public actor LiveSession {
     public func use(_ preferences: LanguagePreferences) {
         guard preferences != self.preferences else { return }
         self.preferences = preferences
+        glossary = GlossaryIndex(preferences.glossary, target: preferences.target, words: words)
         readAgain()
     }
 
@@ -378,17 +384,20 @@ public actor LiveSession {
                 !Translatable.isWorthTranslating(block.text)
                 || (hasKnownText && TranslationCoordinator.isStray(block))
                 || block.source.language?.isSameLanguage(as: preferences.target) == true
-            if staysOriginal { return BlockState(block: block, status: .original) }
-            if state.error != nil, state.block.source.language == block.source.language {
-                return BlockState(block: block, status: state.status)
-            }
             var block = block
             if isOpen {
                 // A late result for the other language must not land here.
                 nextID += 1
                 block.id = nextID
             }
-            return BlockState(block: block, status: .waiting)
+            if staysOriginal { return BlockState(block: block, status: .original) }
+            // The user's own word for the whole text needs no engine.
+            switch glossary.answer(for: block.text) {
+            case .translation(let text): return BlockState(block: withNewestColors(block), status: .translated(text, .glossary))
+            case .keep: return BlockState(block: block, status: .original)
+            case nil: break
+            }
+            return BlockState(block: block, status: state.error != nil && state.block.source.language == block.source.language ? state.status : .waiting)
         }
     }
 
@@ -415,7 +424,7 @@ public actor LiveSession {
     private func ended(_ ids: Set<Int>) { jobs.removeAll { $0.ids == ids } }
 
     private func translate(_ blocks: [TextBlock], from source: LanguageTag?) async {
-        let target = preferences.target, ids = blocks.map(\.id)
+        let target = preferences.target, glossary = glossary, ids = blocks.map(\.id)
         let route = await router.route(from: source, to: target)
         guard !Task.isCancelled else { return }
         guard case .engine(let id) = route, let engine = router.engine(id) else {
@@ -429,11 +438,13 @@ public actor LiveSession {
         let segments = blocks.map { block in
             TranslationSegment(
                 id: block.id, text: block.text,
-                context: engine.usesContext(for: block.text) ? NearbyText.around(block, in: all, windows: frames) : [])
+                context: engine.usesContext(for: block.text) ? NearbyText.around(block, in: all, windows: frames) : [],
+                terms: engine.usesTerms ? glossary.terms(in: block.text) : [])
         }
         func key(_ segment: TranslationSegment) -> TranslationCache.Key {
             TranslationCache.Key(
-                text: segment.text, source: source, target: target, engine: id, engineVersion: version, context: segment.context)
+                text: segment.text, source: source, target: target, engine: id, engineVersion: version, context: segment.context,
+                glossaryVersion: glossary.version)
         }
         var open: [Int: TranslationSegment] = [:]
         for segment in segments {
@@ -470,15 +481,16 @@ public actor LiveSession {
 
     private func accept(_ id: Int, _ text: String, _ engine: EngineID) {
         guard !Task.isCancelled, let index = snapshot.blocks.firstIndex(where: { $0.id == id }) else { return }
-        // About to be drawn, and only once.
-        var block = snapshot.blocks[index].block
-        if let plane = frame?.luma {
-            block = TextBlock(
-                id: id, image: block.image, lines: self.text.refreshColors(of: block.lines, in: plane), text: block.text, box: block.box,
-                source: block.source)
-        }
-        snapshot.blocks[index] = BlockState(block: block, status: .translated(text, engine))
+        snapshot.blocks[index] = BlockState(block: withNewestColors(snapshot.blocks[index].block), status: .translated(text, engine))
         setProblem(snapshot.problem)
+    }
+
+    /// For a block that is about to be drawn, and only once: its text may have been read while it faded in.
+    private func withNewestColors(_ block: TextBlock) -> TextBlock {
+        guard let plane = frame?.luma else { return block }
+        return TextBlock(
+            id: block.id, image: block.image, lines: text.refreshColors(of: block.lines, in: plane), text: block.text, box: block.box,
+            source: block.source)
     }
 
     private func fail(_ ids: [Int], with error: OverglossError) {

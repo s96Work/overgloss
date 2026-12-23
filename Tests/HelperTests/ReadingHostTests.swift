@@ -103,6 +103,8 @@ struct ReadingHostTests {
                     sampling: Sampling(temperature: 0.7, topP: 0.6, topK: 20, repeatPenalty: 1.05, seed: 1)), wrote: { _ in }
             ) { done.resume(returning: $0) }
         }
+        // The other task may not have asked yet.
+        for _ in 0..<400 where models.health.open == 0 { try await Task.sleep(for: .milliseconds(5)) }
         let host = ReadingHost { name, _ in CountingReader(name) }
         _ = host.load(try file(), id: "ben@1")
         #expect(try await host.read("ben@1").get().text == "ben")

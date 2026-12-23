@@ -29,8 +29,9 @@ final class OverlayController {
         let display: DisplayGeometry
     }
 
-    let toolbar = ToolbarModel()
-    let sidePanel = SidePanelModel()
+    let speech: ReadAloudModel
+    let toolbar: ToolbarModel
+    let sidePanel: SidePanelModel
     private(set) var sidePanelView: SidePanelHost?
     private(set) var style = DisplayStyle.inPlace
     /// What the user wants with the side panel. Nil until they said something.
@@ -44,8 +45,11 @@ final class OverlayController {
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
 
-    init(actions: Actions) {
+    init(actions: Actions, speaker: any Speaking = SystemSpeaker()) {
         self.actions = actions
+        speech = ReadAloudModel(speaker: speaker)
+        toolbar = ToolbarModel(speech: speech)
+        sidePanel = SidePanelModel(speech: speech)
         sidePanel.onSelect = { [weak self] ids in self?.screens.forEach { $0.canvas?.marked = ids } }
     }
 
@@ -60,6 +64,8 @@ final class OverlayController {
             guard let screen = DisplayList.screen(image.placement.display.id) else { continue }
             let canvas = TranslationCanvas(image: image, index: index)
             canvas.onCopy = { [weak self] in self?.copy($0) }
+            canvas.isReading = { [weak self] in self?.speech.isReading == true }
+            canvas.onRead = { [weak self] in self?.read(block: $0, original: $1) }
             add(screen, canvas: canvas, display: image.placement.display, isWholeDisplay: isWholeDisplay)
         }
         finishOpening()
@@ -101,6 +107,7 @@ final class OverlayController {
 
     /// Hides everything while another window needs the screen. `reveal` brings it back.
     func hide() {
+        speech.stop()
         stopWatching()
         screens.forEach { $0.panel.orderOut(nil) }
     }
@@ -116,6 +123,8 @@ final class OverlayController {
 
     func show(_ snapshot: JobSnapshot) {
         let wasFinished = self.snapshot?.generation == snapshot.generation && self.snapshot?.phase.isFinished == true
+        // Another language or a new picture: what is being read is no longer what is shown.
+        if self.snapshot?.generation != snapshot.generation { speech.stop() }
         self.snapshot = snapshot
         screens.forEach { $0.canvas?.show(snapshot) }
         toolbar.show(snapshot)
@@ -125,6 +134,7 @@ final class OverlayController {
     }
 
     func close() {
+        speech.stop()
         stopWatching()
         screens.forEach { $0.panel.orderOut(nil) }
         screens = []
@@ -145,9 +155,15 @@ final class OverlayController {
         actions.dismissed()
     }
 
-    /// Escape. The first one clears the search, the next one closes.
+    /// Escape. It stops reading aloud, then clears the search, then closes.
     private func cancel() {
-        if sidePanelView != nil, !sidePanel.query.isEmpty { sidePanel.query = "" } else { dismiss() }
+        if speech.isReading {
+            speech.stop()
+        } else if sidePanelView != nil, !sidePanel.query.isEmpty {
+            sidePanel.query = ""
+        } else {
+            dismiss()
+        }
     }
 
     // MARK: - Toolbar
@@ -219,8 +235,19 @@ final class OverlayController {
         switch action {
         case .close: setSidePanel(false)
         case .copy(let text): copy(text)
+        case .read(let original): read(original: original)
+        case .readRow(let id, let original): read(block: id, original: original)
         }
     }
+
+    // MARK: - Reading aloud
+
+    /// The chosen or found rows of the side panel, or everything. A second time stops it.
+    private func read(original: Bool) {
+        speech.toggle(isListNarrowed ? sidePanel.parts(original: original) : sidePanel.list.parts(of: [], original: original))
+    }
+
+    private func read(block id: Int, original: Bool) { speech.toggle(sidePanel.list.parts(of: [id], original: original)) }
 
     // MARK: - Seeing the original
 
@@ -242,6 +269,7 @@ final class OverlayController {
         case .close: dismiss()
         case .copyTranslation: copyTranslation()
         case .copyOriginal: copyOriginal()
+        case .read(let original): read(original: original)
         case .changeTarget(let language): actions.changeTarget(language)
         case .correctSource(let correction): actions.correctSource(correction)
         case .retry: actions.retry()
@@ -267,6 +295,9 @@ final class OverlayController {
         switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
         case ("c", .command): copyTranslation()
         case ("c", [.command, .shift]): copyOriginal()
+        case ("r", .command), ("r", [.command, .shift]):
+            guard toolbar.canCopy || speech.isReading else { return false }
+            read(original: flags.contains(.shift))
         case ("w", .command): dismiss()
         case ("f", .command):
             guard toolbar.canCopy else { return false }

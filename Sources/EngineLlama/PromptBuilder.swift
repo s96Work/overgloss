@@ -34,6 +34,15 @@ struct PromptBuilder: Sendable {
             measured: text, seed: 0)
     }
 
+    /// The makers' prompt for fixed terms, in Chinese. The English one used the terms as often, but got more
+    /// German articles wrong (docs/06).
+    func withTerms(_ text: String, _ terms: [GlossaryTerm]) -> GenerateRequest {
+        let list = terms.map { "\($0.term) 翻译成 \($0.translation)" }.joined(separator: "\n")
+        return request(
+            "参考下面的翻译：\n\(list)\n将以下文本翻译为 \(target.chinese)，注意只需要输出翻译后的结果，不要额外解释：\n\n\(text)",
+            measured: text, seed: 0)
+    }
+
     private func request(_ text: String, measured: String, seed: UInt32) -> GenerateRequest {
         var sampling = model.sampling
         sampling.seed += seed

@@ -2,7 +2,7 @@
 
 > **Overgloss** (working name) translates whatever is on your screen. Press a shortcut, pick an area, a window or the whole display, and the translation appears on top of the original text. It detects the source language; you choose the target. For scripts Apple can't read, you also tick the languages you read, once.
 
-Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts), 3 (better overlay) and 5 (live mode) are written; see the status of [phase 1](08-implementation-plan.md#status-of-phase-1), [2a](08-implementation-plan.md#status-of-phase-2a), [2b](08-implementation-plan.md#status-of-phase-2b), [3](08-implementation-plan.md#status-of-phase-3) and [5](08-implementation-plan.md#status-of-phase-5). Research date: 22 December 2026.
+Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts), 3 (better overlay) and 5 (live mode) are written, and the first part of phase 6 (glossary, history, read aloud); see the status of [phase 1](08-implementation-plan.md#status-of-phase-1), [2a](08-implementation-plan.md#status-of-phase-2a), [2b](08-implementation-plan.md#status-of-phase-2b), [3](08-implementation-plan.md#status-of-phase-3), [5](08-implementation-plan.md#status-of-phase-5) and [6](08-implementation-plan.md#status-of-phase-6). Research date: 22 December 2026.
 
 ## The plan in one page
 

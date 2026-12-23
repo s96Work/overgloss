@@ -35,9 +35,14 @@ The certificate step makes macOS remember the Screen Recording permission when y
 | Translate the display under the pointer | `⌃⌥F` |
 | Follow subtitles or a chat while they change | *Live Area…* in the menu, then drag |
 | Copy the translation, or the original | `⌘C`, `⇧⌘C` |
+| Read the translation aloud, or the original | `⌘R`, `⇧⌘R`, or the speaker button |
 | Close | `Esc`, scroll, or click elsewhere. A live area has its own buttons for pause and stop |
 
 **More languages.** Choose a language such as Bengali as your target. Setup, or the overlay, then offers the AI model, [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF). Settings, *Engines* shows how fast it runs, offers the larger and more accurate 7B if your Mac is fast enough, and lets you use the AI for everything.
+
+**Your own words.** Settings, *Glossary* holds fixed translations for names and terms, and names to keep as they are. It imports and exports CSV and TSV. With Apple Translation an entry counts only when it is the whole text, such as a button. The local AI also uses it inside sentences, nearly always.
+
+**History.** Off until you turn it on in Settings, *Privacy*. It keeps the text of what you translate, never pictures, in a file on your Mac, for as many days as you choose. It can't tell a password from other text: read [what is stored](PRIVACY.md#the-history) first.
 
 The setup guide opens the first time. It explains the Screen Recording permission, and lets you choose languages, download them and try a sample.
 
