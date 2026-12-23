@@ -31,10 +31,11 @@ extension WindowTests {
             return (overlay, panel, snapshot)
         }
 
-        private func key(_ text: String, _ flags: NSEvent.ModifierFlags, in panel: OverlayPanel) -> NSEvent? {
-            NSEvent.keyEvent(
+        private func press(_ text: String, _ flags: NSEvent.ModifierFlags, in panel: OverlayPanel) -> Bool {
+            let event = NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber,
                 context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)
+            return event.map(panel.performKeyEquivalent) ?? false
         }
 
         @Test("VoiceOver finds every translation with its original, in reading order")
@@ -54,17 +55,17 @@ extension WindowTests {
         func sidePanel() async throws {
             var (overlay, panel, _) = try await open(.article)
             #expect(overlay.sidePanelView == nil)
-            #expect(panel.performKeyEquivalent(with: try #require(key("f", .command, in: panel))))
+            #expect(press("f", .command, in: panel))
             #expect(overlay.sidePanelView != nil)
             var canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
             #expect(canvas.showsTranslations)
             let row = try #require(overlay.sidePanel.list.rows.dropFirst(2).first)
             overlay.sidePanel.selection = [row.id]
             #expect(canvas.marked == [row.id])
-            #expect(panel.performKeyEquivalent(with: try #require(key("c", .command, in: panel))))
+            #expect(press("c", .command, in: panel))
             #expect(NSPasteboard.general.string(forType: .string) == row.translation)
             overlay.sidePanel.query = "zzz"
-            #expect(panel.performKeyEquivalent(with: try #require(key("\u{1B}", [], in: panel))))
+            #expect(press("\u{1B}", [], in: panel))
             #expect(overlay.sidePanel.query.isEmpty && overlay.isVisible)
             overlay.close()
 

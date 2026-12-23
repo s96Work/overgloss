@@ -139,7 +139,7 @@ extension WindowTests {
     @Suite("Snapshots", .serialized)
     @MainActor
     struct SnapshotTests {
-        private static let looks = ScreenFixture.all.flatMap { [$0, $0.dark()] }
+        private nonisolated static let looks = ScreenFixture.all.flatMap { [$0, $0.dark()] }
 
         private func canvas(_ fixture: ScreenFixture, highContrast: Bool = false) async throws -> (TranslationCanvas, JobSnapshot) {
             let image = fixture.drawn()
@@ -220,7 +220,7 @@ extension WindowTests {
             for line in lines { print("VERTICAL \(line.isVertical) \(line.box.rounded) \(line.text)") }
             let seen = lines.map(\.text).joined()
             for text in ["天気がいい", "歩いて"] { #expect(seen.contains(text)) }
-            #expect(lines.allSatisfy(\.isVertical))
+            #expect(lines.count { $0.isVertical } == lines.count)
         }
     }
 }
