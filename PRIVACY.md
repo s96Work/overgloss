@@ -62,7 +62,7 @@ The key goes along, as proof that you may use the service. After an update, macO
 - With both, text can be kept longer where the law requires it, and up to 2 years when their checks flag it as misuse.
 - It isn't used to train models without your permission.
 
-**What stays on the Mac anyway.** An area is translated on the Mac when a window of one of these apps is in it, even behind another window: password managers (always), Messages, and the apps you add in Settings, *Engines*. The same happens with a notification or a widget in the area, because it can show a message from any app, and when macOS doesn't tell us whose windows are there. The toolbar then says so.
+**What stays on the Mac anyway.** An area is translated on the Mac when a window of one of these apps is in it, even behind another window: password managers (always), Messages, and the apps you add in Settings, *Engines*. The same happens with a notification or a widget in the area, because it can show a message from any app, and when macOS doesn't tell us whose windows are there. The toolbar then says so. The list knows apps, not what they show: messages on a web page count as the browser, and messages of your iPhone in *iPhone Mirroring* as that app. Add those apps if you use them for private things.
 
 **Turning it off counts at once.** So do another model, a new app on the list, and a removed key. Every request looks at your settings right before it leaves, and one that is out already is ended. Text that was sent before that can't be called back.
 

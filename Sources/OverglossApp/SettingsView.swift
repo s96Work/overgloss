@@ -116,7 +116,7 @@ private struct PrivacySettings: View {
         Form {
             Section(model.settings.usesCloud ? "What leaves this Mac" : "What stays on this Mac") {
                 if model.settings.usesCloud {
-                    Text("You turned on Claude. The text of every area you translate goes to Anthropic, never the picture. A live area always stays here. Areas with a password manager or an app on your list stay here. You can change this under Engines.")
+                    Text("You turned on Claude. The text of every area you translate goes to Anthropic, never the picture. A live area always stays here. So do areas with a password manager, a notification, a widget or an app on your list. You can change this under Engines.")
                     Text("Reading the text always happens on this Mac.")
                 } else {
                     Text("Everything on your screen, unless you turn on the optional cloud engine under Engines. Text is read by Apple Vision or Tesseract, and translated by Apple Translation or the local AI, all on the device.")
