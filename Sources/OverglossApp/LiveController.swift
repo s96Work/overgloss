@@ -341,8 +341,7 @@ final class LiveController {
         case .useSmallerModel:
             model.settings.aiModel = ModelCatalog.small.id
             retry()
-        case .changeTarget, .chooseSource:
-            break
+        case .changeTarget, .chooseSource, .translateOnThisMac, .openCloudSettings, .useCheaperCloudModel: break
         }
     }
 

@@ -160,10 +160,10 @@ struct LiveBadge: View {
         .accessibilityLabel("Live area")
     }
 
-    /// The other actions need a menu, which the menu bar has.
+    /// The other actions need a menu, which the menu bar has, or are about the cloud, which live mode never uses.
     static func offers(_ action: OverglossError.Action) -> Bool {
         switch action {
-        case .changeTarget, .chooseSource: false
+        case .changeTarget, .chooseSource, .translateOnThisMac, .openCloudSettings, .useCheaperCloudModel: false
         default: true
         }
     }

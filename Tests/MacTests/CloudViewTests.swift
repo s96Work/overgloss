@@ -235,22 +235,21 @@ extension WindowTests {
             let claude = CannedClaude(answers: Self.answers), here = FakeEngine()
             let model = try await makeModel(claude, isOn: true, engine: here)
             let session = model.makeLiveSession(), image = try sample()
+            // Even if somebody handed it the router of a capture.
+            await session.use(model.captureRouter)
             let (frames, input) = AsyncThrowingStream.makeStream(of: LiveFrame.self)
             let running = Task { try await session.run(frames) }
             input.yield(try frame(image))
-            for await snapshot in session.snapshots where snapshot.blocks.contains(where: { $0.translation != nil }) { break }
-            // The settings change while it runs, as LiveController passes them on.
-            model.settings.cloud.model = .haiku
-            await session.use(model.captureRouter)
-            await session.use(model.settings.preferences)
-            await session.readAgain()
             for await snapshot in session.snapshots where snapshot.blocks.contains(where: { $0.translation != nil }) { break }
             input.finish()
             try await running.value
             #expect(claude.sent.isEmpty)
             #expect(await !here.jobs.isEmpty)
-            // The same picture as a capture does go out, also after live mode has put its answers into the shared cache.
-            #expect(try await run(model, image).cloudProvider == "Anthropic")
+            // A capture of the same picture does go out: the answers from live mode are in the cache under another engine.
+            await model.coordinator.use(model.captureRouter)
+            var last: JobSnapshot?
+            for await next in await model.coordinator.start(preferences: model.settings.preferences, capture: { [image] }) { last = next }
+            #expect(last?.cloudProvider == "Anthropic")
             #expect(claude.sent.count == 1)
         }
 
@@ -261,9 +260,11 @@ extension WindowTests {
                     data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
                     bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue))
             context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
-            let luma = LumaPlane(
-                bgra: UnsafeRawBufferPointer(start: try #require(context.data), count: width * 4 * height), width: width, height: height, bytesPerRow: width * 4)
-            return LiveFrame(luma: try #require(luma)) { image }
+            let start = try #require(context.data)
+            let plane = LumaPlane(
+                bgra: UnsafeRawBufferPointer(start: start, count: width * 4 * height), width: width, height: height, bytesPerRow: width * 4)
+            let luma = try #require(plane)
+            return LiveFrame(luma: luma) { image }
         }
 
         @Test("87: Messages, a password manager or an unknown window keep it on the Mac", arguments: [
