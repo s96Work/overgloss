@@ -87,6 +87,21 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 29. The most confident model wins; below the minimum, the block stays unread.
 30. A blank result is retried once in raw-line mode.
 
+**Live mode** (phase 5)
+
+31. The picture is read 300 ms after it stops changing, and after 1.5 s when it never does.
+32. Only the changed part is read again, and never half a line. A blinking cursor is read once for each of its two looks.
+33. Look-alike letters, small marks and spaces are a misreading; a different digit never is.
+34. The same letters are recognised over another background, and one other letter is noticed.
+35. In a picture that stays the same, no misreading draws or translates anything again.
+36. One doubtful letter or a missing line needs a second look; a changed number doesn't. Text that comes back is the text it was.
+37. A chat that scrolls takes its translations along, and only the new line is translated.
+38. Text of an app that is never translated reaches no engine, also when its window moves in.
+39. A capture that shows our own overlay by mistake translates none of it.
+40. Words still being written aren't drawn, and work for text that is gone is stopped.
+41. While nothing changes, nothing is due. After a pause nothing is left.
+42. Ten minutes of subtitles and ten of chat, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test makes far more mistakes than a real one.
+
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
     let apple = FakeEngine(id: .apple, privacy: .onDevice, support: .needsDownload)

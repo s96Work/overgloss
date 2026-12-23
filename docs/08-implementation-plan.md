@@ -11,9 +11,9 @@ flowchart LR
     P2a --> Pre([Preview: more languages])
     Pre --> P2b[2b Read more scripts]
     P2b --> P3[3 Better overlay]
-    P3 --> P4[4 Release 1.0]
-    P4 --> P5[5 Live mode]
-    P5 --> P6[6 Later]
+    P3 --> P5[5 Live mode]
+    P5 --> P4[4 Release 1.0]
+    P4 --> P6[6 Later]
 ```
 
 **The smallest useful version is 1b**, because Korean comes first and Apple should handle all of it. Languages Apple lacks, such as Bengali, start working in 2a (translating into them) and 2b (reading them).
@@ -214,7 +214,7 @@ The code for F10 to F12 is written. The "done when" line holds for all 20 made-u
 
 ## Phase 5: live mode (L)
 
-Feature F18. It adds no language, and a free app already does it, so it waits until after 1.0.
+Feature F18. It was planned for after 1.0 and is now part of it, so it comes before phase 4 ([D13](04-architecture.md#changes-made-after-review)).
 
 1. Frame stream, change detection, settling.
 2. Near-match cache and flicker control.

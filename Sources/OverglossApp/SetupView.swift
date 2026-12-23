@@ -158,7 +158,7 @@ private struct PermissionStep: View {
     var body: some View {
         StepHeader(
             symbol: "rectangle.dashed.badge.record", title: "Let Overgloss see the screen",
-            text: "To read text on the screen, Overgloss needs the Screen Recording permission. It looks only when you press the shortcut. It never records video and never saves a picture.")
+            text: "To read text on the screen, Overgloss needs the Screen Recording permission. It looks only when you ask it to. It never records video and never saves a picture.")
         if model.isPermitted {
             Label("Permission granted", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         } else {

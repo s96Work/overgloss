@@ -49,7 +49,10 @@ struct RecognitionBatch: Sendable {
 ```swift
 protocol ScreenCapturing: Sendable {
     func snapshot(_ target: CaptureTarget) async throws -> [CapturedImage]   // one per display
-    // Live mode adds: func frames(_ target:, maxFPS:) -> AsyncThrowingStream<CapturedFrame, Error>
+}
+
+protocol FrameStreaming: Sendable {               // live mode
+    func frames(of region: DisplayRegion, maxFPS: Int) -> AsyncThrowingStream<LiveFrame, Error>
 }
 
 protocol TextRecognizing: Sendable {
@@ -331,7 +334,7 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 ## Cache
 
 - Key: normalised text, source, target, engine, engine version, glossary version, and the background if the engine used it. The local AI's version is the model with its revision, and the version of the prompts. Memory only, 2,000 entries, least recently used dropped (*start value*).
-- In live mode a near-identical match (one-character OCR flicker) counts as a hit, unless a digit changed.
+- In live mode a line that comes back almost the same takes the words it had before, so the cache finds it. "Almost" means letters that look alike (`l` and `I`, `é` and `e`), small marks and spaces. Any other letter can change the meaning, as in "now" and "not", and a digit always does.
 
 ## Drawing the overlay
 
@@ -350,24 +353,46 @@ For each block:
 
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 
-## Live mode (after 1.0)
+## Live mode
 
 ```mermaid
 stateDiagram-v2
     [*] --> Watching
     Watching --> Settling: pixels changed
     Settling --> Settling: still changing
-    Settling --> Reading: quiet for 250 ms, or 1.5 s passed
+    Settling --> Reading: quiet for 300 ms, or 1.5 s passed
+    Reading --> Settling: something was doubtful
     Reading --> Watching: same text as before
     Reading --> Translating: new text
     Translating --> Watching: shown
-    Watching --> Paused: user or screen lock
+    Watching --> Paused: user, sleep or screen lock
     Paused --> Watching: resume
 ```
 
-- At most 4 frames a second, falling to 1 when nothing changes (*start values*). Only changed areas are read again.
-- Our own app is excluded from the capture. Without that, the overlay would translate itself.
-- Hold-`⌥` can't work here: a click-through panel gets no keys, and watching keys elsewhere needs Accessibility.
+`LiveSession` does this, and not the coordinator, which cancels the old job when a new one starts. In a picture that keeps changing, a slow engine would never finish.
+
+**Frames.** At most 4 a second (*start value*). macOS sends none with a picture while nothing is drawn, so there is no slower rate for quiet times. The quiet time has to be longer than the 250 ms between two frames.
+
+**What changed.** Each frame becomes a plane of brightness and is compared with what was read last, in tiles of 16 pixels. Changed tiles grow until they hold whole lines, and only those areas are read. A tile remembers up to 6 looks that were read without finding new text, so a blinking cursor is read twice and then ignored.
+
+**What is really new.** A reader sees the same line a little differently each time, so `LiveText` compares each reading with the lines it has:
+
+| What it finds | What it does |
+|---|---|
+| The letters' pixels are still there, on any background | Keeps the line, whatever was read |
+| All lines moved by the same distance | Moves them |
+| The same words, or only look-alike letters differ | Keeps the first reading |
+| One other letter differs, or a line wasn't read | Looks again after 400 ms, and changes only when it sees that twice |
+| Another number | Changes at once |
+| Anything else | Changes at once |
+
+**Blocks** whose text is the same keep their ID, language and translation, and `LiveLayout` keeps their place, size and font. It returns what to draw, move or remove; nothing else is touched. Several engine jobs can run at once. A job is cancelled when none of its text is on the screen any more.
+
+**Not translating ourselves.** Our own app is excluded from the capture. The panel is on the screen before the stream starts, and the stream refuses to start when macOS doesn't list our app. If the overlay were captured all the same, a line that reads like one of our translations in its own place is not taken for new text. That is counted, and a test expects zero.
+
+**Rules.** Text of an app with the rule "never" is dropped before grouping. The windows are listed when the frame arrives, and those of the last reading count too, because a window can move between the two.
+
+Hold-`⌥` can't work here: a click-through panel gets no keys, and watching keys elsewhere needs Accessibility.
 
 ## Errors
 

@@ -35,7 +35,8 @@ ScreenCaptureKit covers every mode:
 Findings that shape the design:
 
 - **Our overlay must not capture itself.** [Tested on GitHub's hosted Mac](spikes/S3.md), macOS 26.7: excluding our own app shows what is underneath. The old trick, `NSWindow.sharingType = .none`, is now "a legacy constant that macOS no longer uses". [P] The filter is `SCContentFilter(display:excludingApplications:exceptingWindows:)`.
-- **Live frames report what changed** through `SCStreamFrameInfo.dirtyRects`, so unchanged regions need no OCR. [P]
+- **Live frames report what was redrawn** through `SCStreamFrameInfo.dirtyRects`. [P] That is not the same as what looks different: an app that draws the same page again is reported too. So we compare the pixels ourselves ([technical design](06-technical-design.md#live-mode)). While nothing is redrawn, macOS sends frames without a picture, which cost nothing.
+- **A running stream shows in the menu bar**, where the user can stop it. Then live mode ends.
 - **Capture at native pixels.** Use the filter's `pointPixelScale`; half-resolution captures hurt OCR.
 - **Protected video captures as black.** We detect it and say so.
 - **Freeze first.** Capture before showing the selection layer, so open menus and tooltips survive.
