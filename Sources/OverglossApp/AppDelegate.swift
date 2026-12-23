@@ -21,7 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateWindow: { [weak self] in self?.translation.translateWindow() },
                 pickContent: { [weak self] in self?.translation.pickContent() },
                 openSettings: { [weak self] in self?.windows.showSettings() },
-                openSetup: { [weak self] in self?.windows.showSetup() }))
+                openSetup: { [weak self] in self?.windows.showSetup() },
+                reportProblem: { [weak self] in self?.windows.showSettings(.about, isReporting: true) }))
         model.shortcutActions = (
             area: { [weak self] in self?.translation.translateArea() },
             display: { [weak self] in self?.translation.translateDisplay() },

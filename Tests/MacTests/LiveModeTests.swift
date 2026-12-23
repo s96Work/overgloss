@@ -172,7 +172,8 @@ extension WindowTests.ScreenTests {
         let menu = StatusMenu(
             model: model, live: live,
             actions: StatusMenu.Actions(
-                translateArea: {}, translateDisplay: {}, translateWindow: {}, pickContent: {}, openSettings: {}, openSetup: {}))
+                translateArea: {}, translateDisplay: {}, translateWindow: {}, pickContent: {}, openSettings: {}, openSetup: {},
+                reportProblem: {}))
         func titles() -> [String] {
             let items = NSMenu()
             menu.menuNeedsUpdate(items)

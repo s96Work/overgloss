@@ -12,6 +12,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let pickContent: () -> Void
         let openSettings: () -> Void
         let openSetup: () -> Void
+        let reportProblem: () -> Void
     }
 
     private let model: AppModel
@@ -81,6 +82,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         settings.keyEquivalent = ","
         menu.addItem(settings)
         menu.addItem(entry("Setup Guide…", #selector(openSetup), nil))
+        menu.addItem(entry("Report a Problem…", #selector(reportProblem), nil))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Overgloss", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
@@ -136,6 +138,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func stopLive() { live.stop() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openSetup() { actions.openSetup() }
+    @objc private func reportProblem() { actions.reportProblem() }
     /// Back to the Mac's own engines with one click, and to the cloud again.
     @objc private func toggleCloud() { model.settings.engine = model.settings.usesCloud ? .automatic : .cloud }
     @objc private func chooseTarget(_ sender: NSMenuItem) {

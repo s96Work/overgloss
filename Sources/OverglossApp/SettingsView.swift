@@ -7,11 +7,14 @@ struct SettingsView: View {
     enum Page: CaseIterable { case general, languages, engines, glossary, overlay, shortcuts, privacy, about }
 
     let model: AppModel
+    /// Opens the problem report at once, for the menu's entry.
+    let isReporting: Bool
     let openSetup: () -> Void
     @State private var page: Page
 
-    init(model: AppModel, page: Page = .general, openSetup: @escaping () -> Void) {
+    init(model: AppModel, page: Page = .general, isReporting: Bool = false, openSetup: @escaping () -> Void) {
         self.model = model
+        self.isReporting = isReporting
         self.openSetup = openSetup
         _page = State(initialValue: page)
     }
@@ -25,7 +28,7 @@ struct SettingsView: View {
             Tab("Overlay", systemImage: "text.below.photo", value: Page.overlay) { OverlaySettings(model: model) }
             Tab("Shortcuts", systemImage: "keyboard", value: Page.shortcuts) { ShortcutSettings(model: model) }
             Tab("Privacy", systemImage: "lock", value: Page.privacy) { PrivacySettings(model: model) }
-            Tab("About", systemImage: "info.circle", value: Page.about) { AboutSettings(model: model) }
+            Tab("About", systemImage: "info.circle", value: Page.about) { AboutSettings(model: model, isReporting: isReporting) }
         }
         .padding(.top, 14)
         .frame(width: 640, height: 480)
@@ -141,8 +144,13 @@ private struct PrivacySettings: View {
 
 private struct AboutSettings: View {
     let model: AppModel
-    @State private var isShowingDiagnostics = false
+    @State private var isReporting: Bool
     @State private var isShowingLicences = false
+
+    init(model: AppModel, isReporting: Bool) {
+        self.model = model
+        _isReporting = State(initialValue: isReporting)
+    }
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -162,14 +170,15 @@ private struct AboutSettings: View {
                 LabeledContent("Third-party licences") { Button("Show…") { isShowingLicences = true } }
             }
             Section {
-                LabeledContent("Diagnostics") { Button("Show…") { isShowingDiagnostics = true } }
+                LabeledContent("Report a problem") { Button("Show Report…") { isReporting = true } }
             } footer: {
-                Text("Times, counts and error codes. Never text from your screen.").foregroundStyle(.secondary)
+                Text("Shows versions, times, counts and error codes to copy. Never text from your screen, and nothing is sent.")
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .sheet(isPresented: $isShowingDiagnostics) {
-            TextSheet(title: "Diagnostics", text: report)
+        .sheet(isPresented: $isReporting) {
+            ProblemReportView(text: MacInfo.report(version: version, events: model.log.lines).text)
         }
         .sheet(isPresented: $isShowingLicences) {
             TextSheet(title: "Third-Party Licences", text: licences)
@@ -180,11 +189,6 @@ private struct AboutSettings: View {
         let file = Bundle.main.path(forResource: "ThirdParty", ofType: "txt")
         let data = file.flatMap { FileManager.default.contents(atPath: $0) }
         return data.map { String(decoding: $0, as: UTF8.self) } ?? "Not included in this build."
-    }
-
-    private var report: String {
-        let head = "Overgloss \(version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
-        return ([head] + model.log.lines).joined(separator: "\n")
     }
 }
 

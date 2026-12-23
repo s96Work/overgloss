@@ -21,6 +21,7 @@ harmless='s/\.(append|insert)\(contentsOf://g'
 # The only addresses the app opens in the browser or in System Settings. All are fixed, and the user clicks to open them.
 allowed='^(Sources/OverglossMac/ScreenCaptureService\.swift:[0-9]+: *if let url = URL\(string: address\) \{ NSWorkspace\.shared\.open\(url\) \}'
 allowed+='|Sources/OverglossApp/SettingsView\.swift:[0-9]+: *LabeledContent\("Source code"\) \{ Link\("github\.com/s96Work/overgloss", destination: source\) \}'
+allowed+='|Sources/OverglossApp/ProblemReportView\.swift:[0-9]+: *Link\("New Issue on GitHub", destination: page\)'
 allowed+='|Sources/OverglossApp/CloudViews\.swift:[0-9]+: *Link\(title, destination: page\))$'
 if found="$(grep -rnI '' Sources | grep -v '^Sources/Egress/' | sed -E "$harmless" | grep -E "$names" | grep -vE "$allowed")"; then
   echo "Network code outside Sources/Egress:" >&2
@@ -29,7 +30,7 @@ if found="$(grep -rnI '' Sources | grep -v '^Sources/Egress/' | sed -E "$harmles
 fi
 
 # The only places the app may know. The first two are the fixed list for downloads in Sources/Egress/EgressPolicy.swift,
-# the third is the link in the About window. The cloud engine's host may stand only in its own file, and so may the two
+# the third is for the two links in the About page: the source code, and the page for a new issue. The cloud engine's host may stand only in its own file, and so may the two
 # links for people who want to turn it on.
 hosts='[^:]+:[0-9]+:https://(huggingface\.co|raw\.githubusercontent\.com|github\.com)'
 hosts+='|Sources/Egress/CloudGateway\.swift:[0-9]+:https://api\.anthropic\.com'
