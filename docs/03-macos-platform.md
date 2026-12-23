@@ -35,7 +35,8 @@ ScreenCaptureKit covers every mode:
 Findings that shape the design:
 
 - **Our overlay must not capture itself.** [Tested on GitHub's hosted Mac](spikes/S3.md), macOS 26.7: excluding our own app shows what is underneath. The old trick, `NSWindow.sharingType = .none`, is now "a legacy constant that macOS no longer uses". [P] The filter is `SCContentFilter(display:excludingApplications:exceptingWindows:)`.
-- **Live frames report what was redrawn** through `SCStreamFrameInfo.dirtyRects`. [P] That is not the same as what looks different: an app that draws the same page again is reported too. So we compare the pixels ourselves ([technical design](06-technical-design.md#live-mode)). On the hosted Mac macOS kept sending pictures at the full rate although nothing had changed, each with a small part redrawn. We look only at that part, and at everything every 2 seconds.
+- **Live frames report what was redrawn** through `SCStreamFrameInfo.dirtyRects`. [P] That is not the same as what looks different: an app that draws the same page again is reported too. So we compare the pixels ourselves ([technical design](06-technical-design.md#live-mode)). While nothing is redrawn, macOS sends frames without a picture, which cost nothing.
+- **Glass and shadows near a captured area are expensive.** On the hosted Mac, macOS drew our badge's glass and shadow again for every captured frame, although our windows are left out, and reported that part of the area as redrawn. With a plain badge and no shadow the frames had no picture any more while nothing changed.
 - **A running stream shows in the menu bar**, where the user can stop it. Then live mode ends.
 - **Capture at native pixels.** Use the filter's `pointPixelScale`; half-resolution captures hurt OCR.
 - **Protected video captures as black.** We detect it and say so.
