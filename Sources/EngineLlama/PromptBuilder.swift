@@ -34,6 +34,17 @@ struct PromptBuilder: Sendable {
             measured: text, seed: 0)
     }
 
+    /// The vendor's prompt for fixed terms.
+    func withTerms(_ text: String, _ terms: [GlossaryTerm], inChinese: Bool = true) -> GenerateRequest {
+        func list(_ verb: String) -> String { terms.map { "\($0.term) \(verb) \($0.translation)" }.joined(separator: "\n") }
+        let question =
+            inChinese
+            ? "参考下面的翻译：\n\(list("翻译成"))\n将以下文本翻译为 \(target.chinese)，注意只需要输出翻译后的结果，不要额外解释：\n\n\(text)"
+            : "Reference the following translations:\n\(list("translates to"))\n\nTranslate the following text into \(target.english). "
+                + "Note that you must ONLY output the translated result without any additional explanation:\n\n\(text)"
+        return request(question, measured: text, seed: 0)
+    }
+
     private func request(_ text: String, measured: String, seed: UInt32) -> GenerateRequest {
         var sampling = model.sampling
         sampling.seed += seed
