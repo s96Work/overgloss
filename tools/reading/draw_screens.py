@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Draws screens with our own test lines, to measure finding and reading on Linux.
 
-  draw_screens.py OUTPUT [languages]
+  draw_screens.py OUTPUT [languages, or "all"] [scripts-check.tsv]
+
+The last one draws the lines the reading rules were never tuned on.
 
 Each language gets four screens: light and dark, at 2x and 1x. They hold menus, buttons, list rows with
 icons, a table, bold headings, small text and a banner, and things that are no text: icons, a photo, a
@@ -22,9 +24,9 @@ RTL = {"he", "ur", "fa"}
 S = 4  # drawn larger and shrunk, which gives soft edges without hinting, like macOS
 
 
-def fixtures():
+def fixtures(name):
     out = {}
-    for row in open(f"{ROOT}/Tests/Fixtures/scripts.tsv", encoding="utf-8"):
+    for row in open(f"{ROOT}/Tests/Fixtures/{name}", encoding="utf-8"):
         if not row.startswith("#"):
             code, kind, text = row.rstrip("\n").split("\t")
             out.setdefault(code, []).append((kind, text))
@@ -214,8 +216,8 @@ def screen(lang, lines, scale, dark, seed):
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    wanted = sys.argv[2].split(",") if len(sys.argv) > 2 else None
-    for lang, lines in fixtures().items():
+    wanted = sys.argv[2].split(",") if len(sys.argv) > 2 and sys.argv[2] != "all" else None
+    for lang, lines in fixtures(sys.argv[3] if len(sys.argv) > 3 else "scripts.tsv").items():
         if wanted and lang not in wanted:
             continue
         for look, (scale, dark) in {"2x-light": (2, False), "2x-dark": (2, True), "1x-light": (1, False), "1x-dark": (1, True)}.items():

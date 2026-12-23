@@ -22,9 +22,10 @@ struct OCRRouterTests {
 
     /// The batches, and why it ended.
     private func read(
-        _ vision: [TextLine], boxes: [CGRect]? = nil, reads: [String], _ reader: FakeLineReader, rules: OCRRouter.Rules = .init()
+        _ vision: [TextLine], boxes: [CGRect]? = nil, reads: [String], knows: [String] = ["ko", "en", "ja"], _ reader: FakeLineReader,
+        rules: OCRRouter.Rules = .init()
     ) async -> (batches: [RecognitionBatch], error: OverglossError?) {
-        let router = OCRRouter(first: FakeRecognizer(lines: vision), reader: reader, rules: rules)
+        let router = OCRRouter(first: Vision(lines: vision, languages: knows), reader: reader, rules: rules)
         var batches: [RecognitionBatch] = []
         do {
             for try await batch in router.recognize(image(boxes ?? rows), hint: reads.map { LanguageTag(bcp47: $0) }) { batches.append(batch) }
@@ -36,7 +37,7 @@ struct OCRRouterTests {
     private func result(_ batches: [RecognitionBatch]) -> [String] {
         var lines: [TextLine] = []
         for batch in batches {
-            lines.removeAll { line in batch.replacedBoxes.contains { $0.intersection(line.box).width > 0.01 && $0.intersects(line.box) } }
+            lines.removeAll { batch.replaces($0) }
             lines += batch.added
         }
         return lines.sorted { ($0.box.minY, $0.box.minX) < ($1.box.minY, $1.box.minX) }.map(\.text)
@@ -117,17 +118,16 @@ struct OCRRouterTests {
         let text = words("ສົ່ງຂໍ້ຄວາມແລ້ວ", 75)
         let vision = TextLine(text: "สิ่งห์ความแล้ว", box: rows[0], confidence: 1)
         #expect(result(await read([vision], boxes: [rows[0]], reads: ["lo"], FakeLineReader(["lo": .ready]) { _, _ in text }).batches) == ["ສົ່ງຂໍ້ຄວາມແລ້ວ"])
-        #expect(result(await read([vision], boxes: [rows[0]], reads: ["lo", "th"], FakeLineReader(["lo": .ready]) { _, _ in text }).batches) == [vision.text])
+        let withThai = await read([vision], boxes: [rows[0]], reads: ["lo", "th"], knows: ["th"], FakeLineReader(["lo": .ready]) { _, _ in text })
+        #expect(result(withThai.batches) == [vision.text])
     }
 
     @Test("27: good Arabic stays when the user reads Arabic and Persian")
-    func arabicBesidePersian() async throws {
+    func arabicBesidePersian() async {
         let same = words("مرحبا بالعالم")
         let reader = FakeLineReader(["fa": .ready]) { _, _ in same }
-        let router = OCRRouter(first: ArabicVision(line: TextLine(text: "مرحبًا بالعالم", box: rows[0])), reader: reader)
-        var batches: [RecognitionBatch] = []
-        for try await batch in router.recognize(image([rows[0]]), hint: ["ar", "fa"].map { LanguageTag(bcp47: $0) }) { batches.append(batch) }
-        #expect(result(batches) == ["مرحبًا بالعالم"])
+        let ended = await read([TextLine(text: "مرحبًا بالعالم", box: rows[0])], boxes: [rows[0]], reads: ["ar", "fa"], knows: ["ar"], reader)
+        #expect(result(ended.batches) == ["مرحبًا بالعالم"])
     }
 
     @Test("28: a new line replaces every Vision line it overlaps, and its neighbour in the same Vision line stays")
@@ -244,6 +244,118 @@ struct OCRRouterTests {
         }
     }
 
+    /// What the readers really made of these lines, on drawn dialogs.
+    @Test(
+        "a right line in German, Vietnamese or Turkish stays, whatever another script's reader makes of it",
+        arguments: [
+            ("Möchten Sie die Änderungen speichern?", "hy", [("ԽլծՀհէռո", 36), ("Sie", 90), ("die", 90), ("Anderungen", 90), ("speichern?", 90)]),
+            ("Đổi mật khẩu", "te", [("చిర।", 73), ("mat", 90), ("khau", 90)]),
+            ("Créé hier à midi", "el", [("(γόό", 70), ("hier", 90), ("a", 90), ("midi", 90)]),
+            ("Vazgeç", "el", [("ναζαες", 49)]),
+        ])
+    func otherLatin(vision: String, language: String, answer: [(String, Int)]) async {
+        let words = answer.enumerated().map { ReadWord($1.0, confidence: $1.1, left: $0 * 50, right: $0 * 50 + 45) }
+        for confidence: Float in [1, 0.5] {
+            let line = TextLine(text: vision, box: rows[0], confidence: confidence)
+            let ended = await read([line], boxes: [rows[0]], reads: [language], FakeLineReader([language: .ready]) { _, _ in words })
+            #expect(result(ended.batches) == [vision], "\(confidence)")
+        }
+    }
+
+    @Test("Korean that Vision isn't sure of stays when the other reader only guesses")
+    func unsureKorean() async {
+        let line = TextLine(text: "암호 변경", box: rows[0], confidence: 0.5)
+        let reader = FakeLineReader(["bn": .ready]) { [words] _, _ in words("গ্রক পপ", 60) }
+        #expect(result(await read([line], boxes: [rows[0]], reads: ["bn", "ko"], reader).batches) == [line.text])
+    }
+
+    @Test("a page of Korean that Vision isn't sure of asks for no download")
+    func unsurePage() async {
+        let lines = rows.map { TextLine(text: "암호 변경", box: $0, confidence: 0.5) }
+        let ended = await read(lines, reads: ["ko", "bn"], FakeLineReader(["bn": .missing(bytes: 1)]) { _, _ in [] })
+        #expect(ended.error == nil)
+    }
+
+    @Test("a line that touches the row above or below doesn't take it along")
+    func tightRows() async {
+        // Vision's boxes are higher than the letters, so in a tight list they overlap by a pixel or two.
+        let boxes = (0..<3).map { CGRect(x: 20, y: 20 + 16 * CGFloat($0), width: 200, height: 12) }
+        let vision = [0, 2].map { TextLine(text: "설정 \($0)", box: boxes[$0].insetBy(dx: 0, dy: -6)) }
+        let reader = FakeLineReader(["bn": .ready]) { [words] _, _ in words("ফাইল খুলুন", 92) }
+        let ended = await read(vision, boxes: boxes, reads: ["bn", "ko"], reader)
+        #expect(result(ended.batches) == ["설정 0", "ফাইল খুলুন", "설정 2"])
+    }
+
+    @Test("the other half of a Vision line stays when only one half could be read better")
+    func otherHalf() async {
+        let left = CGRect(x: 20, y: 20, width: 120, height: 16), right = CGRect(x: 160, y: 20, width: 80, height: 16)
+        let reader = FakeLineReader(["he": .ready]) { line, _ in
+            line.width > 300 ? [ReadWord("הגדרות", confidence: 95, left: 0, right: 50)] : []
+        }
+        let vision = TextLine(text: "n n Update", box: left.union(right), confidence: 1)
+        // The gap is too small to be sure that these are two lines.
+        #expect(result(await read([vision], boxes: [left, right], reads: ["he"], reader).batches) == ["הגדרות", "Update"])
+    }
+
+    @Test("guesses wait for the last batch, because nothing takes them back")
+    func earlyGuesses() async {
+        let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: 200, height: 12) }
+        let reader = FakeLineReader(["hi": .ready]) { [words] _, _ in
+            try await Task.sleep(for: .milliseconds(20))
+            return words("फाइल खोलें", 40)
+        }
+        var rules = OCRRouter.Rules()
+        rules.firstResults = .zero
+        rules.linesAtOnce = 1
+        #expect(await read([], boxes: boxes, reads: ["hi"], reader, rules: rules).batches.isEmpty)
+    }
+
+    @Test("whatever the readers say, no line is lost and none is there twice", arguments: 0..<30)
+    func noneLost(seed: Int) async {
+        var state = UInt64(seed + 1)
+        func dice(_ sides: Int) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % UInt64(sides))
+        }
+        var boxes: [CGRect] = [], vision: [TextLine] = []
+        let texts = ["설정 저장", "Open the file", "Möchten Sie das", "nintin nx", "สิ่งห์ความ", "Настройки"]
+        for row in 0..<7 {
+            let y = 8 + CGFloat(row) * 25
+            let two = [CGRect(x: 20, y: y, width: 100 + CGFloat(dice(60)), height: 14), CGRect(x: 240, y: y, width: 60 + CGFloat(dice(80)), height: 14)]
+            boxes += two
+            func line(_ box: CGRect) -> TextLine {
+                TextLine(text: texts[dice(texts.count)], box: box.insetBy(dx: -1, dy: -CGFloat(dice(8))), confidence: [0.3, 0.5, 1][dice(3)])
+            }
+            switch dice(4) {
+            case 0: vision.append(line(two[0].union(two[1])))
+            case 1: vision.append(line(two[dice(2)]))
+            case 2: vision += two.map(line)
+            default: break
+            }
+        }
+        let marks = (0..<400).map { _ in dice(100) }
+        let reader = FakeLineReader(["bn": .ready, "he": .ready]) { [words] line, language in
+            let mark = marks[(line.width * 7 + language.bcp47.count) % 400]
+            return mark < 20 ? [] : words(language.languageCode == "bn" ? "ফাইল খুলুন" : "פתיחת המסמך", mark)
+        }
+        var rules = OCRRouter.Rules()
+        rules.firstResults = seed % 2 == 0 ? .zero : .seconds(60)
+        let ended = await read(vision, boxes: boxes, reads: ["bn", "he", "ko"], reader, rules: rules)
+        var shown: [TextLine] = []
+        for batch in ended.batches {
+            shown.removeAll { batch.replaces($0) }
+            shown += batch.added
+        }
+        for (index, line) in shown.enumerated() {
+            for other in shown[(index + 1)...] where RecognitionBatch(added: [], replacedBoxes: [line.box]).replaces(other) {
+                Issue.record("\(line.text) and \(other.text) are in the same place")
+            }
+        }
+        for line in vision where !shown.contains(where: { RecognitionBatch(added: [], replacedBoxes: [$0.box]).replaces(line) }) {
+            Issue.record("\(line.text) is gone")
+        }
+    }
+
     @Test("slow lines come in two parts, and nothing is lost")
     func slow() async {
         let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: 200, height: 12) }
@@ -260,13 +372,14 @@ struct OCRRouterTests {
     }
 }
 
-/// Vision with Arabic on its list.
-private struct ArabicVision: TextRecognizing {
-    let line: TextLine
-    func supportedLanguages() async -> [LanguageTag] { [LanguageTag(bcp47: "ar")] }
+/// Vision with other languages on its list.
+private struct Vision: TextRecognizing {
+    let lines: [TextLine]
+    let languages: [String]
+    func supportedLanguages() async -> [LanguageTag] { languages.map { LanguageTag(bcp47: $0) } }
     func recognize(_ image: CapturedImage, hint: [LanguageTag]) -> AsyncThrowingStream<RecognitionBatch, any Error> {
         AsyncThrowingStream {
-            $0.yield(RecognitionBatch(added: [line]))
+            $0.yield(RecognitionBatch(added: lines))
             $0.finish()
         }
     }

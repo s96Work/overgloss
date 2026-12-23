@@ -123,6 +123,12 @@ extension CGRect {
 
     var area: CGFloat { isNull ? 0 : width * height }
 
+    /// They share at least half of the lower one's height, and some of their width.
+    func isInSameRow(as other: CGRect) -> Bool {
+        let shared = intersection(other)
+        return !shared.isNull && shared.width > 1 && shared.height >= 0.5 * min(height, other.height)
+    }
+
     /// True when the two share more than an edge.
     func overlaps(_ other: CGRect) -> Bool {
         let shared = intersection(other)

@@ -44,6 +44,9 @@ public struct LineFinder: Sendable {
             bottom = max(bottom, other.bottom)
             count += other.count
         }
+        func holds(_ other: Shape) -> Bool {
+            other.left >= left && other.right <= right && other.top >= top && other.bottom <= bottom
+        }
         func overlapY(_ other: Shape) -> Int { min(bottom, other.bottom) - max(top, other.top) + 1 }
         func overlapX(_ other: Shape) -> Int { min(right, other.right) - max(left, other.left) + 1 }
     }
@@ -251,31 +254,77 @@ public struct LineFinder: Sendable {
 
     /// Adds marks and rows of low letters to the line they belong to.
     private func joined(_ rows: [Row], marks: [Shape]) -> [Row] {
-        var lines = rows.sorted { $0.box.count > $1.box.count }
-        var index = 0
-        while index < lines.count {
-            var other = index + 1
-            while other < lines.count {
-                if belong(lines[index].box, lines[other].box) {
+        // Equal rows need an order too, or the same picture would be read differently now and then.
+        var lines = rows.sorted { ($1.box.count, $0.box.top, $0.box.left) < ($0.box.count, $1.box.top, $1.box.left) }
+        var isGone = [Bool](repeating: false, count: lines.count)
+        let right = lines.map(\.box.right).max() ?? 0, bottom = lines.map(\.box.bottom).max() ?? 0
+        // Only neighbours are compared: a picture full of specks has thousands of rows.
+        var map = Neighbourhood(width: right + 1, height: bottom + 1)
+        for index in lines.indices { map.add(index, lines[index].box) }
+        for index in lines.indices where !isGone[index] {
+            // A line that grew may touch others now.
+            var hasGrown = true
+            while hasGrown {
+                hasGrown = false
+                for other in map.near(lines[index].box) where other > index && !isGone[other] && belong(lines[index].box, lines[other].box) {
                     lines[index].box.add(lines[other].box)
                     lines[index].members += lines[other].members
-                    lines.remove(at: other)
-                    other = index + 1
-                } else {
-                    other += 1
+                    isGone[other] = true
+                    hasGrown = true
                 }
             }
-            index += 1
+            map.add(index, lines[index].box)
         }
         for mark in marks {
-            let best = lines.indices.filter { near(mark, lines[$0].box) }
-                .min { gapY(mark, lines[$0].box) < gapY(mark, lines[$1].box) }
-            if let best {
-                lines[best].box.add(mark)
-                lines[best].members.append(mark)
+            var closest: (gap: Int, index: Int)?
+            map.each(around: mark) { index in
+                guard !isGone[index], near(mark, lines[index].box) else { return }
+                let gap = gapY(mark, lines[index].box)
+                if closest.map({ (gap, index) < $0 }) ?? true { closest = (gap, index) }
+            }
+            guard let best = closest?.index else { continue }
+            let isInside = lines[best].box.holds(mark)
+            lines[best].box.add(mark)
+            lines[best].members.append(mark)
+            if !isInside { map.add(best, lines[best].box) }
+        }
+        return lines.indices.filter { !isGone[$0] }.map { lines[$0] }
+    }
+
+    /// Which boxes are close to a place. A box reaches as far as `belong` and `near` look: its own height.
+    private struct Neighbourhood {
+        private static let size = 64
+        private let columns: Int, rows: Int
+        private var cells: [[Int]]
+
+        init(width: Int, height: Int) {
+            (columns, rows) = (width / Self.size + 1, height / Self.size + 1)
+            cells = Array(repeating: [], count: columns * rows)
+        }
+
+        private func cover(_ box: Shape, _ work: (Int) -> Void) {
+            let reach = box.height + 2
+            func cell(_ place: Int, _ count: Int) -> Int { min(max(place / Self.size, 0), count - 1) }
+            for y in cell(box.top - reach, rows)...cell(box.bottom + reach, rows) {
+                for x in cell(box.left - reach, columns)...cell(box.right + reach, columns) { work(y * columns + x) }
             }
         }
-        return lines
+
+        mutating func add(_ index: Int, _ box: Shape) {
+            var todo: [Int] = []
+            cover(box) { todo.append($0) }
+            for cell in todo where cells[cell].last != index { cells[cell].append(index) }
+        }
+
+        /// Some more than once.
+        func each(around box: Shape, _ work: (Int) -> Void) { cover(box) { for index in cells[$0] { work(index) } } }
+
+        /// In rising order.
+        func near(_ box: Shape) -> [Int] {
+            var found: Set<Int> = []
+            each(around: box) { found.insert($0) }
+            return found.sorted()
+        }
     }
 
     private func gapY(_ one: Shape, _ other: Shape) -> Int { max(0, -one.overlapY(other) + 1) }

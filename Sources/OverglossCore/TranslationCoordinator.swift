@@ -170,9 +170,7 @@ public actor TranslationCoordinator {
                 guard isCurrent(number) else { break }
                 switch result {
                 case .success(let batch):
-                    job?.lines[image].removeAll { line in
-                        batch.replacedBoxes.contains { $0.overlaps(line.box) }
-                    }
+                    job?.lines[image].removeAll { batch.replaces($0) }
                     job?.lines[image] += batch.added
                     await regroup(number, image: image)
                     await translateWaiting(number, in: &group)

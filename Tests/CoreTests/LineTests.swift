@@ -34,6 +34,22 @@ struct LineTests {
         #expect(LineFinder().lines(in: GrayImage(width: 1, height: 1, pixels: [0])).isEmpty)
     }
 
+    @Test("a large picture full of specks takes longer in step with its size, not with its square")
+    func specks() {
+        func time(_ width: Int, _ height: Int) -> Duration {
+            var state: UInt64 = 7, pixels = [UInt8](repeating: 240, count: width * height)
+            for index in pixels.indices {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                if (state >> 33) % 60 == 0 { pixels[index] = 0 }
+            }
+            let image = GrayImage(width: width, height: height, pixels: pixels)
+            return (0..<2).map { _ in ContinuousClock().measure { _ = LineFinder().lines(in: image) } }.min() ?? .zero
+        }
+        // Nine times as many pixels. When every speck was compared with every line, it took about 80 times as long.
+        let ratio = time(2400, 1500) / time(800, 500)
+        #expect(ratio < 30)
+    }
+
     @Test("an icon in front of a line is left out, also when the line is much taller than its letters")
     func iconBeside() {
         // An open square, a gap of 13, then letters of which one goes far down, as in Khmer.

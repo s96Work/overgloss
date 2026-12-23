@@ -50,7 +50,7 @@ struct WholeReport {
         var lines: [TextLine] = []
         // As the coordinator does it.
         for try await batch in router.recognize(image, hint: languages) {
-            lines.removeAll { line in batch.replacedBoxes.contains { !$0.intersection(line.box).isEmpty } }
+            lines.removeAll { batch.replaces($0) }
             lines += batch.added
         }
         return lines
