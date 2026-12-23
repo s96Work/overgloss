@@ -109,21 +109,39 @@ struct CloudGatewayTests {
         #expect(server.requests.isEmpty)
     }
 
-    @Test("83: an answer comes in pieces as it is written; a refusal comes with its headers and its body")
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.withLock { value } }
+        func set() { lock.withLock { value = true } }
+    }
+
+    @Test("83: the start of an answer arrives while the rest is still being written; a refusal comes with its headers and its body")
     func parts() async throws {
+        // Nobody promises where the pieces end, so this doesn't look at them. The server ends its answer only once
+        // the start has arrived here, or after 10 seconds. With another type, a Mac may hold back the first bytes.
+        let hasStart = Flag(), wasInTime = Flag()
         let server = try LocalServer { request in
             request.body.isEmpty
                 ? LocalServer.ok(Data("why".utf8), status: "429 Too Many Requests", headers: ["retry-after: 20", "x-should-retry: false"])
-                : [.text("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nfirst"), .wait(.milliseconds(300)), .text("second")]
+                : [
+                    .text("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\nfirst"),
+                    .until {
+                        if hasStart.isSet { wasInTime.set() }
+                        return hasStart.isSet
+                    }, .text("second"),
+                ]
         }
-        var pieces: [String] = []
+        var body = ""
         for try await part in gateway(server).send(Data("{}".utf8), key: secret) {
             switch part {
-            case .started(let status, let after, let again): #expect(status == 200 && after == nil && again == nil && pieces.isEmpty)
-            case .data(let data): pieces.append(String(decoding: data, as: UTF8.self))
+            case .started(let status, let after, let again): #expect(status == 200 && after == nil && again == nil && body.isEmpty)
+            case .data(let data):
+                body += String(decoding: data, as: UTF8.self)
+                if body.hasPrefix("first") { hasStart.set() }
             }
         }
-        #expect(pieces == ["first", "second"])
+        #expect(body == "firstsecond" && wasInTime.isSet)
         let refused = try await collect(gateway(server).send(Data(), key: secret))
         #expect(refused.parts == [.started(status: 429, retryAfter: 20, shouldRetry: false)] && refused.body == "why")
     }

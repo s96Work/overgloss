@@ -23,6 +23,8 @@ final class LocalServer: @unchecked Sendable {
     enum Step: Sendable {
         case send(Data)
         case wait(Duration)
+        /// Waits until this is true, for 10 seconds at most.
+        case until(@Sendable () -> Bool)
         static func text(_ text: String) -> Step { .send(Data(text.utf8)) }
     }
 
@@ -99,6 +101,7 @@ final class LocalServer: @unchecked Sendable {
         for step in answer(request) {
             switch step {
             case .wait(let time): usleep(UInt32(time / .microseconds(1)))
+            case .until(let isTrue): for _ in 0..<1000 where !isTrue() { usleep(10_000) }
             case .send(let data):
                 var rest = data[...]
                 while !rest.isEmpty {

@@ -119,6 +119,29 @@ struct ClaudeEngineTests {
 
     // MARK: - The answer
 
+    @Test("73: it doesn't matter where the pieces of an answer end")
+    func anySplit() throws {
+        let wanted = [ClaudeRequest.Block(id: 1, text: "저장 “А” 👩‍👩‍👧 {\\}"), ClaudeRequest.Block(id: 2, text: "a\nb ⟦1⟧ é")]
+        let text = FakeClaude.events(text: FakeClaude.json(wanted.map { ($0.id, $0.text) }), stop: "end_turn", thinks: true)
+        func read(_ pieces: [Data]) throws -> (seen: [ClaudeRequest.Block], all: [ClaudeRequest.Block], tokens: Int) {
+            var stream = ClaudeStream(), seen: [ClaudeRequest.Block] = []
+            for piece in pieces { seen += try stream.add(piece) }
+            return (seen, try stream.finish(), stream.outputTokens)
+        }
+        // Both kinds of line ends that a server may use.
+        for bytes in [Data(text.utf8), Data(text.replacingOccurrences(of: "\n", with: "\r\n").utf8)] {
+            for size in [1, 2, 3, 7, 1000, bytes.count] {
+                let result = try read(stride(from: 0, to: bytes.count, by: size).map { bytes[$0..<min($0 + size, bytes.count)] })
+                #expect(result.seen == wanted && result.all == wanted && result.tokens == 180, "pieces of \(size)")
+            }
+            // Cut once, at every place: in a letter, in "data:", between the two line ends.
+            for place in 0...bytes.count {
+                let result = try read([bytes[..<place], bytes[place...]])
+                #expect(result.seen == wanted && result.all == wanted, "cut at \(place)")
+            }
+        }
+    }
+
     @Test("73: blocks show up one by one and count only at the end")
     func streams() async throws {
         let claude = FakeClaude()
