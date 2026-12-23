@@ -247,8 +247,28 @@ Feature F18. It adds no language, and a free app already does it, so it waits un
 - Better reading for scripts still at Beta.
 - Automatic updates with Sparkle, once there is a Developer ID.
 - Cloud engines with the user's own key, blocklist and redaction (F15, F17). Only if users ask.
-- Glossary (F16), local history (F20), read aloud (F21).
+- Glossary (F16), local history (F20), read aloud (F21): written, see below.
 - Windows, reusing the core's rules, prompts and fixtures.
+
+### Status of phase 6
+
+The code for F16, F20 and F21 is written. The cloud engines are not started.
+
+**Checked:**
+
+- The glossary with the real 1.8B on Linux, in five languages: it uses the wished words, and also where they don't fit ([measurements](06-technical-design.md#glossary)). An entry can be limited to whole texts for that reason.
+MACLIST
+
+**Not checked by anyone yet:**
+
+- [ ] A glossary with Apple Translation on a Mac that has its languages, and whether hiding terms behind markers would work there
+- [ ] The glossary with the 7B, and its sentences by speakers of the languages
+- [ ] Voices with a person listening, a Mac with downloaded voices, and the way to System Settings on other versions of macOS
+- [ ] Time Machine and Spotlight on a real Mac. The file is marked and its folder has the ending both leave alone
+- [ ] Importing and exporting through Apple's file panels in the sandboxed app
+- [ ] VoiceOver in the glossary and the history window
+
+**Known limits:** a glossary entry inside a sentence does nothing with Apple Translation. Korean endings other than particles, and plurals in any language, don't match. The history doesn't encrypt its file, and can't recognise passwords. While the app isn't running, nothing expires.
 
 ## Risks
 
