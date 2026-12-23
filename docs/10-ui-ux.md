@@ -2,7 +2,7 @@
 
 Every surface of Overgloss 0.9.0, its states and its rules. What happens step by step is in the [app flow](05-app-flow.md).
 
-The pictures come from the Mac tests, which open the app's real windows with made-up text. Numbers in them, such as a speed or a cost, are made up too. All pictures were taken on GitHub's hosted Mac at normal resolution, so text looks less sharp than on a Retina display.
+The pictures come from the Mac tests, which open the app's real windows with made-up text. The translations in them are prepared ones, because hosted Macs have no Apple languages, and numbers, such as a speed or a cost, are made up too. All pictures were taken on GitHub's hosted Mac at normal resolution, so text looks less sharp than on a Retina display.
 
 - [Principles](#principles)
 - [Menu bar](#menu-bar)

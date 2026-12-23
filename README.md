@@ -6,6 +6,8 @@ A macOS menu bar app that translates text on your screen, on your Mac. Press a s
 
 ![A Korean page, translated into English in place](docs/images/overlay-light.jpg)
 
+*From our tests, with a made-up page and a prepared translation.*
+
 **Status: 0.9.0, the first release.** Everything planned for 1.0 is written, but nobody has used it on a real Mac yet: it was built and tested on GitHub's hosted Macs. That is why it is 0.9. If you try it, please [say what happens](https://github.com/s96Work/overgloss/issues/new/choose).
 
 ## What it does
