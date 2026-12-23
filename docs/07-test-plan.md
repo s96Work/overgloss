@@ -103,7 +103,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 42. Ten minutes of subtitles, ten of chat, and ten of a chat with its lines close together, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads about one line in twelve, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
 43. Of the next frame only the redrawn part is looked at, and the same picture drawn again is no change.
 44. A line that only Tesseract can read is translated and drawn once, also when it is misread now and then, and isn't read again while nothing changes. Lines nobody can read don't stop the others.
-45. A subtitle that was centred gets a centred translation, from the first one on when it is in the middle of the area. Messages of a chat start at their edge.
+45. A subtitle that was centred gets a centred translation, from the first one on when it is in the middle of the area. Messages of a chat start at their edge. Text that was read while it faded in is drawn in the colour it has by then.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

@@ -271,6 +271,33 @@ struct LiveModeTests {
         #expect(live.merge([line("(he train has left", isPale: true)], in: all, of: frame(0.2, 3)).hasChanged)
     }
 
+    @Test("45. text that was read while it was still fading in is drawn in the colour it has by then")
+    func pale() async throws {
+        let isBright = Gate()
+        let engine = FakeEngine { job, output in
+            await isBright.wait()
+            for segment in job.segments { output.yield(TranslatedBlock(id: segment.id, text: "A translation")) }
+        }
+        let stage = LiveStage(engine: engine, waitsForEngine: false)
+        // Over a moving picture it is read before the fade ends.
+        var numbers = SeededNumbers(seed: 4)
+        func show(_ strength: Double, _ frames: Int) async {
+            for _ in 0..<frames {
+                await stage.show([text(1, "Something to read", y: 40, strength: strength)]) { _, _ in UInt8.random(in: 10...40, using: &numbers) }
+            }
+        }
+        await show(0.5, 8)
+        let before = try #require(await stage.session.snapshot.blocks.first?.block.colors)
+        #expect(before.text.luminance < 0.5)
+        await show(1, 1)
+        await isBright.open()
+        await stage.update { $0.contains { $0.translation != nil } }
+        let drawn = try #require(stage.draws.first)
+        #expect(LumaPlane.luma(drawn.colors.text) > 220, "\(drawn.colors)")
+        await show(1, 12)
+        #expect(stage.draws.count == 1)
+    }
+
     @Test("37. a line that was read when half of it was still outside gets its words once it is inside")
     func scrolledIn() {
         let all = CGRect(x: 0, y: 0, width: 480, height: 160)

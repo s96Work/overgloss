@@ -470,7 +470,14 @@ public actor LiveSession {
 
     private func accept(_ id: Int, _ text: String, _ engine: EngineID) {
         guard !Task.isCancelled, let index = snapshot.blocks.firstIndex(where: { $0.id == id }) else { return }
-        snapshot.blocks[index].status = .translated(text, engine)
+        // About to be drawn, and only once.
+        var block = snapshot.blocks[index].block
+        if let plane = frame?.luma {
+            block = TextBlock(
+                id: id, image: block.image, lines: self.text.refreshColors(of: block.lines, in: plane), text: block.text, box: block.box,
+                source: block.source)
+        }
+        snapshot.blocks[index] = BlockState(block: block, status: .translated(text, engine))
         setProblem(snapshot.problem)
     }
 

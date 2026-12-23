@@ -424,6 +424,8 @@ stateDiagram-v2
 
 **Centred text.** One subtitle alone doesn't show that it is centred, so `LiveLayout` remembers where the last 12 blocks were. When they share their middle and not an edge, the translation is centred and grows to both sides. The first one counts as centred when it is in the middle of the area.
 
+**Colours.** Over a moving picture a line is often read while it still fades in, so its colour is measured again in the newest frame just before its translation is drawn.
+
 **Blocks** whose text is the same keep their ID, language and translation, and `LiveLayout` keeps their place, size and font. It returns what to draw, move or remove; nothing else is touched. Several engine jobs can run at once. A job is cancelled when none of its text is on the screen any more.
 
 **Not translating ourselves.** Our own app is excluded from the capture. The panel is on the screen before the stream starts, and the stream refuses to start when macOS doesn't list our app. If the overlay were captured all the same, a line that reads like one of our translations in its own place is not taken for new text. That is counted, and a test expects zero.

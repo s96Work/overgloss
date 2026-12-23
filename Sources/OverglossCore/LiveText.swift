@@ -64,6 +64,24 @@ struct LiveText {
     /// True when the letters of a line aren't there any more.
     func isLost(in plane: LumaPlane) -> Bool { entries.contains { $0.mask?.verdict(plane) == .gone } }
 
+    /// Text that was still fading in when it was read looks pale. Gives these lines the colour they have now.
+    mutating func refreshColors(of lines: [TextLine], in plane: LumaPlane) -> [TextLine] {
+        lines.map { line in
+            guard let index = entries.firstIndex(where: { $0.line == line }), let mask = entries[index].mask,
+                let colors = line.colors, let level = mask.level(in: plane)
+            else { return line }
+            let ground = LumaPlane.luma(colors.background), before = LumaPlane.luma(colors.text) - ground
+            let share = Double(level - ground) / Double(before == 0 ? 1 : before)
+            guard share > 1.2 else { return line }
+            func stronger(_ text: Double, _ background: Double) -> Double { min(1, max(0, background + (text - background) * share)) }
+            let text = PixelColor(
+                red: stronger(colors.text.red, colors.background.red), green: stronger(colors.text.green, colors.background.green),
+                blue: stronger(colors.text.blue, colors.background.blue))
+            entries[index].line.colors = TextColors(text: text, background: colors.background)
+            return entries[index].line
+        }
+    }
+
     /// Forgets lines, for example because their app is on top of the picture now.
     mutating func remove(where isUnwanted: (TextLine) -> Bool) -> Bool {
         let count = entries.count

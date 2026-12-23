@@ -177,6 +177,17 @@ struct InkMask: Sendable, Equatable {
         return other.contrast >= 40 && other.verdict(plane) == .same
     }
 
+    /// How bright the letters are now, or whatever is in their place.
+    func level(in plane: LumaPlane) -> Int? {
+        let left = Int(box.minX), top = Int(box.minY)
+        guard left + width <= plane.width, top + height <= plane.height else { return nil }
+        var values: [UInt8] = []
+        for index in kinds.indices where kinds[index] == Kind.ink {
+            values.append(plane.bytes[(top + index / width) * plane.width + left + index % width])
+        }
+        return values.isEmpty ? nil : Int(values.sorted()[values.count / 2])
+    }
+
     /// Looks at the line's own place.
     func verdict(_ plane: LumaPlane) -> Verdict { verdict(plane, Int(box.minX), Int(box.minY), stopsEarly: false) }
 
