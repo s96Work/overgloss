@@ -63,7 +63,7 @@ struct SettingsTests {
     @Test("every error has a message and a unique code, and none holds an underlying description")
     func errors() {
         let all: [OverglossError] = [
-            .permissionMissing, .captureFailed, .protectedContent, .noText, .nothingToTranslate, .readingFailed,
+            .permissionMissing, .captureFailed, .noWindow, .appExcluded, .protectedContent, .noText, .nothingToTranslate, .readingFailed,
             .alreadyInTarget(.english), .unknownSource, .unsupportedPair(from: .korean, to: .english),
             .unsupportedPair(from: nil, to: .english), .pairNotDownloaded(from: .japanese, to: .english),
             .engineFailed, .badResponse, .cancelled,

@@ -28,6 +28,12 @@ public protocol TextMeasuring {
     func size(of text: String, style: TextStyle, width: CGFloat) -> CGSize
 }
 
+extension TextMeasuring {
+    public func size(of text: String, fontSize: CGFloat, width: CGFloat) -> CGSize {
+        size(of: text, style: TextStyle(fontSize: fontSize), width: width)
+    }
+}
+
 /// Where and how one translation is drawn. All sizes are points, origin top left.
 public struct PlannedBlock: Sendable, Equatable, Identifiable {
     public let id: Int

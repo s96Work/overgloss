@@ -84,6 +84,8 @@ public struct CapturedImage: Sendable {
 public enum CaptureTarget: Sendable, Equatable {
     case allDisplays
     case display(UInt32)
+    /// The window alone, also where others cover it.
+    case window(ScreenWindow)
 }
 
 public protocol ScreenCapturing: Sendable {

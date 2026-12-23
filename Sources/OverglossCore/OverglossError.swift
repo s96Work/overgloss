@@ -7,6 +7,8 @@ import Foundation
 public enum OverglossError: Error, Sendable, Equatable {
     case permissionMissing
     case captureFailed
+    /// Nothing but the desktop is open.
+    case noWindow
     case protectedContent
     case noText
     /// Only numbers, addresses or symbols.
@@ -46,6 +48,7 @@ public enum OverglossError: Error, Sendable, Equatable {
     public var userMessage: String {
         switch self {
         case .permissionMissing: "Overgloss needs Screen Recording to read this area."
+        case .noWindow: "There’s no open window to translate."
         case .captureFailed: "The screen couldn’t be captured."
         case .protectedContent: "This content is protected and can’t be captured."
         case .noText: "No text found here."
@@ -71,7 +74,7 @@ public enum OverglossError: Error, Sendable, Equatable {
     public var suggestedAction: Action? {
         switch self {
         case .permissionMissing: .openPermissionSettings
-        case .captureFailed, .noText, .nothingToTranslate, .readingFailed, .engineFailed, .badResponse: .tryAgain
+        case .captureFailed, .noWindow, .noText, .nothingToTranslate, .readingFailed, .engineFailed, .badResponse: .tryAgain
         case .protectedContent, .cancelled: nil
         case .alreadyInTarget, .unsupportedPair: .changeTarget
         case .unknownSource: .chooseSource
@@ -84,6 +87,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         switch self {
         case .permissionMissing: "permission.missing"
         case .captureFailed: "capture.failed"
+        case .noWindow: "capture.nowindow"
         case .protectedContent: "capture.protected"
         case .noText: "ocr.empty"
         case .nothingToTranslate: "ocr.nothing"
