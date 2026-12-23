@@ -206,7 +206,7 @@ public actor LiveSession {
         for (area, lines) in fresh {
             let allowed = lines.filter { !isExcluded($0) }
             if allowed.count < lines.count { hasExcludedText = true }
-            let outcome = text.merge(withoutEchoes(allowed), in: area, of: plane)
+            let outcome = text.merge(withoutEchoes(allowed), in: area, of: plane, at: now)
             changes.markRead(area, of: plane, hadNewText: outcome.hasChanged)
             doubtful += outcome.doubtful
             if outcome.hasChanged { hasChanged = true }
@@ -218,7 +218,7 @@ public actor LiveSession {
             line.appearance = AppearanceReader.read(line.box, isVertical: line.isVertical, colors: colors, in: image.source)
         }
         if !doubtful.isEmpty { settler.lookAgain(after: now) }
-        if hasChanged || snapshot.placement == nil { await regroup(image, before) }
+        if hasChanged || snapshot.placement == nil { await regroup(image, before, at: now) }
         guard age == before else { return }
         setProblem(text.lines.isEmpty ? (hasExcludedText ? .appExcluded : missing) : nil)
     }
@@ -228,8 +228,11 @@ public actor LiveSession {
         while let job = jobs.first { await job.task.value }
     }
 
-    /// The user changed the order of the engines. What is translated already stays.
-    public func use(_ router: EngineRouter) { self.router = router }
+    /// The user changed the order of the engines. What is translated already stays, and what failed gets another try.
+    public func use(_ router: EngineRouter) {
+        self.router = router
+        if snapshot.blocks.contains(where: { $0.error != nil }) { retry() }
+    }
 
     /// New settings: the text on the screen is translated again where they matter.
     public func use(_ preferences: LanguagePreferences) {
@@ -321,9 +324,10 @@ public actor LiveSession {
     // MARK: - Blocks
 
     /// Groups the lines again. A block whose text is still there keeps its ID, language and translation.
-    private func regroup(_ image: CapturedImage, _ before: Int) async {
-        let grouped = await grouper.group(text.lines)
+    private func regroup(_ image: CapturedImage, _ before: Int, at now: Duration) async {
+        let grouped = await grouper.group(text.lines, known: text.known(at: now))
         guard age == before else { return }
+        text.note(grouped)
         // The nearest pair first: a chat can say the same thing twice.
         let old = snapshot.blocks
         var pairs: [(new: Int, old: Int, distance: CGFloat)] = []

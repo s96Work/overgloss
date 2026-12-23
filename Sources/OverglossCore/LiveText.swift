@@ -14,6 +14,15 @@ struct LiveText {
         var line: TextLine
         var mask: InkMask?
         var doubt: Doubt?
+        /// When it was first read, and the block it was in after the last reading.
+        var since = Duration.zero
+        var block: Int?
+        /// It was read when it touched the edge of the area, so part of it may have been outside.
+        var wasCut = false
+
+        func with(_ line: TextLine? = nil, mask: InkMask?, doubt: Doubt? = nil) -> Entry {
+            Entry(line: line ?? self.line, mask: mask, doubt: doubt, since: since, block: block, wasCut: wasCut)
+        }
     }
 
     private enum Doubt: Equatable {
@@ -36,6 +45,22 @@ struct LiveText {
 
     var lines: [TextLine] { entries.map(\.line) }
 
+    /// How long a line can still turn out to belong to the ones around it. One that was missed is found by the
+    /// next reading or the one after. What comes later is another subtitle or message. Start value.
+    private static let joining = Duration.seconds(2)
+
+    /// Remembers which lines are one block now.
+    mutating func note(_ blocks: [TextBlock]) {
+        for index in entries.indices { entries[index].block = blocks.firstIndex { $0.lines.contains(entries[index].line) } }
+    }
+
+    /// The blocks of the last reading, with their lines where they are now.
+    func known(at now: Duration) -> [BlockGrouper.Known] {
+        Dictionary(grouping: entries.filter { $0.block != nil }, by: \.block).values.map { entries in
+            BlockGrouper.Known(lines: entries.map(\.line), isOpen: entries.contains { now - $0.since < Self.joining })
+        }
+    }
+
     /// True when the letters of a line aren't there any more.
     func isLost(in plane: LumaPlane) -> Bool { entries.contains { $0.mask?.verdict(plane) == .gone } }
 
@@ -47,7 +72,7 @@ struct LiveText {
     }
 
     /// `fresh` is everything that was read inside `area` of `plane`. Lines outside stay as they are.
-    mutating func merge(_ fresh: [TextLine], in area: CGRect, of plane: LumaPlane) -> Outcome {
+    mutating func merge(_ fresh: [TextLine], in area: CGRect, of plane: LumaPlane, at now: Duration = .zero) -> Outcome {
         let inside = entries.filter { $0.line.box.overlaps(area) }
         let outside = entries.filter { !$0.line.box.overlaps(area) }
         var kept: [Entry] = [], old = inside, open = Self.withoutCutLines(fresh, in: plane.bounds)
@@ -70,6 +95,21 @@ struct LiveText {
         }
         old.removeAll { entry in steady.contains { $0.line.box == entry.line.box } }
 
+        // A line that is read in pieces this time, or was the last time, and says the same.
+        for (index, entry) in old.enumerated().reversed() {
+            let pieces = open.filter { Self.isOver($0.box, entry.line.box) }
+            guard pieces.count > 1, Self.isSame(pieces, as: entry.line) else { continue }
+            open.removeAll { pieces.contains($0) }
+            old.remove(at: index)
+            steady.append(entry.with(mask: InkMask(of: entry.line.box, colors: pieces[0].colors, in: plane) ?? entry.mask))
+        }
+        for line in open {
+            let pieces = old.filter { Self.isOver($0.line.box, line.box) }
+            guard pieces.count > 1, Self.isSame(pieces.map(\.line), as: line) else { continue }
+            old.removeAll { entry in pieces.contains { $0.line.box == entry.line.box } }
+            steady += pieces.map { $0.with(mask: InkMask(of: $0.line.box, colors: line.colors, in: plane) ?? $0.mask) }
+        }
+
         // 2. Lines that all moved by the same distance, as in a chat. Those whose words were read well say how far,
         // and the others are found by their letters.
         // The distance that explains most comes first: one short word fits in more than one place.
@@ -81,7 +121,12 @@ struct LiveText {
                 for (index, entry) in old.enumerated() {
                     guard let mask = entry.mask, let found = mask.find(plane, near: exact, reach: 5) else { continue }
                     exact = found
-                    moved.append((index, entry.line.shifted(by: found)))
+                    let line = entry.line.shifted(by: found)
+                    // Now that all of it is inside, its words count.
+                    if entry.wasCut, !Self.isAtEdge(line.box, of: plane),
+                        open.contains(where: { Self.isOver($0.box, line.box) && TextLikeness.of($0.text, line.text) != .same })
+                    { continue }
+                    moved.append((index, line))
                 }
                 guard !moved.isEmpty else { return moved }
                 // In a chat that scrolled, the next message can begin with the same word as the one before.
@@ -100,7 +145,10 @@ struct LiveText {
             }
             guard !moved.isEmpty else { break }
             open.removeAll { line in moved.contains { Self.isOver($0.line.box, line.box) } }
-            kept += moved.map { Entry(line: $0.line, mask: InkMask(of: $0.line.box, colors: $0.line.colors, in: plane)) }
+            kept += moved.map { move in
+                let entry = move.old < old.count ? old[move.old] : steady[move.old - old.count]
+                return entry.with(move.line, mask: InkMask(of: move.line.box, colors: move.line.colors, in: plane))
+            }
             let gone = Set(moved.map(\.old))
             steady = steady.enumerated().filter { !gone.contains(old.count + $0.offset) }.map(\.element)
             old = old.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
@@ -108,7 +156,7 @@ struct LiveText {
         }
 
         open.removeAll { line in steady.contains { Self.isOver($0.line.box, line.box) } }
-        kept += steady.map { Entry(line: $0.line, mask: $0.mask) }
+        kept += steady.map { $0.with(mask: $0.mask) }
 
         // 3. The same words, in the same place or somewhere else. The nearest pair first.
         var pairs: [(old: Int, new: Int, distance: CGFloat)] = []
@@ -122,31 +170,29 @@ struct LiveText {
         where !usedOld.contains(pair.old) && !usedNew.contains(pair.new) {
             usedOld.insert(pair.old)
             usedNew.insert(pair.new)
-            let before = old[pair.old].line, now = open[pair.new]
-            if Self.isInPlace(before.box, now.box) {
+            let entry = old[pair.old], before = entry.line, read = open[pair.new]
+            if Self.isInPlace(before.box, read.box) {
                 // The first reading may have been in the middle of a fade, so the colours of now count.
-                kept.append(Entry(line: before, mask: InkMask(of: before.box, colors: now.colors, in: plane) ?? old[pair.old].mask))
+                kept.append(entry.with(mask: InkMask(of: before.box, colors: read.colors, in: plane) ?? entry.mask))
             } else {
-                let moved = now.with(text: before.text)
-                kept.append(Entry(line: moved, mask: InkMask(of: moved.box, colors: moved.colors, in: plane)))
+                let moved = read.with(text: before.text)
+                kept.append(entry.with(moved, mask: InkMask(of: moved.box, colors: moved.colors, in: plane)))
                 outcome.hasChanged = true
             }
         }
         old = old.enumerated().filter { !usedOld.contains($0.offset) }.map(\.element)
         open = open.enumerated().filter { !usedNew.contains($0.offset) }.map(\.element)
 
-        // 4. One letter differs, and the picture doesn't say whether the text or the reading changed.
+        // 4. One letter differs. Even when the old letters are gone, it can be the same line, fading out and misread.
         for (index, entry) in old.enumerated().reversed() {
             guard let match = open.firstIndex(where: {
                 Self.isInPlace(entry.line.box, $0.box) && TextLikeness.of(entry.line.text, $0.text) == .close(1)
             }) else { continue }
             let line = open[match]
-            // Its letters are gone, so these are others.
-            if entry.mask?.verdict(plane) == .gone { continue }
             if case .other(let before)? = entry.doubt, TextLikeness.of(before, line.text) == .same { continue }
             open.remove(at: match)
             old.remove(at: index)
-            kept.append(Entry(line: entry.line, mask: entry.mask, doubt: .other(line.text)))
+            kept.append(entry.with(mask: entry.mask, doubt: .other(line.text)))
             outcome.doubtful.append(entry.line.box)
         }
 
@@ -154,7 +200,7 @@ struct LiveText {
         let added = open.map { line -> Entry in
             let known = recent.last { TextLikeness.of($0, line.text) == .same }
             let line = known.map(line.with(text:)) ?? line
-            return Entry(line: line, mask: InkMask(of: line.box, colors: line.colors, in: plane))
+            return Entry(line: line, mask: InkMask(of: line.box, colors: line.colors, in: plane), since: now, wasCut: Self.isAtEdge(line.box, of: plane))
         }
 
         // 6. Lines that weren't read. They are gone when something else is in their place or nothing at all.
@@ -164,12 +210,12 @@ struct LiveText {
             let verdict = entry.mask?.verdict(plane)
             if !isReplaced, verdict == .same || verdict == .covered {
                 // Missed by the reader, but plain to see.
-                kept.append(Entry(line: entry.line, mask: entry.mask))
+                kept.append(entry.with(mask: entry.mask))
             } else if isReplaced || verdict == .gone || entry.doubt == .missing || plane.isFlat(in: box) {
                 outcome.hasChanged = true
                 remember(entry.line.text)
             } else {
-                kept.append(Entry(line: entry.line, mask: entry.mask, doubt: .missing))
+                kept.append(entry.with(mask: entry.mask, doubt: .missing))
                 outcome.doubtful.append(box)
             }
         }
@@ -223,13 +269,24 @@ struct LiveText {
         switch TextLikeness.of(entry.line.text, line.text) {
         case .same: return true
         // It moved, so its letters can't be compared in place. Boxes are off by a few pixels.
-        case .close: return entry.mask?.matches(plane, at: line.box.origin, reach: 5) == true
+        case .close: return !entry.wasCut && entry.mask?.matches(plane, at: line.box.origin, reach: 5) == true
         case .otherNumbers, .different: return false
         }
     }
 
     /// More than the few pixels that the boxes of two lines below each other can share.
     private static func isOver(_ a: CGRect, _ b: CGRect) -> Bool { a.intersection(b).area > 0.25 * min(a.area, b.area) }
+
+    /// These lie side by side where `line` is, and say the same together.
+    private static func isSame(_ pieces: [TextLine], as line: TextLine) -> Bool {
+        let sorted = pieces.sorted { line.isVertical ? $0.box.minY < $1.box.minY : $0.box.minX < $1.box.minX }
+        let box = sorted.dropFirst().reduce(sorted[0].box) { $0.union($1.box) }
+        return isInPlace(box, line.box) && TextLikeness.of(sorted.map(\.text).joined(separator: " "), line.text) == .same
+    }
+
+    private static func isAtEdge(_ box: CGRect, of plane: LumaPlane) -> Bool {
+        box.minX < 1.5 || box.minY < 1.5 || box.maxX > CGFloat(plane.width) - 1.5 || box.maxY > CGFloat(plane.height) - 1.5
+    }
 
     /// The same place for a reader whose boxes are never quite the same.
     private static func isInPlace(_ old: CGRect, _ new: CGRect) -> Bool {

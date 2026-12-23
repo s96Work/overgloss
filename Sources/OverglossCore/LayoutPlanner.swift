@@ -170,12 +170,13 @@ public struct LayoutPlanner {
     /// Pass the previous result as `keeping`, so that blocks already on the screen don't move when another
     /// one arrives. Their text can still get smaller, to match a new sibling.
     public func plan(
-        _ items: [Item], originals: [Original], canvas: CGRect, area: CGRect? = nil, keeping previous: [PlannedBlock] = []
+        _ items: [Item], originals: [Original], canvas: CGRect, area: CGRect? = nil, keeping previous: [PlannedBlock] = [],
+        centred: Set<Int> = []
     ) -> [PlannedBlock] {
         let originals = originals.map { $0.checkingPlate(among: originals) }
         let job = Job(
             items: items, originals: originals, canvas: canvas, area: area, kept: kept(previous, items, originals),
-            rules: rules, measurer: CachedMeasurer(measurer))
+            centred: centred, rules: rules, measurer: CachedMeasurer(measurer))
         var sizes: [Int: CGFloat] = [:]
         var result = job.layout(sizes)
         // Siblings take the smallest size any of them needs. Smaller text can change what fits where,
@@ -227,7 +228,7 @@ private struct Job {
 
     init(
         items: [LayoutPlanner.Item], originals: [LayoutPlanner.Original], canvas: CGRect, area: CGRect?,
-        kept: [Int: PlannedBlock], rules: LayoutPlanner.Rules, measurer: CachedMeasurer
+        kept: [Int: PlannedBlock], centred: Set<Int>, rules: LayoutPlanner.Rules, measurer: CachedMeasurer
     ) {
         self.items = items
         self.originals = originals
@@ -242,6 +243,7 @@ private struct Job {
         let turned = LayoutFamilies(originals.filter(\.isVertical).map { $0.turned() })
         leftColumns = level.leftColumns
         alignments = level.alignment.merging(turned.alignment) { first, _ in first }
+        for id in centred { alignments[id] = .center }
         siblings = level.siblings.merging(turned.siblings.mapValues { -1 - $0 }) { first, _ in first }
         var sizes: [Int: [CGFloat]] = [:]
         for (id, family) in siblings { if let original = known[id] { sizes[family, default: []].append(original.fontSize) } }

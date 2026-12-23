@@ -94,15 +94,16 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 33. Look-alike letters, small marks and spaces are a misreading; a different digit never is.
 34. The same letters are recognised over another background, and one other letter is noticed.
 35. In a picture that stays the same, no misreading draws or translates anything again.
-36. One doubtful letter or a missing line needs a second look; a changed number doesn't. Text that comes back is the text it was.
-37. A chat that scrolls takes its translations along, and only the new line is translated.
+36. One doubtful letter or a missing line needs a second look, also while the line fades out; a changed number doesn't. A line read in pieces is the same line. Text that comes back is the text it was.
+37. A chat that scrolls takes its translations along, and only the new line is translated. Messages stay apart, or together, whatever comes and goes around them. A line that was read half outside the area gets its words once it is inside.
 38. Text of an app that is never translated reaches no engine, also when its window moves in.
 39. A capture that shows our own overlay by mistake translates none of it.
 40. Words still being written aren't drawn, and work for text that is gone is stopped.
 41. While nothing changes, nothing is due. After a pause nothing is left.
-42. Ten minutes of subtitles and ten of chat, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads about one line in twelve, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
+42. Ten minutes of subtitles, ten of chat, and ten of a chat with its lines close together, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads about one line in twelve, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
 43. Of the next frame only the redrawn part is looked at, and the same picture drawn again is no change.
 44. A line that only Tesseract can read is translated and drawn once, also when it is misread now and then, and isn't read again while nothing changes. Lines nobody can read don't stop the others.
+45. A subtitle that was centred gets a centred translation, from the first one on when it is in the middle of the area. Messages of a chat start at their edge.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

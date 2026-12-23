@@ -106,6 +106,8 @@ final class LiveModel {
         let title =
             if stopped != nil { "Live area stopped" } else if isPaused { "Live area paused" } else if let languages {
                 "Live: \(languages.source.displayName()) to \(languages.target.displayName())"
+            } else if problem != nil { "Live area" } else if let blocks = snapshot?.blocks, !blocks.isEmpty {
+                blocks.contains { $0.status == .waiting } ? "Live: translating…" : "Live: nothing to translate"
             } else {
                 "Live: waiting for text"
             }

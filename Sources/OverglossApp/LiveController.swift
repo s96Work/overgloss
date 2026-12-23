@@ -264,6 +264,8 @@ final class LiveController {
     // MARK: - Showing
 
     private func show(_ snapshot: LiveSnapshot) {
+        // A translation can arrive between the pause and the moment everything is forgotten.
+        guard !isPaused || snapshot.blocks.isEmpty else { return }
         latest = snapshot
         canvas?.show(snapshot)
         update()

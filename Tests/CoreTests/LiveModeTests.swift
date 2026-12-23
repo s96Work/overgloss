@@ -209,6 +209,74 @@ struct LiveModeTests {
         #expect(live.lines.isEmpty)
     }
 
+    @Test("36. a line read in pieces, and pieces read as one line, are the same line when they say the same")
+    func pieces() {
+        let all = CGRect(x: 0, y: 0, width: 480, height: 160)
+        func moving(_ seed: UInt64) -> LumaPlane {
+            ClipPixels(size: all.size, texts: []) { column, row in
+                var numbers = SeededNumbers(seed: seed &+ UInt64(column * 31 + row))
+                return UInt8(numbers.next() % 250)
+            }.plane
+        }
+        let whole = [TextLine(text: "Our cook drew the cup", box: CGRect(x: 40, y: 40, width: 210, height: 20))]
+        let parts = [
+            TextLine(text: "Our", box: CGRect(x: 41, y: 40, width: 31, height: 20)),
+            TextLine(text: "cook drew the cup.", box: CGRect(x: 80, y: 41, width: 171, height: 20)),
+        ]
+        for (first, second) in [(whole, parts), (parts, whole)] {
+            var live = LiveText()
+            _ = live.merge(first, in: all, of: moving(1))
+            #expect(live.merge(second, in: all, of: moving(2)) == .init())
+            #expect(live.lines == first)
+        }
+        // Another number in one of the pieces is news all the same.
+        var live = LiveText()
+        _ = live.merge([TextLine(text: "Room 12 is free", box: CGRect(x: 40, y: 40, width: 150, height: 20))], in: all, of: moving(1))
+        let other = [
+            TextLine(text: "Room 13", box: CGRect(x: 40, y: 40, width: 70, height: 20)),
+            TextLine(text: "is free", box: CGRect(x: 120, y: 40, width: 70, height: 20)),
+        ]
+        #expect(live.merge(other, in: all, of: moving(2)).hasChanged)
+        #expect(live.lines.map(\.text) == ["Room 13", "is free"])
+    }
+
+    @Test("36. a line that is misread while it fades out isn't drawn once more")
+    func fadingOut() {
+        func frame(_ strength: Double, _ seed: UInt64) -> LumaPlane {
+            ClipPixels(size: CGSize(width: 480, height: 80), texts: [text(1, "The train has left", y: 30, strength: strength)]) { column, row in
+                var numbers = SeededNumbers(seed: seed &+ UInt64(column * 31 + row))
+                return UInt8(10 + numbers.next() % 80)
+            }.plane
+        }
+        // Too pale to tell its colours from the picture's.
+        func line(_ words: String, isPale: Bool) -> TextLine {
+            let colors = TextColors(text: PixelColor(red: 0.94, green: 0.94, blue: 0.94), background: PixelColor(red: 0.1, green: 0.1, blue: 0.1))
+            return TextLine(text: words, box: CGRect(x: 40, y: 30, width: 180, height: 20), colors: isPale ? nil : colors)
+        }
+        let all = CGRect(x: 0, y: 0, width: 480, height: 80)
+        var live = LiveText()
+        _ = live.merge([line("The train has left", isPale: false)], in: all, of: frame(1, 1))
+        let outcome = live.merge([line("(he train has left", isPale: true)], in: all, of: frame(0.2, 2))
+        #expect(!outcome.hasChanged && outcome.doubtful.count == 1)
+        // Still there a moment later, so it is another line.
+        #expect(live.merge([line("(he train has left", isPale: true)], in: all, of: frame(0.2, 3)).hasChanged)
+    }
+
+    @Test("37. a line that was read when half of it was still outside gets its words once it is inside")
+    func scrolledIn() {
+        let all = CGRect(x: 0, y: 0, width: 480, height: 160)
+        let colors = TextColors(text: PixelColor(red: 0.94, green: 0.94, blue: 0.94), background: PixelColor(red: 0.08, green: 0.08, blue: 0.08))
+        func frame(_ y: CGFloat) -> LumaPlane { plane([text(1, "Bring something to eat", y: y)]) }
+        var live = LiveText()
+        _ = live.merge([TextLine(text: "Rrino somethino to eat", box: CGRect(x: 40, y: 143, width: 220, height: 17), colors: colors)], in: all, of: frame(143))
+        let words = "Bring something to eat"
+        _ = live.merge([TextLine(text: words, box: CGRect(x: 40, y: 125, width: 220, height: 20), colors: colors)], in: all, of: frame(125))
+        #expect(live.lines.map(\.text) == [words])
+        // From then on it only moves.
+        let outcome = live.merge([TextLine(text: "Bring somethinq to eat", box: CGRect(x: 40, y: 85, width: 220, height: 20), colors: colors)], in: all, of: frame(85))
+        #expect(outcome.hasChanged && live.lines.map(\.text) == [words])
+    }
+
     @Test("36. text that comes back is the text it was, so the cache knows it")
     func comesBack() {
         let all = CGRect(x: 0, y: 0, width: 480, height: 160)
@@ -243,6 +311,27 @@ struct LiveModeTests {
         }
     }
 
+    @Test("37. messages of a chat stay apart, or together, whatever comes and goes around them")
+    func steadyBlocks() async {
+        func line(_ words: String, _ y: CGFloat, height: CGFloat = 20) -> TextLine {
+            TextLine(text: words, box: CGRect(x: 20, y: y, width: CGFloat(words.count) * 10, height: height))
+        }
+        let grouper = BlockGrouper()
+        let first = line("the quick brown fox jumps over", 20), second = line("a very lazy dog in the garden", 46)
+        let together = await grouper.group([first, second])
+        #expect(together.count == 1)
+        let apart = [BlockGrouper.Known(lines: [first], isOpen: false), .init(lines: [second], isOpen: false)]
+        #expect(await grouper.group([first, second], known: apart).map(\.lines) == [[first], [second]])
+        // A message that comes much later is none of theirs, a line that was only missed is.
+        let third = line("and then it runs far away home", 72)
+        #expect(await grouper.group([first, second, third], known: [.init(lines: [first, second], isOpen: false)]).map(\.lines) == [[first, second], [third]])
+        #expect(await grouper.group([first, second, third], known: [.init(lines: [first, second], isOpen: true)]).map(\.lines) == [[first, second, third]])
+        #expect(await grouper.group([first, second, third], known: [.init(lines: [second, third], isOpen: true)]).map(\.lines) == [[first, second, third]])
+        // Too far apart for the rules, but they were one block.
+        let far = line("which nobody would have expected", 120)
+        #expect(await grouper.group([first, far], known: [.init(lines: [first, far], isOpen: false)]).map(\.lines) == [[first, far]])
+    }
+
     @Test("38. text of an app that is never translated reaches no engine, also when its window moves in")
     func excludedApp() async throws {
         let preferences = LanguagePreferences(target: tag("ko"), appRules: [AppRule(app: "bank", isNeverTranslated: true)])
@@ -273,6 +362,48 @@ struct LiveModeTests {
         #expect(!sent.contains { $0.contains("[ko]") || $0.contains("ko") })
         #expect(await stage.session.done.echoes > 0)
         #expect(stage.draws.count == 1)
+    }
+
+    /// Lines of one snapshot, each a block, in an area of 300 by 80 points on a display at 2x.
+    private func snapshot(_ blocks: [(id: Int, lines: [CGRect])]) -> LiveSnapshot {
+        var snapshot = LiveSnapshot(target: tag("ko"))
+        snapshot.placement = ImagePlacement(
+            display: DisplayGeometry(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 800), scale: 2), origin: CGPoint(x: 200, y: 200))
+        snapshot.size = CGSize(width: 600, height: 160)
+        snapshot.blocks = blocks.map { id, boxes in
+            let lines = boxes.map { TextLine(text: String(repeating: "a", count: Int($0.width / 10)), box: $0) }
+            let box = boxes.dropFirst().reduce(boxes[0]) { $0.union($1) }
+            let block = TextBlock(id: id, lines: lines, text: lines.map(\.text).joined(separator: " "), box: box)
+            return BlockState(block: block, status: .translated("Translation with some words more", .apple))
+        }
+        return snapshot
+    }
+
+    @Test("45. a subtitle that was centred gets a centred translation; messages of a chat start at their edge")
+    func centred() throws {
+        func line(_ middle: CGFloat, _ width: CGFloat, y: CGFloat = 60) -> CGRect { CGRect(x: middle - width / 2, y: y, width: width, height: 22) }
+        let canvas = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        func layout(_ snapshots: [[(id: Int, lines: [CGRect])]]) throws -> PlannedBlock {
+            var layout = LiveLayout(measurer: FakeMeasurer())
+            for blocks in snapshots { _ = layout.update(snapshot(blocks), canvas: canvas) }
+            return try #require(layout.plan.last)
+        }
+        /// The middle of the translation in the picture's pixels.
+        func middle(_ block: PlannedBlock) -> CGFloat { block.frame.midX * 2 - 200 }
+
+        // In the middle of the area, from the first subtitle on. The translation grows to both sides.
+        let first = try layout([[(1, [line(300, 160)])]])
+        #expect(first.alignment == .center && abs(middle(first) - 300) < 3 && first.frame.width > 85)
+        // Two lines of nearly the same width say little by themselves.
+        #expect(try layout([[(1, [line(301, 260, y: 40), line(300, 268, y: 68)])]]).alignment == .center)
+        // The area was drawn by hand, so its middle is elsewhere. The subtitle before tells.
+        #expect(try layout([[(1, [line(260, 160)])]]).alignment == .left)
+        let second = try layout([[(1, [line(260, 160)])], [(2, [line(261, 300)])]])
+        #expect(second.alignment == .center && abs(middle(second) - 261) < 3)
+        // One edge in common: a chat, also when a message happens to end up in the middle.
+        #expect(try layout([[(1, [CGRect(x: 100, y: 10, width: 160, height: 22)])], [(2, [CGRect(x: 100, y: 60, width: 400, height: 22)])]]).alignment == .left)
+        // Two people talking, each on a line that starts at the left.
+        #expect(try layout([[(1, [CGRect(x: 180, y: 40, width: 240, height: 22), CGRect(x: 180, y: 68, width: 120, height: 22)])]]).alignment == .left)
     }
 
     @Test("40. words still being written aren't drawn, and work for text that is gone is stopped")
@@ -336,6 +467,37 @@ struct LiveModeTests {
         await stage.update()
         #expect(stage.layout.plan.count == 1)
         #expect(await stage.session.snapshot.problem == nil)
+    }
+
+    @Test("another engine gets a try at what the first one couldn't do")
+    func otherEngine() async {
+        let stage = LiveStage(engine: FakeEngine(support: .unsupported))
+        for _ in 0..<4 { await stage.show([text(1, "Something to read", y: 40)]) }
+        #expect(await stage.session.snapshot.problem == .unsupportedPair(from: .english, to: tag("ko")))
+        await stage.session.use(EngineRouter(order: [FakeEngine(id: .hyMT3)]))
+        await stage.session.settleTranslations()
+        await stage.update()
+        #expect(stage.layout.plan.count == 1)
+        #expect(await stage.session.snapshot.problem == nil)
+    }
+
+    @Test("33. a number that changed by one digit is shown, whatever else is misread, over a still and a moving picture", arguments: [false, true])
+    func counting(isMoving: Bool) async {
+        let stage = LiveStage(reader: ClipReader(.many, seed: 8))
+        var numbers = SeededNumbers(seed: 9), price = 1289, wrong: [String] = []
+        for _ in 0..<60 {
+            price += [1, -1, 10, 100, 1000].randomElement(using: &numbers) ?? 1
+            for _ in 0..<12 {
+                await stage.show([text(price, "The price is \(price) dollars now", y: 60)]) { _, _ in
+                    isMoving ? UInt8.random(in: 10...100, using: &numbers) : 20
+                }
+            }
+            let shown = stage.layout.plan.flatMap { TextLikeness.numbers(in: $0.fullText) }
+            // The reader may have missed the whole line. Then nothing is shown, but never an old number.
+            if !shown.allSatisfy({ $0 == String(price) }) { wrong.append("\(price): \(shown)") }
+        }
+        #expect(wrong.isEmpty, "\(wrong)")
+        #expect(stage.draws.count > 50)
     }
 
     /// Letters wide enough for the finder of lines.

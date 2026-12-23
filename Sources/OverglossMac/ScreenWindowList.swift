@@ -6,23 +6,28 @@ public enum ScreenWindowList {
     /// Front first, without our own windows, the Dock and the desktop.
     @MainActor
     public static func windows() -> [ScreenWindow] {
-        var apps: [Int32: String?] = [:]
+        var apps: [Int32: String] = [:]
         return windows(knownApps: &apps)
     }
 
     /// Works on any thread. `apps` remembers whose process is whose, for callers that ask again and again.
-    static func windows(knownApps apps: inout [Int32: String?]) -> [ScreenWindow] {
+    static func windows(knownApps apps: inout [Int32: String]) -> [ScreenWindow] {
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         var ids = [CGDirectDisplayID](repeating: 0, count: 32), count: UInt32 = 0
         CGGetActiveDisplayList(32, &ids, &count)
         let displays = ids.prefix(Int(count)).map { CGDisplayBounds($0) }
+        let list = info as? [[String: Any]] ?? []
+        // macOS gives the number of a process that ended to a new one, which can be another app with another rule.
+        let running = Set(list.compactMap { $0[kCGWindowOwnerPID as String] as? Int32 })
+        apps = apps.filter { running.contains($0.key) }
         return parse(
-            info as? [[String: Any]] ?? [], displays: displays, mainHeight: CGDisplayBounds(CGMainDisplayID()).height,
+            list, displays: displays, mainHeight: CGDisplayBounds(CGMainDisplayID()).height,
             ourselves: ProcessInfo.processInfo.processIdentifier
         ) { process in
             if let known = apps[process] { return known }
             let app = NSRunningApplication(processIdentifier: process)?.bundleIdentifier
-            apps[process] = app
+            // An app that is just starting has no name yet, so ask again next time.
+            if let app { apps[process] = app }
             return app
         }
     }

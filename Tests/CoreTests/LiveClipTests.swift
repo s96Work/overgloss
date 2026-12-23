@@ -73,9 +73,10 @@ struct LiveClipTests {
     }
 
     /// Messages that push the others up in small steps, with the time beside some of them, and a counter on top.
-    private static var chat: Clip {
+    /// With 36 pixels from one to the next they are so close that some look like one paragraph.
+    private static func chat(step: CGFloat) -> Clip {
         var numbers = SeededNumbers(seed: 21), clip = Clip(size: CGSize(width: 672, height: 232))
-        let sentence = sentences(22), step: CGFloat = 40, bottom: CGFloat = 196
+        let sentence = sentences(22), bottom: CGFloat = 196
         var arrivals: [(time: Double, text: String)] = [], time = 1.0
         while time < length - 4 {
             arrivals.append((time, sentence() + (Int.random(in: 0..<3, using: &numbers) == 0 ? " at \(Int.random(in: 1...12, using: &numbers)):\(Int.random(in: 10...59, using: &numbers))" : "")))
@@ -107,9 +108,9 @@ struct LiveClipTests {
     }
 
     @Test("42. ten minutes: nothing is drawn twice while its text is the same, and nothing of ours is translated",
-        arguments: ["subtitles", "chat"], ["many mistakes", "some, 1", "some, 2"])
+        arguments: ["subtitles", "chat", "close chat"], ["many mistakes", "some, 1", "some, 2"])
     func tenMinutes(name: String, reading: String) async throws {
-        let clip = name == "chat" ? Self.chat : Self.subtitles
+        let clip = name == "subtitles" ? Self.subtitles : Self.chat(step: name == "chat" ? 40 : 36)
         let isHarsh = reading == "many mistakes"
         let reader = isHarsh ? ClipReader(.many, seed: 5) : ClipReader(.some, seed: UInt64(reading.dropFirst(6)) ?? 0)
         let stage = LiveStage(size: clip.size, reader: reader, isOverlayCaptured: false)
@@ -155,7 +156,8 @@ struct LiveClipTests {
         let (longer, twice) = (again.filter(isLonger), again.filter { !isLonger($0) })
         #expect(twice.isEmpty, "\(twice.count): \(twice.prefix(5))")
         #expect(longer.count <= ids.count / 50, "\(longer.count): \(longer.prefix(5))")
-        #expect(gaveWay.count <= ids.count / 100, "\(gaveWay)")
+        // The harsh reader overlooks whole messages, and a translation grows over them until they are found.
+        #expect(gaveWay.count <= ids.count / (isHarsh && name == "close chat" ? 40 : 100), "\(gaveWay)")
         #expect(nonsense.isEmpty, "\(nonsense.prefix(5))")
         #expect(missing.count <= ids.count / 50)
         #expect(reader.counts.wrong > (isHarsh ? 50 : 20))

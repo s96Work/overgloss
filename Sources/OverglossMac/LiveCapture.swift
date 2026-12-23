@@ -57,7 +57,7 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     private let queue = DispatchQueue(label: "app.overgloss.mac.live", qos: .userInitiated)
     private var stream: SCStream?
     /// Used on `queue` only.
-    private var apps: [Int32: String?] = [:]
+    private var apps: [Int32: String] = [:]
     private var lastLook: ContinuousClock.Instant?
     /// The whole picture as it was last.
     private var plane: LumaPlane?

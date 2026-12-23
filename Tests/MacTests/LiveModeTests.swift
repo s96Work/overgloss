@@ -69,6 +69,70 @@ private final class FrameCount: @unchecked Sendable {
     }
 }
 
+/// Frames we draw ourselves, four a second, in the window of an app called `app`. Counts who is listening.
+private final class MadeUpFrames: FrameStreaming, @unchecked Sendable {
+    static let app = "com.example.film"
+    private let scale: CGFloat
+    private let lock = NSLock()
+    private var words = ""
+    private var outputs: [UUID: AsyncThrowingStream<LiveFrame, any Error>.Continuation] = [:]
+
+    init(scale: CGFloat) { self.scale = scale }
+
+    var text: String {
+        get { lock.withLock { words } }
+        set { lock.withLock { words = newValue } }
+    }
+    var open: Int { lock.withLock { outputs.count } }
+
+    func fail(_ error: any Error) {
+        for output in lock.withLock({ Array(outputs.values) }) { output.finish(throwing: error) }
+    }
+
+    func frames(of region: DisplayRegion, maxFPS: Int) -> AsyncThrowingStream<LiveFrame, any Error> {
+        let (stream, output) = AsyncThrowingStream.makeStream(of: LiveFrame.self), id = UUID()
+        lock.withLock { outputs[id] = output }
+        let drawing = Task { [self] in
+            while !Task.isCancelled {
+                if let frame = frame(region) { output.yield(frame) }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        output.onTermination = { [self] _ in
+            drawing.cancel()
+            lock.withLock { outputs[id] = nil }
+        }
+        return stream
+    }
+
+    private func frame(_ region: DisplayRegion) -> LiveFrame? {
+        let width = Int(region.pixels.width), height = Int(region.pixels.height)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
+        else { return nil }
+        context.setFillColor(CGColor(gray: 0.08, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(
+                string: text,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 24 * scale),
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
+                ]))
+        context.textPosition = CGPoint(x: (CGFloat(width) - CTLineGetTypographicBounds(line, nil, nil, nil)) / 2, y: CGFloat(height) * 0.4)
+        CTLineDraw(line, context)
+        guard let image = context.makeImage(), let start = context.data,
+            let luma = LumaPlane(
+                bgra: UnsafeRawBufferPointer(start: start, count: width * 4 * height), width: width, height: height, bytesPerRow: width * 4)
+        else { return nil }
+        let placement = ImagePlacement(display: region.display, origin: region.pixels.origin)
+        let window = AppArea(frame: CGRect(x: 0, y: 0, width: width, height: height), app: Self.app)
+        return LiveFrame(luma: luma) { CapturedImage(source: CGImagePixels(image), placement: placement, windows: [window]) }
+    }
+}
+
 @MainActor
 extension WindowTests.ScreenTests {
     private nonisolated static let subtitles = [
@@ -157,7 +221,7 @@ extension WindowTests.ScreenTests {
         #expect(NSApp.keyWindow == nil, "live mode took the keyboard")
 
         // Changing subtitles, first over a picture that stands still, then over one that moves.
-        var waits: [Double] = [], problems: [String] = []
+        var waits: [Double] = [], problems: [String] = [], leftovers = 0
         for isMoving in [false, true] {
             film.send("MOVE \(isMoving ? 1 : 0)")
             _ = frames.take()
@@ -183,6 +247,12 @@ extension WindowTests.ScreenTests {
                     await pump(1.5)
                     print("LIVEMODE \(name): \(drawn), after \(isThere ? waits.last ?? 0 : -1) s")
                     if Set(drawn).count < drawn.count { problems.append("\(name): drawn again, \(drawn)") }
+                    // Parts of the subtitle before, misread while it faded out.
+                    leftovers += drawn.count { text in !expected.contains { text.contains($0) } }
+                    let middle = area.midX
+                    for block in canvas.plan where block.alignment != .center || abs(block.frame.midX - middle) > 8 {
+                        problems.append("\(name): not in the middle, \(block.alignment) at \(block.frame)")
+                    }
                     if index == 4 && !isMoving { try photograph(around, "live-area-two-lines") }
                 }
             }
@@ -196,6 +266,8 @@ extension WindowTests.ScreenTests {
         waits.sort()
         print("LIVEMODE wait: \(waits.map { String(format: "%.2f", $0) })")
         #expect(problems.isEmpty, "\(problems)")
+        print("LIVEMODE \(leftovers) leftovers of an earlier subtitle drawn")
+        #expect(leftovers <= 1)
         #expect(waits.count > 30)
         let sent = await engine.jobs.flatMap(\.segments).map(\.text)
         #expect(!sent.contains { text in answers.values.contains { text.contains($0.prefix(12)) } }, "our own overlay was translated")
@@ -281,6 +353,105 @@ extension WindowTests.ScreenTests {
         return ((processorTime() - cpu) / Date().timeIntervalSince(start) * 10_000).rounded() / 100
     }
 
+    @Test("live mode by its states: nothing stays open or appears late, whatever the order")
+    func liveStates() async throws {
+        TestApp.run()
+        let backdrop = try makeBackdrop()
+        defer { backdrop.close() }
+        let screen = try #require(NSScreen.screens.first), id = try #require(screen.displayNumber), scale = screen.backingScaleFactor
+        // Slow, and it doesn't care when somebody stops waiting.
+        let engine = FakeEngine { job, output in
+            await Task.detached { try? await Task.sleep(for: .seconds(1)) }.value
+            for segment in job.segments { output.yield(TranslatedBlock(id: segment.id, text: "Answer to \(segment.text)")) }
+        }
+        let model = try await makeModel(engine), windows = AppWindows(model: model), film = MadeUpFrames(scale: scale)
+        let translation = TranslationController(model: model, windows: windows)
+        let live = LiveController(model: model, windows: windows, translation: translation, capture: film)
+        defer {
+            live.stop()
+            translation.end()
+        }
+        let region = DisplayRegion(
+            display: DisplayGeometry(id: id, frame: screen.frame, scale: scale),
+            pixels: CGRect(x: 200 * scale, y: 200 * scale, width: 500 * scale, height: 90 * scale))
+        func plan() -> [PlannedBlock] { live.canvas?.plan ?? [] }
+        func jobs() async -> Int { await engine.jobs.count }
+        func waitForJob(after count: Int) async -> Bool {
+            for _ in 0..<200 {
+                if await jobs() > count { return true }
+                await pump(0.05)
+            }
+            return false
+        }
+
+        // Started three times in a row: one capture, one border, one badge.
+        film.text = "오늘은 어디로 갈까요"
+        for _ in 0..<3 { live.follow(region) }
+        #expect(live.badge.title == "Live: waiting for text")
+        #expect(await wait(10) { live.badge.title == "Live: translating…" })
+        #expect(await wait(10) { plan().count == 1 })
+        #expect(film.open == 1)
+        #expect(NSApp.windows.count { $0 is LivePanel && $0.isVisible } == 2)
+
+        // Paused while the engine works: its answer must not appear.
+        var before = await jobs()
+        film.text = "저는 바다를 보고 싶어요"
+        #expect(await waitForJob(after: before))
+        live.togglePause()
+        #expect(await wait(3) { plan().isEmpty && film.open == 0 })
+        await pump(1.5)
+        #expect(plan().isEmpty && live.badge.title == "Live area paused")
+
+        // Many clicks end where they should, with one capture.
+        for _ in 0..<5 { live.togglePause() }
+        #expect(!live.isPaused)
+        #expect(await wait(10) { plan().count == 1 && film.open == 1 })
+
+        // The capture fails, and the button starts it again.
+        film.fail(OverglossError.captureFailed)
+        #expect(await wait(3) { live.isPaused && live.badge.problem == .captureFailed })
+        #expect(await wait(3) { plan().isEmpty })
+        live.togglePause()
+        #expect(await wait(10) { plan().count == 1 && live.badge.problem == nil })
+        film.fail(OverglossError.permissionMissing)
+        #expect(await wait(3) { live.badge.problem == .permissionMissing })
+        live.togglePause()
+        #expect(await wait(10) { plan().count == 1 })
+
+        // A one-shot translation meanwhile: the area goes on.
+        translation.translateArea()
+        await pump(1)
+        #expect(live.isRunning && film.open == 1 && plan().count == 1)
+        translation.end()
+
+        // From now on the app in the area is never to be translated.
+        before = await jobs()
+        model.settings.appRules = [AppRule(app: MadeUpFrames.app, isNeverTranslated: true)]
+        #expect(await wait(5) { plan().isEmpty && live.badge.problem == .appExcluded })
+        film.text = "기차는 벌써 떠났어요"
+        await pump(2.5)
+        #expect(await jobs() == before)
+        #expect(plan().isEmpty)
+        model.settings.appRules = []
+        #expect(await wait(10) { plan().count == 1 })
+
+        // Stopped while the engine works.
+        before = await jobs()
+        film.text = "그럼 버스를 타고 갑시다"
+        #expect(await waitForJob(after: before))
+        live.stop()
+        #expect(!live.isRunning && live.canvas == nil)
+        #expect(await wait(3) { film.open == 0 })
+
+        // "Stop sharing" in the menu bar ends it.
+        live.follow(region)
+        #expect(await wait(10) { film.open == 1 })
+        film.fail(OverglossError.cancelled)
+        #expect(await wait(3) { !live.isRunning })
+        #expect(!NSApp.windows.contains { $0 is LivePanel && $0.isVisible })
+        #expect(film.open == 0)
+    }
+
     @Test("the badge and a problem on it", arguments: [false, true])
     func liveProblem(isDark: Bool) async throws {
         TestApp.run()
@@ -306,6 +477,7 @@ extension WindowTests.ScreenTests {
                 pixels: CGRect(x: 170 * scale, y: 190 * scale, width: 660 * scale, height: 100 * scale)))
         #expect(await wait(20) { live.badge.problem == .pairNotDownloaded(from: .korean, to: .english) })
         #expect(live.canvas?.plan.isEmpty == true)
+        #expect(live.badge.title == "Live area")
         await pump(0.5)
         try photograph(film.area.insetBy(dx: -40, dy: -70), "live-area-download-\(isDark ? "dark" : "light")")
     }

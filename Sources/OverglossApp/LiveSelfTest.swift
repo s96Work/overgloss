@@ -11,6 +11,9 @@ import OverglossMac
 /// in points from the top left of the main display. It says "FOLLOWING" when the subtitles can start, and
 /// "AT REST" when nothing changes any more. "PAUSED" and "SLOW" tell what the system spends on our windows alone,
 /// on a capture with one frame a second, and on one without our windows ("BARE").
+///
+/// It never prints what it reads or translates. Any program can start us like this and read what we print, so it
+/// could see the screen with our permission.
 @MainActor
 struct LiveSelfTest {
     func run() async -> Bool {
@@ -40,7 +43,7 @@ struct LiveSelfTest {
         canvas.onChange = { change in
             guard case .draw(let block) = change else { return }
             drawn[block.id, default: 0] += 1
-            say("DRAW \(String(format: "%.1f", (ContinuousClock.now - start) / .seconds(1))) \(block.id) \(block.fullText)")
+            say("DRAW \(String(format: "%.1f", (ContinuousClock.now - start) / .seconds(1))) \(block.id) \(block.fullText.count) letters")
         }
         try? await Task.sleep(for: .seconds(1))
         say("FOLLOWING")

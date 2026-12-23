@@ -413,11 +413,16 @@ stateDiagram-v2
 |---|---|
 | The letters' pixels are still there, on any background | Keeps the line, whatever was read |
 | The letters are the same in another colour, because the line was still fading in | Keeps the line |
-| All lines moved by the same distance, found by their letters | Moves them |
+| A line in pieces that say the same together, or the other way round | Keeps what it had |
+| All lines moved by the same distance, found by their letters | Moves them. A line that touched the edge of the area when it was read takes its words from the next reading, because part of it may have been outside |
 | The same words, or only look-alike letters differ | Keeps the first reading |
-| One other letter differs, or a line wasn't read | Looks again after 400 ms, and changes only when it sees that twice |
+| One other letter differs, also in a line that is fading out, or a line wasn't read | Looks again after 400 ms, and changes only when it sees that twice |
 | Another number | Changes at once |
 | Anything else | Changes at once |
+
+**Which lines belong together** depends on the lines around them, so a message that comes or goes could join or part others that didn't change. In live mode `BlockGrouper` is therefore told which blocks there were: their lines stay together, and apart from other blocks. A new line can join a block for 2 seconds (*start value*), in case the reader had missed it at first.
+
+**Centred text.** One subtitle alone doesn't show that it is centred, so `LiveLayout` remembers where the last 12 blocks were. When they share their middle and not an edge, the translation is centred and grows to both sides. The first one counts as centred when it is in the middle of the area.
 
 **Blocks** whose text is the same keep their ID, language and translation, and `LiveLayout` keeps their place, size and font. It returns what to draw, move or remove; nothing else is touched. Several engine jobs can run at once. A job is cancelled when none of its text is on the screen any more.
 
