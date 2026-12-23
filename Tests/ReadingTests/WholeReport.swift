@@ -77,6 +77,7 @@ struct WholeReport {
                 }
                 let stray = read.filter { found in found.languageHint != nil && !screen.lines.contains { $0.box.insetBy(dx: -2, dy: -2).intersects(found.box) } }
                 if details { for line in stray { print("JUNK \(language) \(screen.look) \(line.text) \(line.confidence)") } }
+                if details { print("MARKS \(language) \(screen.look) \(read.filter { $0.languageHint != nil }.map { Int($0.confidence * 100) }.sorted())") }
                 strays += stray.count
                 lines += screen.lines.count
                 plain = plain + one
@@ -137,10 +138,12 @@ struct WholeReport {
     @Test("text in other languages isn't mistaken for a ticked one", .enabled(if: isQuick))
     func others() async throws {
         let reader = LanguageData.reader(), screens = try DrawnScreen.all().filter { $0.look == "2x-light" }
+        let details = ProcessInfo.processInfo.environment["OVERGLOSS_DETAILS"] != nil
         for entry in ReadingCatalog.offered {
             var wrong = 0, all = 0, worst: [String] = []
             for screen in screens where LanguageTag(bcp47: screen.language).scripts.isDisjoint(with: entry.language.scripts) {
                 let read = try await read(screen, as: [entry.language], reader).filter { $0.languageHint != nil }
+                if details, !read.isEmpty { print("MISTAKEN \(entry.id) on \(screen.language): \(read.count) of \(screen.lines.count) \(read.map { Int($0.confidence * 100) })") }
                 wrong += read.count
                 all += screen.lines.count
                 worst += read.map { "\($0.text) \($0.confidence)" }

@@ -489,16 +489,25 @@ private struct Delivery {
 
     /// A page in a language nobody can read gives a few lines of nonsense that look right.
     private mutating func dropStrays(_ work: LineWork) async {
-        var lines: [LanguageTag: [Int]] = [:]
+        var lines: [LanguageTag: [Int]] = [:], clear: [LanguageTag: Int] = [:]
         for (index, outcome) in outcomes {
             switch outcome {
-            case .read(_, let language, _): lines[language, default: []].append(index)
-            case .choice(let readings): if let language = await work.pick(readings)?.language { lines[language, default: []].append(index) }
+            case .read(_, let language, let confidence):
+                lines[language, default: []].append(index)
+                if confidence >= 75 { clear[language, default: 0] += 1 }
+            case .choice(let readings):
+                guard let reading = await work.pick(readings) else { continue }
+                lines[reading.language, default: []].append(index)
+                if reading.confidence >= 75 { clear[reading.language, default: 0] += 1 }
             case .doubtful, .other, .failed: break
             }
         }
-        for (language, indices) in lines where indices.count * 4 < outcomes.count && outcomes.count >= 8 {
-            guard await !work.hasStrongLines(language) else { continue }
+        for (language, indices) in lines where outcomes.count >= 8 {
+            // Punjabi in the eyes of the Hindi reader: many lines, nearly all of them guesses. On the drawn
+            // screens it was sure of at least a third of real Hindi, and of a fifth of the rest at most.
+            let isGuessing = indices.count >= 8 && clear[language, default: 0] * 4 < indices.count
+            let hasStrongLines = await work.hasStrongLines(language)
+            guard isGuessing || (indices.count * 4 < outcomes.count && !hasStrongLines) else { continue }
             for index in indices where !delivered.contains(index) { outcomes[index] = .other(nil) }
         }
     }

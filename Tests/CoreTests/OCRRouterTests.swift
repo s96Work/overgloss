@@ -181,6 +181,17 @@ struct OCRRouterTests {
         #expect(result(ended.batches).count == 5)
     }
 
+    @Test("a page of guesses is a page in another language, unless some lines are clear", arguments: [1, 3])
+    func guesses(clear: Int) async {
+        let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: 100 + 20 * CGFloat($0), height: 12) }
+        let reader = FakeLineReader(["hi": .ready]) { [words] line, _ in
+            // The shortest lines are the clear ones.
+            words("फाइल खोलें", line.width < 480 + 80 * (clear - 1) ? 95 : 40)
+        }
+        let ended = await read([], boxes: boxes, reads: ["hi"], reader)
+        #expect(result(ended.batches).count == (clear == 1 ? 0 : 8))
+    }
+
     @Test("the language that fits is tried first on the next lines")
     func learns() async {
         let boxes = (0..<8).map { CGRect(x: 20, y: 10 + 22 * CGFloat($0), width: 200, height: 12) }
