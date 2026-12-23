@@ -16,7 +16,7 @@ final class TranslationController {
     /// What the overlay shows. Gone with it.
     private var images: [CapturedImage] = []
 
-    private(set) lazy var overlay = OverlayController(
+    private(set) lazy var overlay: OverlayController = OverlayController(
         actions: OverlayController.Actions(
             retry: { [weak self] in self?.again() },
             download: { [weak self] in self?.download($0) },
