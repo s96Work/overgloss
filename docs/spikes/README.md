@@ -12,5 +12,6 @@ One page per question from [phase 0](../08-implementation-plan.md#phase-0-spikes
 | [S4](S4.md) Hy-MT3 | Works. The vendor's English prompt with background leaks into the result; the Chinese one didn't |
 | [S5](S5.md) Helper process | Works: sandboxed, no network, runs both libraries. A real GPU is untested |
 | [S6](S6.md) Tesseract | Bengali, Tamil and Hebrew read well with macOS fonts, Hindi only without English, Urdu badly. Vision misses a third of Bengali lines, so we need our own line finder |
+| [S7](S7.md) Reading Mac screens | Our line finder finds 97% or more in 22 languages. LEVELS |
 
 **How the hosted Mac differs from a user's Mac:** its System Integrity Protection is off, Screen Recording and Accessibility are already allowed, it has no Apple translation packs, and its virtual GPU lacks features that llama.cpp needs. So it can't answer questions about prompts, permissions, translation quality or GPU speed.

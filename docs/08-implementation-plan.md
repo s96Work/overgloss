@@ -168,6 +168,25 @@ The code for F13 and F14 is written, and the contract suite passes with the real
 
 **Done when** a Bengali dialog containing English and numbers is read and translated with the network off; and 10 languages Apple lacks each have a recorded error rate, a number check and a 30-item speaker rating with hard failures counted, whatever level results.
 
+### Status of phase 2b
+
+The code for F19 is written: line finder, script choice, Tesseract in the helper, language data as downloads, and the reading languages in setup and settings.
+
+**Checked on GitHub's hosted Mac (macOS 26.7)**:
+
+- 22 languages measured on drawn screens, with English, numbers and dates in them, light and dark, 1× and 2× ([S7](spikes/S7.md)). 21 are offered.
+- The built and sandboxed app read a Bengali and a Hebrew window on the screen and translated them into English with the real 1.8B, over the whole path (`--self-test-ai`).
+- A line is read while the helper is writing a translation, in 0.2 s.
+
+**Not checked by anyone yet:**
+
+- [ ] The 30-item rating by a fluent speaker, for every language
+- [ ] Real app windows, instead of screens we drew
+- [ ] Downloading language data by hand from setup, from settings and from the overlay
+- [ ] macOS 27, whose Vision may read more
+
+**Known limits:** a wrong language can't be repaired with *All of this is …* if that language isn't ticked: the picture is then translated again, not read again. If Tesseract or llama.cpp crashes, the other one's work in the helper is lost with it and has to start again.
+
 ## Phase 3: better overlay (M)
 
 Features F10 to F12.
