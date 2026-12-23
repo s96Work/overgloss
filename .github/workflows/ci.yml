@@ -140,10 +140,12 @@ jobs:
           # Our own views and our own test text only.
           path: dist/pictures
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - name: Print the drawn screens
         if: ${{ !cancelled() }}
-        with:
-          name: screens
-          # Drawn from Tests/Fixtures/scripts.tsv, with Vision's answers.
-          path: dist/screens
-          retention-days: 14
+        # Drawn from Tests/Fixtures/scripts.tsv, with Vision's answers. To get them back, take the lines between
+        # SCREENS and END SCREENS into base64 -d | tar xJ.
+        run: |
+          [ -d dist/screens ] || exit 0
+          echo SCREENS
+          tar cf - -C dist/screens . | xz -9 | base64 -b 4000
+          echo END SCREENS
