@@ -83,6 +83,7 @@ struct AnswerCheckTests {
         arguments: [
             ("Battery at 85%", "배터리 58%", false), ("Room 204", "방 204호", true), ("Room 204", "방", false),
             ("3 files", "8개 파일", false), ("3 files", "파일 세 개", true), ("15:45", "오후 3:45", true),
+            ("12:28 AM", "00:28", true), ("00:28", "12:28 AM", true), ("12:28 AM", "02:28", false), ("12 files", "0개 파일", false),
             ("오후 3시 회의", "Meeting at 15:00", true), ("250,000 people", "25만 명", true),
             ("250,000 people", "26만 명", false), ("1.5 million", "150만", true), ("2026.03.14", "March 14, 2026", true),
             ("1,540.5 €", "1.540,5 €", true), ("10 000 km", "10,000 km", true), ("Version 26.4.1", "버전 26.4.1", true),
@@ -112,6 +113,17 @@ struct AnswerCheckTests {
         let check = AnswerCheck(source: source, target: tag(target), language: .english)
         #expect(check.problem(with: answer, isComplete: true) == (isFine ? nil : .dates))
         #expect(AnswerCheck(source: source, target: tag(target)).problem(with: answer, isComplete: true) == nil)
+    }
+
+    @Test("abbreviated dates are written out for the model, and nothing else")
+    func spelledOut() {
+        for (text, expected) in [
+            ("Wed 23 Dec 12:28 AM", "Wednesday 23 December 12:28 AM"), ("Sun, 7 Mar", "Sunday, 7 March"), ("Thu. 9:00", "Thursday. 9:00"),
+            ("Monday, 4 May", "Monday, 4 May"), ("The sun sat on 3 marble decks", "The sun sat on 3 marble decks"), ("Sun and Sat", "Sun and Sat"),
+            ("SPF 50 Sun Cream", "SPF 50 Sun Cream"), ("Room 3, Mar Vista", "Room 3, Mar Vista"), ("Sat 20 Jun 2026", "Saturday 20 June 2026"),
+            ("Mon–Fri 8:00", "Monday–Friday 8:00"),
+        ] { #expect(DateNames.spelledOut(text, .english) == expected) }
+        #expect(DateNames.spelledOut("Mar 3", tag("es")) == "Mar 3" && DateNames.spelledOut("Wed 3", nil) == "Wed 3")
     }
 
     @Test("every weekday and month is found again in its own language, and only that one")

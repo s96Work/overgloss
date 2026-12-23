@@ -52,6 +52,42 @@ struct NearbyTextTests {
     }
 }
 
+@Suite("The Dock")
+struct DockTests {
+    private let display = DisplayGeometry(id: 1, frame: CGRect(x: 100, y: 50, width: 1000, height: 800), scale: 2)
+
+    @Test("takes a strip at the bottom or a side, in pixels; a hidden one takes nothing")
+    func strip() {
+        func dock(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CGRect? {
+            display.dock(visible: CGRect(x: x, y: y, width: width, height: height))
+        }
+        #expect(dock(100, 120, 1000, 700) == CGRect(x: 0, y: 1460, width: 2000, height: 140))
+        #expect(dock(170, 50, 930, 770) == CGRect(x: 0, y: 60, width: 140, height: 1540))
+        #expect(dock(100, 50, 940, 770) == CGRect(x: 1880, y: 60, width: 120, height: 1540))
+        #expect(dock(100, 54, 1000, 766) == nil && dock(100, 50, 1000, 770) == nil)
+    }
+
+    @Test("letters on its icons are left out of a whole display, but not a window there, nor an area somebody drew")
+    func icons() async throws {
+        let whole = CapturedImage(
+            source: FakePixels(width: 800, height: 600), placement: ImagePlacement(display: retina),
+            windows: [CGRect(x: 0, y: 0, width: 300, height: 600)], dock: CGRect(x: 0, y: 500, width: 800, height: 100))
+        let lines = [
+            line("변경한 내용을 저장할까요", y: 100, width: 260), line("창 안에 있는 자막", y: 540, width: 200),
+            TextLine(text: "메모 앱", box: CGRect(x: 500, y: 540, width: 60, height: 20)),
+        ]
+        let part = try #require(whole.cropped(to: CGRect(x: 0, y: 0, width: 800, height: 600)))
+        for (picture, count) in [(whole, 2), (part, 3)] {
+            let coordinator = TranslationCoordinator(
+                recognizer: FakeRecognizer(lines: lines), grouper: BlockGrouper(), resolver: LanguageResolver(detector: FakeDetector()),
+                router: EngineRouter(order: [FakeEngine()]))
+            var last: JobSnapshot?
+            for await next in await coordinator.start(preferences: LanguagePreferences(target: .english, reads: [.korean]), capture: { [picture] }) { last = next }
+            #expect(last?.blocks.count == count)
+        }
+    }
+}
+
 @Suite("Coordinator with the local AI", .timeLimit(.minutes(1)))
 struct LocalAICoordinatorTests {
     private let labels = [line("변경한 내용을 저장할까요", y: 0, width: 260), line("취소", y: 100, width: 40)]

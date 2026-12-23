@@ -40,9 +40,10 @@ public struct ScreenCaptureService: ScreenCapturing {
             let windows = WindowList.frames(on: display.displayID, scale: scale)
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
             let geometry = DisplayGeometry(id: display.displayID, frame: frame, scale: scale)
+            let dock = await MainActor.run { DisplayList.screen(display.displayID).flatMap { geometry.dock(visible: $0.visibleFrame) } }
             images.append(
                 CapturedImage(
-                    source: CGImagePixels(image), placement: ImagePlacement(display: geometry), windows: windows))
+                    source: CGImagePixels(image), placement: ImagePlacement(display: geometry), windows: windows, dock: dock))
         }
         guard !images.isEmpty else { throw OverglossError.captureFailed }
         return images

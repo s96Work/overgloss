@@ -1,5 +1,5 @@
 #!/bin/bash
-# Proves that the rights in the built app keep the helper off the network: scripts/test-sandbox.sh dist/Overgloss.app
+# Proves that the rights in the built app keep the helper off the network, and strangers off the helper: scripts/test-sandbox.sh dist/Overgloss.app
 # The helper has no code that could try, so a tiny program tries instead, signed with the rights that the
 # built helper has, and then with the app's. macOS only.
 set -euo pipefail
@@ -39,7 +39,35 @@ PLIST
   "$work/$1"
 }
 
+# Another program must not reach the helper: macOS offers an app's helper to that app only.
+cat > "$work/stranger.m" <<'M'
+#import <Foundation/Foundation.h>
+@protocol Helper
+- (void)healthWithReply:(void (^)(NSData *))reply;
+@end
+int main(void) {
+    NSXPCConnection *connection = [[NSXPCConnection alloc] initWithServiceName:@"app.overgloss.mac.helper"];
+    connection.remoteObjectInterface = [NSXPCInterface interfaceWithProtocol:@protocol(Helper)];
+    [connection resume];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block const char *result = "no answer";
+    id<Helper> helper = [connection remoteObjectProxyWithErrorHandler:^(NSError *error) {
+        result = "refused";
+        dispatch_semaphore_signal(done);
+    }];
+    [helper healthWithReply:^(NSData *data) {
+        result = "answered";
+        dispatch_semaphore_signal(done);
+    }];
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+    puts(result);
+}
+M
+clang -fobjc-arc -framework Foundation -o "$work/stranger" "$work/stranger.m"
+stranger="$("$work/stranger")"
+
 helper="$(try helper "$app/Contents/XPCServices/app.overgloss.mac.helper.xpc")"
 own="$(try app "$app")"
 echo "SANDBOX network with the helper's rights: $helper, with the app's rights: $own"
-[ "$helper" = blocked ] && [ "$own" = allowed ]
+echo "SANDBOX another program that asks the helper is: $stranger"
+[ "$helper" = blocked ] && [ "$own" = allowed ] && [ "$stranger" = refused ]

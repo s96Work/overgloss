@@ -29,6 +29,11 @@ struct QualityTests {
         ("Price: $1,299.00", nil),
         ("Open", nil), ("Save", nil), ("Files", nil), ("Post", nil), ("View", nil), ("Run", nil), ("Back", nil), ("Close", nil),
     ]
+    /// For "dates" and "spelled": as menu bars, lists and calendars write them.
+    static let dates = [
+        "Wed 23 Dec 12:28 AM", "Mon 4 May", "Tue 9:00", "Thu 1 Oct 17:45", "Fri, 13 Nov 2026", "Sat 20 Jun", "Sun 7 Mar 08:15",
+        "Due Wed 14:00", "Last sync: 14 Feb", "Mon–Fri 8:00–18:00", "Updated 3 Aug 2026", "Thu, Apr 9", "Tue Sep 8 11:30 PM", "Sat, Jan 2",
+    ]
     static let nearby = ["All documents", "Unsaved changes in Report.txt"]
 
     @Test("ways of asking", arguments: ["ko", "bn", "hi", "ta", "fa", "he"])
@@ -55,8 +60,8 @@ struct QualityTests {
         var problems: [String: Int] = [:], dates = (right: 0, wrong: 0, unknown: 0), words = (right: 0, wrong: 0, unknown: 0)
         let seeds: [UInt32] = way == "greedy" ? [0] : [0, 1]
         for seed in seeds {
-            for (text, number) in Self.strings {
-                let (answer, isComplete) = try await ask(text, seed)
+            for (text, number) in ["dates", "spelled"].contains(way) ? Self.dates.map({ ($0, nil) }) : Self.strings {
+                let (answer, isComplete) = try await ask(way == "spelled" ? DateNames.spelledOut(text, .english) : text, seed)
                 let check = AnswerCheck(source: text, target: language, background: PromptBuilder.isShort(text) ? Self.nearby : [], language: .english)
                 let problem = check.problem(with: answer, isComplete: isComplete)?.rawValue ?? "-"
                 problems[problem, default: 0] += 1

@@ -9,7 +9,8 @@ import OverglossCore
 @MainActor
 @Observable
 final class LocalAI {
-    private(set) var states: [AIModel.ID: DownloadState] = [:]
+    /// Set from outside only to draw pictures of states that are hard to reach.
+    var states: [AIModel.ID: DownloadState] = [:]
     /// The model translations are made with now.
     private(set) var inUse: AIModel?
     private(set) var suggestion: AIModel?

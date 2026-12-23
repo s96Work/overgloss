@@ -121,7 +121,8 @@ enum Numbers {
         let wholes = Set(after.map(\.whole)), parts = Set(after.flatMap(\.parts))
         let isScaled = hasScale(source) || hasScale(answer)
         let missing = before.filter { number in
-            if wholes.contains(number.whole) || number.parts.allSatisfy({ parts.contains($0) || isHour($0, parts) }) { return false }
+            let isTime = number.parts.count > 1
+            if wholes.contains(number.whole) || number.parts.allSatisfy({ parts.contains($0) || isHour($0, parts, isTime) }) { return false }
             // A year or a day can stay while the month becomes a word: "2026.3.14", "March 14, 2026".
             let hasYear = number.parts.contains { (1900...2100).contains(Int($0) ?? 0) }
             if hasYear, number.parts.allSatisfy({ parts.contains($0) || (Int($0) ?? .max) <= 12 }) { return false }
@@ -135,8 +136,9 @@ enum Numbers {
         return !(isReplaced && after.count >= before.count)
     }
 
-    /// 15:45 and 3:45 PM.
-    private static func isHour(_ part: String, _ others: Set<String>) -> Bool {
+    /// 15:45 and 3:45 PM, or 00:28 and 12:28 AM.
+    private static func isHour(_ part: String, _ others: Set<String>, _ isTime: Bool) -> Bool {
+        if isTime, (part == "12" && others.contains("0")) || (part == "0" && others.contains("12")) { return true }
         guard let hour = Int(part), hour <= 24 else { return false }
         return others.contains(String(hour + 12)) || (hour > 12 && others.contains(String(hour - 12)))
     }

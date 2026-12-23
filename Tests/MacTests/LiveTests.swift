@@ -1,4 +1,5 @@
 import AppKit
+import EngineLlama
 import OverglossCore
 import OverglossTestSupport
 import SwiftUI
@@ -105,14 +106,14 @@ extension WindowTests.ScreenTests {
         try keep(try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)), name)
     }
 
-    private func makeModel(_ engine: (any TranslationEngine)?, isPermitted: Bool = true) async throws -> AppModel {
+    private func makeModel(_ engine: (any TranslationEngine)?, isPermitted: Bool = true, ai: LocalAI? = nil) async throws -> AppModel {
         let name = "app.overgloss.tests.live"
         let defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         let store = SettingsStore(defaults: defaults)
         let model =
-            engine.map { AppModel(store: store, engine: $0, checkPermission: { isPermitted }) }
-            ?? AppModel(store: store, checkPermission: { isPermitted })
+            engine.map { AppModel(store: store, engine: $0, ai: ai, checkPermission: { isPermitted }) }
+            ?? AppModel(store: store, ai: ai, checkPermission: { isPermitted })
         model.settings.target = .english
         model.settings.reads = [.korean]
         await model.refresh()
@@ -285,6 +286,33 @@ extension WindowTests.ScreenTests {
         refused.settings.target = .english
         await refused.refresh()
         try await show(SetupView(model: refused, close: {}), "Welcome to Overgloss", "setup-downloads-ready")
+
+        // The AI model, from the first look to every way it can go wrong.
+        let small = ModelCatalog.small, bengali = LanguageTag(bcp47: "bn")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("no-models-\(UUID().uuidString)")
+        let ai = LocalAI(folder: folder, memory: 16, log: NoLog())
+        let first = try await makeModel(nil, ai: ai)
+        first.settings.target = bengali
+        first.settings.reads = [.english]
+        first.settings.setupStep = .downloads
+        await first.refresh()
+        let half = Int64(820_000_000), total = small.bytes
+        let states: [(String, DownloadState)] = [
+            ("new", .notDownloaded), ("running", .downloading(received: half, total: total)), ("checking", .checking),
+            ("interrupted", .paused(received: half, total: total, problem: .interrupted)),
+            ("space", .failed(.notEnoughSpace(needed: total + 500_000_000, free: 2_100_000_000))), ("damaged", .failed(.damaged)),
+        ]
+        for (name, state) in states {
+            ai.states[small.id] = state
+            try await show(SetupView(model: first, close: {}), "Welcome to Overgloss", "ai-setup-\(name)")
+            if name == "new" || name == "space" {
+                try await show(SettingsView(model: first, page: .engines, openSetup: {}), "Overgloss Settings", "ai-engines-\(name)")
+            }
+        }
+        // Not through ModelDownloadView, which would start the real download.
+        ai.states[small.id] = .downloading(received: half, total: total)
+        try await show(ModelRow(ai: ai, model: small).padding(24).frame(width: 460), "Download the AI Model", "ai-download-row")
+
         let pair = LanguagePair(source: .korean, target: .english)
         for outcome in [DownloadOutcome.failed, .running] {
             try await show(
@@ -354,6 +382,30 @@ extension WindowTests.ScreenTests {
         "다른 이름으로 저장": "Save under a different name",
     ]
 
+    /// Text in scripts that stack marks. No speaker has read it; it is here for its shape.
+    private nonisolated static let stacked: [String: [String: String]] = [
+        "bn": [
+            "개인정보": "গোপনীয়তা", "알림설정": "বিজ্ঞপ্তির সেটিংস", "언어설정": "ভাষার সেটিংস", "화면설정": "স্ক্রিনের সেটিংস", "시작하기 전에": "শুরু করার আগে",
+            "오버글로스는": "Overgloss স্ক্রিনের লেখা পড়ে সঙ্গে সঙ্গে অনুবাদ করে। সব কাজ এই যন্ত্রেই হয়, কোনো কিছু বাইরে পাঠানো হয় না। প্রথমবার ব্যবহারের সময় ভাষার ফাইল একবার ডাউনলোড করতে হবে।",
+            "이름": "নাম", "크기": "আকার", "날짜": "তারিখ", "예산": "বাজেট", "어제": "গতকাল", "편지": "চিঠি", "오늘": "আজ", "다른 이름으로 저장": "অন্য নামে সংরক্ষণ করুন",
+        ],
+        "km": [
+            "개인정보": "ឯកជនភាព", "알림설정": "ការកំណត់ការជូនដំណឹង", "언어설정": "ការកំណត់ភាសា", "화면설정": "ការកំណត់អេក្រង់", "시작하기 전에": "មុនពេលចាប់ផ្ដើម",
+            "오버글로스는": "Overgloss អានអត្ថបទនៅលើអេក្រង់ ហើយបកប្រែភ្លាមៗ។ ការងារទាំងអស់ធ្វើឡើងនៅលើឧបករណ៍នេះ ហើយមិនផ្ញើអ្វីទៅខាងក្រៅទេ។ អ្នកត្រូវទាញយកឯកសារភាសាម្ដង។",
+            "이름": "ឈ្មោះ", "크기": "ទំហំ", "날짜": "កាលបរិច្ឆេទ", "예산": "ថវិកា", "어제": "ម្សិលមិញ", "편지": "សំបុត្រ", "오늘": "ថ្ងៃនេះ", "다른 이름으로 저장": "រក្សាទុកជាឈ្មោះផ្សេង",
+        ],
+        "my": [
+            "개인정보": "ကိုယ်ရေးလုံခြုံမှု", "알림설정": "အကြောင်းကြားချက် ဆက်တင်များ", "언어설정": "ဘာသာစကား ဆက်တင်များ", "화면설정": "မျက်နှာပြင် ဆက်တင်များ", "시작하기 전에": "မစတင်မီ",
+            "오버글로스는": "Overgloss သည် မျက်နှာပြင်ပေါ်ရှိ စာသားကို ဖတ်ပြီး ချက်ချင်း ဘာသာပြန်ပေးသည်။ လုပ်ဆောင်မှုအားလုံးကို ဤစက်ပေါ်တွင် ပြုလုပ်ပြီး မည်သည့်အရာကိုမျှ အပြင်သို့ မပို့ပါ။",
+            "이름": "အမည်", "크기": "အရွယ်အစား", "날짜": "ရက်စွဲ", "예산": "ဘတ်ဂျက်", "어제": "မနေ့က", "편지": "စာ", "오늘": "ယနေ့", "다른 이름으로 저장": "အခြားအမည်ဖြင့် သိမ်းဆည်းပါ",
+        ],
+        "ur": [
+            "개인정보": "رازداری", "알림설정": "اطلاعات کی ترتیبات", "언어설정": "زبان کی ترتیبات", "화면설정": "اسکرین کی ترتیبات", "시작하기 전에": "شروع کرنے سے پہلے",
+            "오버글로스는": "Overgloss اسکرین پر نظر آنے والا متن پڑھ کر فوراً ترجمہ کرتا ہے۔ سارا کام اسی آلے پر ہوتا ہے اور کچھ بھی باہر نہیں بھیجا جاتا۔ پہلی بار زبان کی فائلیں ایک بار ڈاؤن لوڈ کرنی ہوں گی۔",
+            "이름": "نام", "크기": "سائز", "날짜": "تاریخ", "예산": "بجٹ", "어제": "گزشتہ کل", "편지": "خط", "오늘": "آج", "다른 이름으로 저장": "دوسرے نام سے محفوظ کریں",
+        ],
+    ]
+
     @Test("overlays on a page: translated, very long, right to left, and each kind of problem", arguments: [false, true])
     func overlays(isDark: Bool) async throws {
         TestApp.run()
@@ -378,6 +430,10 @@ extension WindowTests.ScreenTests {
         let scenes = [
             Scene(name: "article", page: article, engine: Self.engine(Self.articleAnswers)),
             Scene(name: "arabic", page: article, engine: Self.engine(arabic), target: LanguageTag(bcp47: "ar")),
+            Scene(name: "bengali", page: article, engine: Self.engine(Self.stacked["bn"] ?? [:]), target: LanguageTag(bcp47: "bn")),
+            Scene(name: "khmer", page: article, engine: Self.engine(Self.stacked["km"] ?? [:]), target: LanguageTag(bcp47: "km")),
+            Scene(name: "burmese", page: article, engine: Self.engine(Self.stacked["my"] ?? [:]), target: LanguageTag(bcp47: "my")),
+            Scene(name: "urdu", page: article, engine: Self.engine(Self.stacked["ur"] ?? [:]), target: LanguageTag(bcp47: "ur")),
             Scene(name: "long", page: article, engine: Self.engine([:])),
             Scene(name: "partial", page: article, engine: half),
             Scene(name: "download", page: article, engine: Self.engine([:], support: .needsDownload)),

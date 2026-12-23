@@ -25,6 +25,23 @@ public struct DisplayGeometry: Sendable, Equatable, Identifiable {
         CGSize(width: frame.width * scale, height: frame.height * scale)
     }
 
+    /// The strip the Dock keeps free, in pixels from the top left. `visible` is what macOS leaves to windows, in
+    /// global points. Nil when the Dock is hidden, which still takes a few points, or on another display.
+    public func dock(visible: CGRect) -> CGRect? {
+        let left = visible.minX - frame.minX, right = frame.maxX - visible.maxX, bottom = visible.minY - frame.minY
+        let strip =
+            if bottom >= 20 {
+                CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: bottom)
+            } else if left >= 20 {
+                CGRect(x: frame.minX, y: frame.minY, width: left, height: visible.maxY - frame.minY)
+            } else if right >= 20 {
+                CGRect(x: visible.maxX, y: frame.minY, width: right, height: visible.maxY - frame.minY)
+            } else {
+                CGRect.null
+            }
+        return strip.isNull ? nil : convert(strip, .toPixels)
+    }
+
     private enum Direction { case toPixels, toGlobal }
 
     private func convert(_ rect: CGRect, _ direction: Direction) -> CGRect {

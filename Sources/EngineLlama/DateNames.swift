@@ -21,6 +21,35 @@ enum DateNames {
         return after.isSubset(of: before) || before.isSubset(of: after)
     }
 
+    /// "Wed 23 Dec" as "Wednesday 23 December", for texts with a number in them. The 1.8B often takes "Wed" for
+    /// another day. Only from English, where this was measured (S4). "Sun" and "Mar" are also other words, so a day
+    /// needs a number or another name after it, and a month a number on either side: not "SPF 50 Sun Cream".
+    static func spelledOut(_ text: String, _ language: LanguageTag?) -> String {
+        guard let language, language.languageCode == "en", text.contains(where: \.isNumber) else { return text }
+        let names = Names.of(language)
+        var text = text
+        func isInDate(_ place: Range<String.Index>, _ isMonth: Bool) -> Bool {
+            let next = text[place.upperBound...].drop { !$0.isLetter && !$0.isNumber }
+            if next.first?.isNumber == true { return true }
+            if isMonth { return text[..<place.lowerBound].reversed().drop { " -/.".contains($0) }.first?.isNumber == true }
+            let word = next.prefix(while: \.isLetter)
+            return (names.weekdays.source + names.months.source).contains { $0.text == word }
+        }
+        for (list, isMonth) in [(names.months, true), (names.weekdays, false)] {
+            for name in list.source.reversed() {
+                guard let full = list.source.first(where: { $0.number == name.number }), full.text.count > name.text.count else { continue }
+                var from = text.startIndex
+                while let place = text.range(of: name.text, range: from..<text.endIndex) {
+                    let offset = text.distance(from: text.startIndex, to: place.lowerBound)
+                    let stands = name.stands(at: place, in: text) && isInDate(place, isMonth)
+                    if stands { text.replaceSubrange(place, with: full.text) }
+                    from = text.index(text.startIndex, offsetBy: offset + (stands ? full.text.count : 1))
+                }
+            }
+        }
+        return text
+    }
+
     /// The numbers of the days or months named in `text`.
     static func find(_ names: [Name], in text: String, isExact: Bool) -> Set<Int> {
         var rest = plain(text), found: Set<Int> = []

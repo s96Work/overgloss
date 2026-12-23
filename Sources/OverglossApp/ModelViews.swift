@@ -17,7 +17,8 @@ struct ModelRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(model.name), \(ByteText.short(model.bytes))")
+                    // The name means something only to those who compare models.
+                    Text("\(isFull ? model.name : "AI model"), \(ByteText.short(model.bytes))")
                     Text(detail).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -48,10 +49,14 @@ struct ModelRow: View {
     }
 
     private var detail: String {
-        guard state == .ready else { return state == .notDownloaded ? model.summary : state.text }
+        guard state == .ready else {
+            guard state == .notDownloaded else { return state.text }
+            return isFull ? model.summary : "\(model.name). \(model.summary)"
+        }
         var parts = [isFull && ai.inUse == model ? "In use" : "Ready"]
         if let speed = ai.speeds[model.id] {
-            parts.append(speed < ModelAdvisor.comfortableSpeed ? "slow on this Mac" : "\(Int(speed.rounded())) tokens a second")
+            parts.append(speed < ModelAdvisor.comfortableSpeed ? "slow on this Mac" : "fast on this Mac")
+            if isFull { parts.append("\(Int(speed.rounded())) tokens a second") }
         } else if ai.isMeasuring {
             parts.append("trying it out…")
         }
@@ -129,7 +134,7 @@ struct ModelDownloadView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("The AI model").font(.headline)
-            Text("It is downloaded once, from huggingface.co. After that, translating works without a connection.")
+            Text("It translates the languages Apple doesn’t have, on this Mac. It is downloaded once, from huggingface.co, and then works without a connection.")
                 .fixedSize(horizontal: false, vertical: true)
             ModelRow(ai: ai, model: model)
             HStack {
