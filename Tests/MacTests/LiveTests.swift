@@ -156,6 +156,8 @@ extension WindowTests.ScreenTests {
         defer {
             model.pauseShortcuts()
             controller.overlay.close()
+            // A selector left open would take the keys of the next test.
+            overlayPanels.forEach { $0.orderOut(nil) }
         }
         #expect(model.shortcutProblems.isEmpty)
         let shortcut: CGEventFlags = [.maskControl, .maskAlternate]
@@ -163,6 +165,9 @@ extension WindowTests.ScreenTests {
         press(0x11, shortcut)
         let isSelecting = await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
         try #require(isSelecting, "the shortcut did nothing")
+        // Our own list is ahead of the window server's. A click before that goes to TextEdit.
+        try #require(await wait { self.ownWindows().contains { $0.level == 100 } }, "the selector isn't on the screen")
+        await pump(0.5)
         mouse(.mouseMoved, area.origin)
         mouse(.leftMouseDown, area.origin)
         await pump(0.2)
