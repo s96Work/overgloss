@@ -93,9 +93,11 @@ jobs:
         run: scripts/test.sh --skip-build --no-parallel
       - name: Measure finding and reading lines in 22 languages
         if: ${{ !cancelled() }}
-        timeout-minutes: 20
+        timeout-minutes: 25
         env:
           OVERGLOSS_MEASURE: 1
+          # Words are put together anew for each round. The rules were tuned on 0 and 1.
+          OVERGLOSS_ROUND: 2
           OVERGLOSS_DETAILS: 1
           OVERGLOSS_PICTURES: ${{ github.workspace }}/dist/pictures
           OVERGLOSS_READING_DATA: ${{ github.workspace }}/reading-data

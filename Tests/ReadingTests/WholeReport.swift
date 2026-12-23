@@ -124,7 +124,17 @@ struct WholeReport {
         }
     }
 
-    @Test("text in other languages isn't mistaken for a ticked one")
+    /// Vision reads every screen again for each language, which takes the hosted Mac half an hour. Elsewhere
+    /// its saved answers do.
+    static let isQuick = {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }()
+
+    @Test("text in other languages isn't mistaken for a ticked one", .enabled(if: isQuick))
     func others() async throws {
         let reader = LanguageData.reader(), screens = try DrawnScreen.all().filter { $0.look == "2x-light" }
         for entry in ReadingCatalog.offered {

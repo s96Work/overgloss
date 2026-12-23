@@ -8,10 +8,10 @@ import Testing
 /// tuned and measured on Linux: OVERGLOSS_SCREENS=folder/0 swift test --filter ReadingTests.
 @Suite("Saving screens", .enabled(if: ProcessInfo.processInfo.environment["OVERGLOSS_SAVE_SCREENS"] != nil))
 struct SaveScreens {
-    @Test("save two rounds")
+    @Test("save this round")
     func save() async throws {
         let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["OVERGLOSS_SAVE_SCREENS"]))
-        for round in 0..<2 {
+        for round in [MacScreens.round] {
             let folder = folder.appendingPathComponent("\(round)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             for screen in MacScreens.all(round: round) {

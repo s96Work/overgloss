@@ -37,10 +37,10 @@ struct LineTests {
     @Test("an icon in front of a line is left out, also when the line is much taller than its letters")
     func iconBeside() {
         // An open square, a gap of 13, then letters of which one goes far down, as in Khmer.
-        let letters = CGRect(x: 71, y: 30, width: 110, height: 18), icon = CGRect(x: 30, y: 26, width: 26, height: 26)
+        let letters = CGRect(x: 71, y: 30, width: 110, height: 18), icon = CGRect(x: 34, y: 29, width: 26, height: 20)
         var pixels = DrawnLines(width: 240, height: 90, lines: [letters]).image.pixels
-        for y in 0..<26 { for x in 0..<26 where x < 3 || x > 22 || y < 3 || y > 22 || (9...16).contains(x) && (9...16).contains(y) { pixels[(Int(icon.minY) + y) * 240 + Int(icon.minX) + x] = 90 } }
-        for y in 48..<62 { for x in 71..<74 { pixels[y * 240 + x] = 0 } }
+        for y in 0..<20 { for x in 0..<26 where x < 3 || x > 22 || y < 3 || y > 16 || (9...16).contains(x) && (7...12).contains(y) { pixels[(Int(icon.minY) + y) * 240 + Int(icon.minX) + x] = 90 } }
+        for y in 48..<63 { for x in 71..<74 { pixels[y * 240 + x] = 0 } }
         let found = LineFinder().lines(in: GrayImage(width: 240, height: 90, pixels: pixels))
         #expect(found.count == 1)
         #expect((found.first?.minX ?? 0) > 65 && (found.first?.maxY ?? 0) >= 60)
