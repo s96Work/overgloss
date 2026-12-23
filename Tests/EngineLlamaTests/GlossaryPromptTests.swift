@@ -1,8 +1,8 @@
 import Foundation
-import OverglossCore
 import Testing
 
 @testable import EngineLlama
+@testable import OverglossCore
 
 @Suite("Local AI: glossary", .timeLimit(.minutes(1)))
 struct GlossaryPromptTests {

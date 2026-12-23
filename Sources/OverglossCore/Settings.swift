@@ -41,11 +41,13 @@ public enum SetupStep: String, Sendable, Codable, CaseIterable {
     case welcome, target, permission, reads, downloads, shortcuts, tryIt, done
 }
 
-/// Which engine gets the first try. Both work on the Mac.
+/// Which engine gets the first try. The first two work on the Mac.
 public enum EnginePreference: String, Sendable, Codable, CaseIterable {
     /// Apple Translation, and the local AI where Apple lacks the language.
     case automatic
     case preferAI
+    /// The user's own cloud engine. Counts only while it is turned on: ask `AppSettings.usesCloud`.
+    case cloud
 }
 
 /// Everything the app remembers. Never screen content.
@@ -59,6 +61,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var appRules: [AppRule] = []
     public var glossary = Glossary()
     public var history = HistoryPolicy()
+    public var cloud = CloudSettings()
     /// Where setup continues after a restart.
     public var setupStep: SetupStep = .welcome
     public var engine: EnginePreference = .automatic
@@ -69,7 +72,9 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     public init() {}
 
-    public var preferences: LanguagePreferences { LanguagePreferences(target: target, reads: reads, appRules: appRules, glossary: glossary) }
+    public var preferences: LanguagePreferences {
+        LanguagePreferences(target: target, reads: reads, appRules: appRules, glossary: glossary, neverSend: cloud.neverSend)
+    }
 
     public init(from decoder: any Decoder) throws {
         // A missing or unreadable value falls back to its default, so an older or newer
@@ -85,6 +90,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
         appRules = ((try? values.decode([Tolerant<AppRule>].self, forKey: .appRules)) ?? []).compactMap(\.value)
         glossary = (try? values.decode(Glossary.self, forKey: .glossary)) ?? defaults.glossary
         history = (try? values.decode(HistoryPolicy.self, forKey: .history)) ?? defaults.history
+        cloud = (try? values.decode(CloudSettings.self, forKey: .cloud)) ?? defaults.cloud
         setupStep = (try? values.decode(SetupStep.self, forKey: .setupStep)) ?? defaults.setupStep
         engine = (try? values.decode(EnginePreference.self, forKey: .engine)) ?? defaults.engine
         aiModel = try? values.decode(String.self, forKey: .aiModel)
@@ -103,6 +109,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
         try values.encode(appRules, forKey: .appRules)
         try values.encode(glossary, forKey: .glossary)
         try values.encode(history, forKey: .history)
+        try values.encode(cloud, forKey: .cloud)
         try values.encode(setupStep, forKey: .setupStep)
         try values.encode(engine, forKey: .engine)
         try values.encodeIfPresent(aiModel, forKey: .aiModel)
@@ -111,7 +118,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case target, reads, areaShortcut, displayShortcut, windowShortcut, displayStyle, appRules, setupStep
-        case engine, aiModel, aiSpeeds, glossary, history
+        case engine, aiModel, aiSpeeds, glossary, history, cloud
     }
 
     private static func shortcut(

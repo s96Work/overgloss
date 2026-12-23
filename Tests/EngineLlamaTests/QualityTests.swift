@@ -1,10 +1,10 @@
 #if canImport(LlamaRuntime)
 import Foundation
 import HelperCore
-import OverglossCore
 import Testing
 
 @testable import EngineLlama
+@testable import OverglossCore
 
 /// Compares ways of asking the real 1.8B on 40 of our own strings, by what a program can check: weekdays,
 /// months and numbers against the system's own names. It can't tell whether a translation is good.

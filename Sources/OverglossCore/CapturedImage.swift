@@ -86,7 +86,7 @@ public struct CapturedImage: Sendable {
         let origin = CGPoint(x: placement.origin.x + pixels.minX, y: placement.origin.y + pixels.minY)
         return CapturedImage(
             source: part, placement: ImagePlacement(display: placement.display, origin: origin),
-            windows: windows.map { AppArea(frame: $0.frame.offsetBy(dx: -pixels.minX, dy: -pixels.minY), app: $0.app) })
+            windows: windows.map { AppArea(frame: $0.frame.offsetBy(dx: -pixels.minX, dy: -pixels.minY), app: $0.app, isSystem: $0.isSystem) })
     }
 
     /// Protected video and similar content is captured as solid black.

@@ -1,24 +1,34 @@
 import Foundation
-import OverglossCore
 
 /// Why an answer can't be shown.
-enum AnswerProblem: String, Sendable, Equatable {
+public enum AnswerProblem: String, Sendable, Equatable {
     case empty, tooLong, loop, leaked, placeholder, numbers, dates, obeyed, wrongScript
 }
 
 /// Looks at what the model wrote before anybody sees it. It can't judge a translation, only notice
-/// that something isn't one.
-struct AnswerCheck: Sendable {
-    let source: String
+/// that something isn't one. The local AI and the cloud engine share these rules.
+public struct AnswerCheck: Sendable {
+    public let source: String
     let target: LanguageTag
-    var background: [String] = []
+    /// Other text that the prompt held. It doesn't belong into the answer.
+    var background: [String]
     /// The language of the source, when it is known.
     var language: LanguageTag?
     /// What the prompt asked for. An answer without them is fine: the word may have changed its ending.
-    var terms: [GlossaryTerm] = []
+    var terms: [GlossaryTerm]
+
+    public init(
+        source: String, target: LanguageTag, background: [String] = [], language: LanguageTag? = nil, terms: [GlossaryTerm] = []
+    ) {
+        self.source = source
+        self.target = target
+        self.background = background
+        self.language = language
+        self.terms = terms
+    }
 
     /// Without the spaces and quotation marks the model sometimes adds around its answer.
-    static func tidy(_ answer: String, for source: String) -> String {
+    public static func tidy(_ answer: String, for source: String) -> String {
         var text = Substring(answer.trimmingCharacters(in: .whitespacesAndNewlines))
         let pairs: [(Character, Character)] = [("\"", "\""), ("“", "”"), ("「", "」"), ("«", "»"), ("'", "'")]
         for (open, close) in pairs where text.count > 2 && text.first == open && text.last == close {
@@ -29,7 +39,7 @@ struct AnswerCheck: Sendable {
         return String(text)
     }
 
-    func problem(with answer: String, isComplete: Bool) -> AnswerProblem? {
+    public func problem(with answer: String, isComplete: Bool) -> AnswerProblem? {
         if !answer.contains(where: { $0.isLetter || $0.isNumber }) { return .empty }
         if Self.isLooping(answer), !Self.isLooping(source) { return .loop }
         if leaks(answer) { return .leaked }
@@ -45,7 +55,7 @@ struct AnswerCheck: Sendable {
     }
 
     /// Also asked while the model still writes, so that instructions never flash on the screen.
-    func leaks(_ answer: String) -> Bool {
+    public func leaks(_ answer: String) -> Bool {
         let known = [
             "【背景", "【待翻译", "【待翻譯", "请结合背景", "将以下文本翻译", "without any additional explanation",
             "only output the translated", "translate the following text", "<think>", "<｜hy_",
@@ -70,7 +80,7 @@ struct AnswerCheck: Sendable {
     }
 
     /// The end of the text is the same piece over and over.
-    static func isLooping(_ text: String) -> Bool {
+    public static func isLooping(_ text: String) -> Bool {
         let end = Array(text.trimmingCharacters(in: .whitespacesAndNewlines).suffix(400))
         guard end.count >= 16 else { return false }
         for length in 1...min(80, end.count / 4) {
