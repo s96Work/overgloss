@@ -33,16 +33,18 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let request: URLRequest
     private let mayRedirect: @Sendable (URL) -> Bool
     private let limits: Limits
+    private let usesProxies: Bool
     private let handler: Handler
     private let lock = NSLock()
     private var state = State()
     private let started = ContinuousClock.now
 
     init(
-        _ request: URLRequest, limits: Limits, mayRedirect: @escaping @Sendable (URL) -> Bool, handler: Handler
+        _ request: URLRequest, limits: Limits, usesProxies: Bool = true, mayRedirect: @escaping @Sendable (URL) -> Bool, handler: Handler
     ) {
         self.request = request
         self.limits = limits
+        self.usesProxies = usesProxies
         self.mayRedirect = mayRedirect
         self.handler = handler
     }
@@ -57,8 +59,10 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         return request
     }
 
-    private static func configuration() -> URLSessionConfiguration {
+    static func configuration(usesProxies: Bool = true) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
+        // An empty list, unlike none, also switches off the ones from System Settings.
+        if !usesProxies { configuration.connectionProxyDictionary = [:] }
         configuration.httpCookieStorage = nil
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
@@ -74,7 +78,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     func run(log: EgressLog) async throws -> HTTPURLResponse {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        let session = URLSession(configuration: Self.configuration(), delegate: self, delegateQueue: queue)
+        let session = URLSession(configuration: Self.configuration(usesProxies: usesProxies), delegate: self, delegateQueue: queue)
         defer { session.finishTasksAndInvalidate() }
         let watch = Task { await self.watch() }
         defer { watch.cancel() }

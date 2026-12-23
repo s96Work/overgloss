@@ -47,7 +47,7 @@ public enum EnginePreference: String, Sendable, Codable, CaseIterable {
     case automatic
     case preferAI
     /// The user's own cloud engine. Counts only while it is turned on: ask `AppSettings.usesCloud`.
-    case cloud
+    case cloud = "claude"
 }
 
 /// Everything the app remembers. Never screen content.

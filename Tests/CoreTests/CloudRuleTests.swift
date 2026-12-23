@@ -209,11 +209,11 @@ struct CloudSettingsTests {
     func damaged() throws {
         func read(_ json: String) throws -> AppSettings { try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
         #expect(try read("{}").cloud == CloudSettings())
-        #expect(try read(#"{"engine":"cloud"}"#).usesCloud == false)
-        #expect(try read(#"{"engine":"cloud","cloud":{"isOn":true}}"#).usesCloud == false)
-        #expect(try read(#"{"engine":"cloud","cloud":{"isOn":"yes","neverSend":7,"model":"x","usage":3}}"#).cloud == CloudSettings())
+        #expect(try read(#"{"engine":"claude"}"#).usesCloud == false)
+        #expect(try read(#"{"engine":"claude","cloud":{"isOn":true}}"#).usesCloud == false)
+        #expect(try read(#"{"engine":"claude","cloud":{"isOn":"yes","neverSend":7,"model":"x","usage":3}}"#).cloud == CloudSettings())
         // Agreed to an older wording: ask again.
-        #expect(try read(#"{"engine":"cloud","cloud":{"isOn":true,"agreedTo":0}}"#).usesCloud == false)
+        #expect(try read(#"{"engine":"claude","cloud":{"isOn":true,"agreedTo":0}}"#).usesCloud == false)
         var settings = AppSettings()
         settings.engine = .cloud
         settings.cloud.turnOn()

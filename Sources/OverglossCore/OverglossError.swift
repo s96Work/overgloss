@@ -31,6 +31,7 @@ public enum OverglossError: Error, Sendable, Equatable {
     case engineFailed
     case badResponse
     case cancelled
+    case cloud(CloudProblem)
 
     /// What the button next to the message does.
     public enum Action: Sendable, Equatable {
@@ -45,6 +46,10 @@ public enum OverglossError: Error, Sendable, Equatable {
         case downloadReadingData(LanguageTag)
         /// Tick another language to read.
         case addLanguage
+        /// This capture, with the Mac's own engines instead of the cloud.
+        case translateOnThisMac
+        case openCloudSettings
+        case useCheaperCloudModel
 
         public var title: String {
             switch self {
@@ -56,6 +61,9 @@ public enum OverglossError: Error, Sendable, Equatable {
             case .openAppRules: "Change"
             case .useSmallerModel: "Use the Smaller Model"
             case .addLanguage: "Add a Language"
+            case .translateOnThisMac: "Translate on This Mac"
+            case .openCloudSettings: "Open Settings"
+            case .useCheaperCloudModel: "Use Haiku 5.5"
             }
         }
     }
@@ -90,6 +98,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .engineFailed: "The translation failed."
         case .badResponse: "The translation came back damaged, so the original is shown."
         case .cancelled: "Cancelled."
+        case .cloud(let problem): problem.userMessage
         }
     }
 
@@ -106,6 +115,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .readingDataMissing(let language, _): .downloadReadingData(language)
         case .unreadText: .addLanguage
         case .lowMemory(let canUseSmallerModel): canUseSmallerModel ? .useSmallerModel : .tryAgain
+        case .cloud(let problem): problem.suggestedAction
         }
     }
 
@@ -138,6 +148,7 @@ public enum OverglossError: Error, Sendable, Equatable {
         case .engineFailed: "engine.failed"
         case .badResponse: "engine.response"
         case .cancelled: "job.cancelled"
+        case .cloud(let problem): problem.logCode
         }
     }
 

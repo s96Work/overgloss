@@ -65,6 +65,10 @@ public struct JobSnapshot: Sendable {
     public let target: LanguageTag
     /// An engine that could translate now what waits for a download.
     public internal(set) var readyNow: EngineID?
+    /// Who got text of this capture, or whose earlier answer is shown. Nil when everything stayed on the Mac.
+    public internal(set) var cloudProvider: String?
+    /// Why the Mac's own engines were used although the user chose the cloud.
+    public internal(set) var cloudSkip: CloudSkip?
     /// Text was found that nobody could read.
     var readingProblem: OverglossError?
 
@@ -122,7 +126,7 @@ extension OverglossError {
     fileprivate var importance: Int {
         switch self {
         case .pairNotDownloaded, .aiModelMissing, .readingDataMissing: 0
-        case .lowMemory, .engineFailed, .badResponse: 1
+        case .lowMemory, .engineFailed, .badResponse, .cloud: 1
         case .unsupportedPair: 2
         case .unknownSource: 3
         default: 4
