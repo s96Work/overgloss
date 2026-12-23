@@ -30,9 +30,13 @@ struct RedactionTests {
         ("بطاقة ٤١١١ ١١١١ ١١١١ ١١١١", "بطاقة ⟦1⟧", 1),
         // Marks like ours that were on the screen.
         ("See ⟦1⟧ for more", "See ⟦1⟧ for more", 1),
-        // The checksum is wrong, so it is only a number.
-        ("Order 4111 1111 1111 1112", "Order 4111 1111 1111 1112", 0),
-        ("Call 010-1234-5678 at 15:45 on 2026-12-23", "Call 010-1234-5678 at 15:45 on 2026-12-23", 0),
+        // The check digit is wrong, but one digit may have been read wrongly.
+        ("Order 4111 1111 1111 1112", "Order ⟦1⟧", 1),
+        // Without groups it is only a number.
+        ("Order 4111111111111112", "Order 4111111111111112", 0),
+        ("4111 1111 1111 1111 04/29", "⟦1⟧ 04/29", 1),
+        ("Call 010-1234-5678 at 15:45 on 2026-12-23", "Call ⟦1⟧ at 15:45 on 2026-12-23", 1),
+        ("At 15:45 on 2026-12-23", "At 15:45 on 2026-12-23", 0),
         ("Order 0000 0000 0000 0000", "Order 0000 0000 0000 0000", 0),
         ("저장하지 않은 변경 사항이 있습니다", "저장하지 않은 변경 사항이 있습니다", 0),
     ])
