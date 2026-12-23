@@ -92,6 +92,38 @@ struct AnswerCheckTests {
         #expect(Numbers.survive(from: source, in: answer) == isFine)
     }
 
+    @Test(
+        "another weekday or month",
+        arguments: [
+            // What the 1.8B wrote for the menu bar's clock on a Wednesday.
+            ("Wed 23 Dec 12:28 AM", "বৃহস্পতি ২৩ ডিসেম্বর রাত ১২:২৮", "bn", false), ("Wed 23 Dec 12:28 AM", "বুধ ২৩ ডিসেম্বর রাত ১২:২৮", "bn", true),
+            ("Due on Thursday", "목요일까지", "ko", true), ("Due on Thursday", "화요일까지", "ko", false),
+            ("Every Tuesday", "هر سه‌شنبه", "fa", true), ("Every Tuesday", "هر سه شنبه", "fa", true), ("Every Tuesday", "هر شنبه", "fa", false),
+            ("Closed on Sundays", "रविवार को बंद", "hi", true), ("Closed on Sundays", "सोमवार को बंद", "hi", false),
+            ("Monday, 4 May", "יום שני, 4 במאי", "he", true), ("Monday, 4 May", "יום שלישי, 4 במאי", "he", false),
+            ("Paid on 2 December", "12월 2일에 결제됨", "ko", true), ("Paid on 2 December", "2월 2일에 결제됨", "ko", false),
+            ("Invoice for March", "三月发票", "zh-Hans", true), ("Invoice for March", "四月发票", "zh-Hans", false),
+            // A name we can't find says nothing, and small words aren't names.
+            ("Wednesday lunch", "பேரம் மதிய உணவு", "ta", true), ("You may march on", "계속 행진해도 됩니다", "ko", true),
+            ("Quarter to three on Wednesday", "Quarta, temos de ter tempo", "pt", true),
+            ("Monday to Friday", "월요일부터 금요일까지", "ko", true), ("Monday to Friday", "월요일부터 목요일까지", "ko", false),
+        ])
+    func dates(source: String, answer: String, target: String, isFine: Bool) {
+        let check = AnswerCheck(source: source, target: tag(target), language: .english)
+        #expect(check.problem(with: answer, isComplete: true) == (isFine ? nil : .dates))
+        #expect(AnswerCheck(source: source, target: tag(target)).problem(with: answer, isComplete: true) == nil)
+    }
+
+    @Test("every weekday and month is found again in its own language, and only that one")
+    func names() {
+        for entry in HyLanguages.targets {
+            let names = DateNames.Names.of(entry)
+            for list in [names.weekdays, names.months] {
+                for name in list.answer { #expect(DateNames.find(list.answer, in: "(\(name.text))", isExact: false) == [name.number], "\(entry.bcp47) \(name.text)") }
+            }
+        }
+    }
+
     @Test("quotation marks the model adds are taken away")
     func tidy() {
         #expect(AnswerCheck.tidy(" \"저장\"\n", for: "Save") == "저장")

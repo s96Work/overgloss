@@ -3,7 +3,7 @@ import OverglossCore
 
 /// Why an answer can't be shown.
 enum AnswerProblem: String, Sendable, Equatable {
-    case empty, tooLong, loop, leaked, placeholder, numbers, obeyed, wrongScript
+    case empty, tooLong, loop, leaked, placeholder, numbers, dates, obeyed, wrongScript
 }
 
 /// Looks at what the model wrote before anybody sees it. It can't judge a translation, only notice
@@ -12,6 +12,8 @@ struct AnswerCheck: Sendable {
     let source: String
     let target: LanguageTag
     var background: [String] = []
+    /// The language of the source, when it is known.
+    var language: LanguageTag?
 
     /// Without the spaces and quotation marks the model sometimes adds around its answer.
     static func tidy(_ answer: String, for source: String) -> String {
@@ -34,6 +36,7 @@ struct AnswerCheck: Sendable {
         if isObedient(answer) { return .obeyed }
         if hasWrongScript(answer) { return .wrongScript }
         if !Numbers.survive(from: source, in: answer) { return .numbers }
+        if !DateNames.survive(from: source, language, in: answer, target) { return .dates }
         return nil
     }
 
