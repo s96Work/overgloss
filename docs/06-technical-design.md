@@ -97,7 +97,7 @@ All engines pass one shared contract suite ([test plan](07-test-plan.md#engine-c
 1. Capture every display before showing the selection layer.
 2. Keep selections in screen points, then convert with the display's `pointPixelScale`. macOS uses a bottom-left origin and images use top-left: **one** function does this conversion and is tested heavily.
 3. A selection spanning two displays is **one** job with two images. Two jobs would cancel each other.
-4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR. For Vision's text it made no difference in S2, but its text rectangles and Tesseract need it. Not every script gains: Hindi and Urdu read worse enlarged ([S6](spikes/S6.md)).
+4. If the longest text is under about 20 px high (*start value*), scale the crop up 2× before OCR. For Vision's text it made no difference in S2, but its text rectangles and Tesseract need it. Lines for Tesseract get their own size, see below.
 
 ## Reading text
 
@@ -120,11 +120,14 @@ todo = found lines that confident Vision text covers under 80% of
 send the Vision lines nothing in todo touches
 
 for each todo, 4 at a time:
-    cut it out, dark on white, twice the size (at most 110 px of text)
+    cut it out, dark on white, the line 48 px high (36 for Punjabi and Lao)
+    if Vision was sure of Latin words here, and the English reader is sure of the same ones: leave it
     for each script of the needed languages, the one that won most lines first:
         read with every needed language of that script; stop at an average of 85
     keep the surest, if it passes the minimum
 send the new lines, with the boxes they replace, as a second batch
+if a line reached 85, or the picture has 4 lines or fewer:
+    do the same with the lines Vision was sure of
 ```
 
 All numbers are *start values*, set with the drawn screens in [S7](spikes/S7.md).
@@ -134,16 +137,24 @@ All numbers are *start values*, set with the drawn screens in [S7](spikes/S7.md)
 | Measure by width, not "Vision found something" | In "Firefox খুলুন" Vision reads "Firefox" confidently. Without this, the Bengali would never be read |
 | Shared scripts always go to Tesseract | Vision read every Urdu line as wrong Arabic, many at its highest confidence ([S2](spikes/S2.md#scripts-vision-doesnt-list)). Good Arabic without a Persian or Urdu letter stays, if the user reads Arabic too |
 | Blank text from Vision counts as unread | For Hindi it returned lines of spaces at confidence 0.5 |
+| Lines Vision is sure of come last, but they do come | It reads some Georgian as "Rumongos", and is sure of it. English pages don't pay for that: no line in them reaches 85. The English reader never makes up the same words, so it settles what really is Latin |
+| Thai from Vision counts as Lao, if Lao is ticked and Thai isn't | Vision doesn't know Lao and takes it for Thai |
 | Hebrew always goes to Tesseract if ticked | Vision returned junk around correct digits, some of it at confidence 1.0. Lines in Latin, Korean and other scripts of Vision's are shown meanwhile |
 | Dark images are inverted first, and the contrast stretched | Tesseract then read Bengali, Hebrew and Hindi better ([S6](spikes/S6.md)) |
 | English words come from a second reading | The language's model and the English one each read the line alone, and `LineMerger` puts the words together. Tesseract's own way of using both at once lost words of the other language |
 | English isn't asked when every word is sure and has no Latin letter or digit | It saves half the time |
 
-**The minimum.** Tesseract gives every word a mark from 0 to 100, and long words get low ones even when they are right. So the average has to reach 65, but only 25 when all words are made of the language's own letters and there are at least 5. Where Vision was sure of something else, 80. A line below that is still believed if at least 3 others in the picture reached 85 in the same language. The other way round, a few weak lines among many unread ones are dropped: that is what a page in a language nobody can read gives.
+**The minimum.** Tesseract gives every word a mark from 0 to 100, and long words get low ones even when they are right. So the average has to reach 65, but only 25 when all words are made of the language's own letters and there are at least 5. Where Vision was sure of something in a script that is neither Latin nor the language's own, 80. A line below that is still believed if at least 3 others in the picture reached 85 in the same language. The other way round, a few weak lines among many unread ones are dropped, and so are 8 or more lines of one language if under a quarter of them reach 75: that is what a page in another language gives, such as Punjabi with only Hindi ticked.
 
 **`LineFinder`** needs no script and no model. It marks pixels that differ from their neighbours, joins them into shapes, drops frames and separators, puts shapes of similar height side by side into rows, adds accents and dots, cuts icons off the ends, and throws out what is too dense or too uneven for text (photos, charts). It takes about 10 ms a megapixel.
 
-**Putting two readings together.** A Latin word or number replaces what the other model read in the same place if it is clearly surer: by 8 over junk, by 30 over something that looks like a word. English makes up short words such as "aly" in Persian, so up to 3 letters never replace a word of 3 or more. In right-to-left lines, Latin words next to each other keep their own order.
+**Putting two readings together.** Both models put a word in the same place; which one is right? Tesseract's marks alone don't tell, so the shape of the word counts too:
+
+- Digits mixed with letters, Latin and own letters in one word, or no letter at all can't be a word of the language. There a Latin word needs only a fair mark.
+- A proper word of the language stays, unless it is weak and English is nearly certain. English makes up short words such as "aly" in Persian.
+- 15 names that are everywhere on a computer, such as PDF, GB and Wi-Fi, need less.
+
+The exact marks are in `ReadWords.swift`, with a test for every case met. Afterwards `ReadTextRepair` replaces old and look-alike letters that the models learned: Greek with many accents, Arabic yeh in Persian, Malayalam digits in the middle of a word. In right-to-left lines, Latin words next to each other keep their own order.
 
 - Vision's confidence is only ever 0.3, 0.5 or 1.0. Below 1.0 a line is also given to Tesseract, and Vision's text stays when nothing better comes.
 - A Vision line that spans two found pieces is replaced by both, so the English column beside a Bengali one isn't lost.

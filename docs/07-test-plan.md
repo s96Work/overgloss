@@ -78,9 +78,9 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 **Reading other scripts** (phase 2b)
 
 24. With no extra language ticked, Tesseract is never called, and unread text offers *Add a Language*, or the download if the language is ticked.
-25. An area Vision read confidently and completely is not read again.
+25. What Vision read confidently and completely is shown first, and read again only when the picture has few lines or turns out to hold a ticked language. It then stays if the English reader agrees.
 26. "Firefox খুলুন" goes to Tesseract although Vision read "Firefox".
-27. With Urdu ticked, Arabic-script lines go to Tesseract however confident Vision was.
+27. With Urdu ticked, Arabic-script lines go to Tesseract however confident Vision was. The same goes for Lao that Vision took for Thai.
 28. Tesseract's line replaces the Vision lines it overlaps; both never reach the grouper.
 29. The surest language wins; below the minimum, Vision's text stays, or nothing.
 30. A blank result is retried once in raw-line mode.
@@ -157,7 +157,17 @@ Results set each language's [level](09-language-support.md#support-levels-shown-
 | Characters wrong, lines with English, numbers or dates | 5% or less |
 | Numbers read exactly | All |
 
-Missing one of them: **Beta**. More than 10% wrong on plain lines: **Not yet**, and not offered.
+Missing one of them in the average of three rounds of screens: **Beta**. More than 10% wrong on plain lines: **Not yet**, and not offered.
+
+**Measuring on Linux.** Only the Mac has Apple's fonts and Vision. The *CI* workflow prints the screens it drew, with Vision's raw answers, between `SCREENS` and `END SCREENS` in the Mac log (base64 of a `tar.xz`). Unpacked, they give the same scores on Linux in half a minute:
+
+```bash
+scripts/fetch-reading-data.sh data
+OVERGLOSS_READING_DATA=$PWD/data OVERGLOSS_SCREENS=screens/2 OVERGLOSS_DETAILS=1 \
+  scripts/test.sh -c release -Xswiftc -enable-testing --no-parallel --filter ReadingTests
+```
+
+Every round (`OVERGLOSS_ROUND`) puts other words in other places. After changing a rule, measure a round you didn't look at.
 
 Still to do for every language, whatever its level: a fluent speaker rates 30 translations (*start value*: at least 24 usable, no hard failure), and real windows.
 

@@ -107,12 +107,13 @@ Things that are special about Korean:
 
 ## Reading a script Apple can't
 
-1. In setup or settings the user ticks **languages I read**. For each one Vision doesn't support, the app offers its language data (0.4 to 15 MB), plus the English data once (4 MB). Nothing is downloaded before the user presses *Download*.
+1. In setup or settings the user ticks **languages I read**. For each one Vision doesn't support, the app offers its language data (0.4 to 14 MB), plus the English data once (4 MB). Nothing is downloaded before the user presses *Download*.
 2. Vision reads the image, while our own line finder looks for lines of any script.
 3. Vision's text appears first. These lines then go to Tesseract, one by one:
    - lines that Vision could not read, or read only in part
    - lines in a script that a ticked language shares with one Vision knows, such as Urdu with Arabic, because Vision reads them confidently and wrongly
    - every line, if Hebrew is ticked: Vision makes up text for it
+   - last of all the lines Vision was sure of, once the picture has shown that it holds a ticked language: Vision reads some Georgian and Kannada as Latin letters. English stays when a second reader sees the same words
 4. Each line is read with the ticked languages. The surest wins, if it passes a minimum, and **replaces** Vision's text for that line.
 5. If none passes, the original stays visible. If most of the picture is unread, the overlay says so and offers *Add a Language*, or the download if the language is ticked.
 
