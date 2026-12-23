@@ -130,8 +130,20 @@ public enum ReadTextRepair {
 
     public static func repaired(_ text: String) -> String {
         // Direction marks say nothing here: the letters already do.
-        var text = String(String.UnicodeScalarView(text.unicodeScalars.filter { !(0x200E...0x200F).contains($0.value) && !(0x202A...0x202E).contains($0.value) && !(0x2066...0x2069).contains($0.value) }))
-        for (old, new) in replacements where text.contains(old) { text = text.replacingOccurrences(of: old, with: new) }
-        return text.precomposedStringWithCanonicalMapping
+        var scalars = text.unicodeScalars.filter { scalar in
+            ![0x200E...0x200F, 0x202A...0x202E, 0x2066...0x2069].contains { $0.contains(scalar.value) }
+        }.map { $0 }
+        // By scalar, because Swift's strings don't find a part of a syllable.
+        for (old, new) in replacements {
+            let old = Array(old.unicodeScalars), new = Array(new.unicodeScalars)
+            var index = 0
+            while index + old.count <= scalars.count {
+                if Array(scalars[index..<(index + old.count)]) == old { scalars.replaceSubrange(index..<(index + old.count), with: new) }
+                index += 1
+            }
+        }
+        var repaired = String.UnicodeScalarView()
+        repaired.append(contentsOf: scalars)
+        return String(repaired).precomposedStringWithCanonicalMapping
     }
 }

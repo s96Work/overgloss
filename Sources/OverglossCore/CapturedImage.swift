@@ -28,6 +28,14 @@ public protocol PixelSource: Sendable {
     /// The pixels of `rect`, shrunk so that neither side is longer than `maxSide`.
     func patch(in rect: CGRect, maxSide: Int) -> PixelPatch?
     func cropped(to rect: CGRect) -> (any PixelSource)?
+    /// The whole picture in shades of grey, at full size.
+    func gray() -> GrayImage?
+}
+
+extension PixelSource {
+    public func gray() -> GrayImage? {
+        patch(in: CGRect(origin: .zero, size: size), maxSide: Int(max(size.width, size.height))).map(GrayImage.init)
+    }
 }
 
 /// Where a captured picture came from on the screen.

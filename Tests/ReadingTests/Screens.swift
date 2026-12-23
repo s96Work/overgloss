@@ -18,6 +18,8 @@ struct DrawnScreen {
     /// Nothing without OVERGLOSS_SCREENS, the folder the script wrote to.
     static let folder = ProcessInfo.processInfo.environment["OVERGLOSS_SCREENS"].map { URL(fileURLWithPath: $0) }
 
+    static var canDraw: Bool { folder != nil }
+
     static func all() throws -> [DrawnScreen] {
         guard let folder else { return [] }
         return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)

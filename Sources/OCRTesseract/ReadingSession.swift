@@ -1,0 +1,110 @@
+import Foundation
+import HelperCore
+import OverglossCore
+
+/// Reads lines through the helper: gives it the language data it asks for, tries again after a crash,
+/// and ends a helper that hangs.
+public actor ReadingSession {
+    private let helper: any ReadingConnection
+    private let shelf: ReadingShelf
+    private let log: any DiagnosticLogging
+    /// A line takes some 30 ms. After this long the helper hangs. Start value.
+    private let limit: Duration
+    private var loading: [String: Task<Void, any Error>] = [:]
+    /// Held while a line is read again after a crash, so that a line that crashes the helper
+    /// takes no other one with it twice.
+    private var isRepeating = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    public init(
+        helper: any ReadingConnection, shelf: ReadingShelf, limit: Duration = .seconds(10), log: any DiagnosticLogging = NoLog()
+    ) {
+        self.helper = helper
+        self.shelf = shelf
+        self.limit = limit
+        self.log = log
+    }
+
+    func read(_ line: GrayImage, with data: ReadingData) async throws -> [ReadWord] {
+        let request = ReadLineRequest(width: line.width, height: line.height, model: data.id), pixels = Data(line.pixels)
+        do {
+            return try await ask(request, pixels, data)
+        } catch HelperFailure.stopped {
+            try Task.checkCancellation()
+            await takeTurn()
+            defer { endTurn() }
+            log.record(.helperStopped)
+            return try await ask(request, pixels, data)
+        }
+    }
+
+    private func ask(_ request: ReadLineRequest, _ pixels: Data, _ data: ReadingData) async throws -> [ReadWord] {
+        var loads = 0
+        while true {
+            do {
+                let helper = helper
+                let result = try await withLimit { try await helper.readLine(request, pixels: pixels) }
+                return result.words.map {
+                    ReadWord(ReadTextRepair.repaired($0.text), confidence: $0.confidence, left: $0.left, right: $0.right)
+                }
+            } catch HelperFailure.noModel where loads < 2 {
+                loads += 1
+                try await load(data)
+            }
+        }
+    }
+
+    /// Several lines ask for the same data at once. It is sent once.
+    private func load(_ data: ReadingData) async throws {
+        if let running = loading[data.id] { return try await running.value }
+        let helper = helper, file = shelf.file(of: data)
+        let task = Task {
+            guard let file, let handle = try? FileHandle(forReadingFrom: file) else { throw HelperFailure.noModel }
+            defer { try? handle.close() }
+            try await helper.loadReadingModel(handle, id: data.id)
+        }
+        loading[data.id] = task
+        defer { loading[data.id] = nil }
+        try await task.value
+    }
+
+    private func withLimit<Value: Sendable>(_ work: @Sendable () async throws -> Value) async throws -> Value {
+        let watchdog = Task { [helper, limit] in
+            try await Task.sleep(for: limit)
+            helper.quit()
+        }
+        defer { watchdog.cancel() }
+        return try await work()
+    }
+
+    private func takeTurn() async {
+        if isRepeating { await withCheckedContinuation { waiting.append($0) } } else { isRepeating = true }
+    }
+
+    private func endTurn() { if waiting.isEmpty { isRepeating = false } else { waiting.removeFirst().resume() } }
+}
+
+/// Tesseract, as the router sees it.
+public struct TesseractLineReader: LineReading {
+    private let session: ReadingSession
+    private let shelf: ReadingShelf
+
+    public init(session: ReadingSession, shelf: ReadingShelf) {
+        self.session = session
+        self.shelf = shelf
+    }
+
+    public func state(of language: LanguageTag) async -> LineReaderState {
+        guard let entry = ReadingCatalog.entry(for: language) else { return .unsupported }
+        let missing = shelf.missing(for: entry)
+        return missing.isEmpty ? .ready : .missing(bytes: missing.reduce(0) { $0 + $1.bytes })
+    }
+
+    public func read(_ line: GrayImage, as language: LanguageTag) async throws -> [ReadWord] {
+        guard let entry = ReadingCatalog.entry(for: language) else { return [] }
+        let own = try await session.read(line, with: entry.data)
+        guard LineMerger.needsEnglish(own) else { return own }
+        let english = try await session.read(line, with: ReadingCatalog.english)
+        return LineMerger.merge(own: own, english: english, isRightToLeft: language.scripts.contains(where: \.isRightToLeft))
+    }
+}

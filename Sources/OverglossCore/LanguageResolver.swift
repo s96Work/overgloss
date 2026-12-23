@@ -111,7 +111,13 @@ public struct LanguageResolver: Sendable {
         // Rule 4: a ticked language the detector doesn't know makes its answer worthless here.
         let ticked = preferences.reads.filter { $0.scripts.contains(script) }
         if ticked.contains(where: { !isKnownToDetector($0) }) {
-            guard ticked.count == 1 else { return .undecidable }
+            guard ticked.count == 1 else {
+                // Every line was read with the models of all these languages, and one fitted best.
+                let hints = Set(block.lines.map(\.languageHint))
+                guard hints.count == 1, let hint = hints.first ?? nil, ticked.contains(where: { $0.isSameLanguage(as: hint) })
+                else { return .undecidable }
+                return .settled(LanguageGuess(language: hint, confidence: 0.6, origin: .context))
+            }
             return .settled(LanguageGuess(language: ticked[0], confidence: 0.6, origin: .context))
         }
 

@@ -1,0 +1,102 @@
+#if canImport(TesseractRuntime)
+import Foundation
+import HelperCore
+import OCRTesseract
+import OverglossCore
+import OverglossTestSupport
+import TesseractRuntime
+import Testing
+
+/// The helper's reading side without the other process.
+struct InProcessReading: ReadingConnection {
+    let host = ReadingHost { try TesseractReader(name: $0, model: $1) }
+    func loadReadingModel(_ file: FileHandle, id: String) async throws { _ = try host.load(file, id: id).get() }
+    func readLine(_ request: ReadLineRequest, pixels: Data) async throws -> ReadLineResult {
+        try await withCheckedThrowingContinuation { done in host.read(request, pixels: pixels) { done.resume(with: $0) } }
+    }
+    func quit() {}
+}
+
+enum LanguageData {
+    /// Where the language data is, under the names the app gives it. Nothing without OVERGLOSS_READING_DATA.
+    static let folder = ProcessInfo.processInfo.environment["OVERGLOSS_READING_DATA"].map { URL(fileURLWithPath: $0) }
+
+    static func reader() -> TesseractLineReader {
+        let shelf = ReadingShelf()
+        var files: [ReadingData: URL] = [:]
+        for data in ReadingCatalog.measured.map(\.data) + [ReadingCatalog.english] {
+            guard let file = folder?.appendingPathComponent(data.fileName), FileManager.default.fileExists(atPath: file.path) else { continue }
+            files[data] = file
+        }
+        shelf.update(files)
+        return TesseractLineReader(session: ReadingSession(helper: InProcessReading(), shelf: shelf), shelf: shelf)
+    }
+}
+
+/// Finder, router and Tesseract together, with a Vision that sees nothing.
+@Suite("Reading drawn screens", .serialized, .enabled(if: DrawnScreen.canDraw && LanguageData.folder != nil))
+struct WholeReport {
+    private func read(_ screen: DrawnScreen, as languages: [LanguageTag], _ reader: TesseractLineReader) async throws -> [TextLine] {
+        let router = OCRRouter(first: FakeRecognizer(lines: []), reader: reader)
+        let display = DisplayGeometry(id: 1, frame: CGRect(origin: .zero, size: screen.image.size), scale: 1)
+        let image = CapturedImage(source: GrayPixels(image: screen.image), placement: ImagePlacement(display: display))
+        var lines: [TextLine] = []
+        for try await batch in router.recognize(image, hint: languages) { lines += batch.added }
+        return lines
+    }
+
+    @Test("each language read on its own screens")
+    func own() async throws {
+        let reader = LanguageData.reader(), details = ProcessInfo.processInfo.environment["OVERGLOSS_DETAILS"] != nil
+        for (language, screens) in Dictionary(grouping: try DrawnScreen.all(), by: \.language).sorted(by: { $0.key < $1.key }) {
+            let tag = LanguageTag(bcp47: language)
+            guard ReadingCatalog.entry(for: tag) != nil else { continue }
+            var cells: [String] = [], plain = ReadingScore(), mixed = ReadingScore(), strays = 0, slowest = 0.0, lines = 0
+            for screen in screens.sorted(by: { $0.look > $1.look }) {
+                let start = Date()
+                let read = try await read(screen, as: [tag], reader)
+                slowest = max(slowest, Date().timeIntervalSince(start))
+                var one = ReadingScore(), two = ReadingScore()
+                for line in screen.lines {
+                    // "found" says where it is; what stands there counts.
+                    let here = read.filter { $0.box.intersection(line.box).height > line.box.height * 0.5 && $0.box.midX > line.box.minX && $0.box.midX < line.box.maxX }
+                    let got = here.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " ")
+                    if line.kind == "plain" { one.add(line.text, got) } else { two.add(line.text, got) }
+                    if details, ReadingScore.normal(line.text) != ReadingScore.normal(got) { print("WRONG \(language) \(screen.look) \(line.text) | \(got)") }
+                }
+                let stray = read.filter { found in !screen.lines.contains { $0.box.insetBy(dx: -2, dy: -2).intersects(found.box) } }
+                if details { for line in stray { print("JUNK \(language) \(screen.look) \(line.text) \(line.confidence)") } }
+                strays += stray.count
+                lines += screen.lines.count
+                plain = plain + one
+                mixed = mixed + two
+                cells.append("\(screen.look) \(one.text)/\(two.text)")
+            }
+            print("WHOLE \(language) plain \(plain.text) mixed \(mixed.text) numbers \(mixed.rightNumbers)/\(mixed.numbers) junk \(strays) of \(lines) slowest \(String(format: "%.1f", slowest)) s  \(cells.joined(separator: "  "))")
+        }
+    }
+
+    @Test("text in other languages isn't mistaken for a ticked one")
+    func others() async throws {
+        let reader = LanguageData.reader(), screens = try DrawnScreen.all().filter { $0.look == "2x-light" }
+        for entry in ReadingCatalog.offered {
+            var wrong = 0, all = 0, worst: [String] = []
+            for screen in screens where LanguageTag(bcp47: screen.language).scripts.isDisjoint(with: entry.language.scripts) {
+                let read = try await read(screen, as: [entry.language], reader)
+                wrong += read.count
+                all += screen.lines.count
+                worst += read.map { "\($0.text) \($0.confidence)" }
+            }
+            print("OTHERS \(entry.id) \(wrong) of \(all) lines  \(worst.prefix(4))")
+        }
+    }
+}
+
+struct GrayPixels: PixelSource {
+    let image: GrayImage
+    var size: CGSize { image.size }
+    func gray() -> GrayImage? { image }
+    func cropped(to rect: CGRect) -> (any PixelSource)? { image.cropped(to: rect).map(GrayPixels.init) }
+    func patch(in rect: CGRect, maxSide: Int) -> PixelPatch? { nil }
+}
+#endif

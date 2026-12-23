@@ -58,7 +58,7 @@ struct SettingsTests {
             .permissionMissing, .captureFailed, .protectedContent, .noText, .nothingToTranslate, .readingFailed,
             .alreadyInTarget(.english), .unknownSource, .unsupportedPair(from: .korean, to: .english),
             .unsupportedPair(from: nil, to: .english), .pairNotDownloaded(from: .japanese, to: .english),
-            .engineFailed, .badResponse, .cancelled,
+            .engineFailed, .badResponse, .cancelled, .readingDataMissing(.korean, bytes: 1_000_000), .unreadText,
         ]
         #expect(all.allSatisfy { !$0.userMessage.isEmpty && !$0.logCode.isEmpty })
         #expect(Set(all.map(\.logCode)).count == all.count - 1)

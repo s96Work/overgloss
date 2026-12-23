@@ -21,6 +21,8 @@ var targets: [Target] = [
     .testTarget(name: "EgressTests", dependencies: ["Egress"]),
     // What the app and its helper process say to each other, and the helper's work without the model.
     .target(name: "HelperCore"),
+    // Reads what Vision can't. The app's side: language data, and the lines that go to the helper.
+    .target(name: "OCRTesseract", dependencies: ["OverglossCore", "HelperCore"]),
     .target(name: "EngineLlama", dependencies: ["OverglossCore", "HelperCore"]),
     .testTarget(
         name: "EngineLlamaTests",
@@ -29,7 +31,7 @@ var targets: [Target] = [
     .testTarget(name: "CoreTests", dependencies: ["OverglossCore", "OverglossTestSupport"]),
     .testTarget(
         name: "ReadingTests",
-        dependencies: ["OverglossCore", "HelperCore"] + (hasTesseract ? ["TesseractRuntime"] : [])),
+        dependencies: ["OverglossCore", "HelperCore", "OCRTesseract", "Egress", "OverglossTestSupport"] + (hasTesseract ? ["TesseractRuntime"] : [])),
     .testTarget(
         name: "EngineContractTests",
         dependencies: ["OverglossCore", "OverglossTestSupport"]

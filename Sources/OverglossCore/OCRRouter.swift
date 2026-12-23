@@ -1,0 +1,450 @@
+import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+public enum LineReaderState: Sendable, Equatable {
+    /// This reader has nothing for the language.
+    case unsupported
+    /// Its language data isn't here yet.
+    case missing(bytes: Int64)
+    case ready
+}
+
+/// Reads pictures of single lines, in the languages the first recogniser lacks. Tesseract, in the app.
+public protocol LineReading: Sendable {
+    func state(of language: LanguageTag) async -> LineReaderState
+    /// `line` is dark on light. The words come in reading order; none when nothing could be read.
+    func read(_ line: GrayImage, as language: LanguageTag) async throws -> [ReadWord]
+}
+
+/// Reads with Vision first. What Vision missed or can't be trusted with goes line by line to the
+/// readers of the languages the user ticked, and comes as a second batch.
+public struct OCRRouter: TextRecognizing {
+    /// All start values.
+    public struct Rules: Sendable {
+        /// Confident text over this much of a line's width counts as read.
+        public var covered: CGFloat = 0.8
+        /// Below this, on average, a reader's words are thrown away. Weak: some wrong lines score higher.
+        public var minimum = 65.0
+        /// The same when every word is made of the language's own letters. Long words get low marks even
+        /// when they are right, and nonsense mixes letters, digits and signs.
+        public var minimumForCleanWords = 25.0
+        /// So many letters are needed for that. Nonsense comes in short pieces.
+        public var lettersOfCleanWords = 5
+        /// The same where Vision was sure of what it read.
+        public var minimumOverVision = 80.0
+        /// Good enough to try no other script.
+        public var sure = 85.0
+        /// After this many lines like that, weak lines of the same language are believed too.
+        public var strongLines = 3
+        public var linesAtOnce = 4
+        /// After this long, what has been read so far is shown.
+        public var firstResults: Duration = .seconds(2)
+        /// After this long, the rest stays unread.
+        public var limit: Duration = .seconds(15)
+        /// This many unread lines, and more than were read, are worth a message.
+        public var worthMentioning = 2
+
+        public init() {}
+    }
+
+    private let first: any TextRecognizing
+    private let reader: any LineReading
+    private let finder = LineFinder()
+    private let rules: Rules
+
+    public init(first: any TextRecognizing, reader: any LineReading, rules: Rules = Rules()) {
+        self.first = first
+        self.reader = reader
+        self.rules = rules
+    }
+
+    public func supportedLanguages() async -> [LanguageTag] { await first.supportedLanguages() }
+
+    public func recognize(_ image: CapturedImage, hint: [LanguageTag]) -> AsyncThrowingStream<RecognitionBatch, any Error> {
+        AsyncThrowingStream { output in
+            let task = Task {
+                do {
+                    try await run(image, hint) { output.yield($0) }
+                    output.finish()
+                } catch {
+                    output.finish(throwing: OverglossError.wrapping(error, as: .readingFailed))
+                }
+            }
+            output.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: - The process
+
+    private func run(
+        _ image: CapturedImage, _ hint: [LanguageTag], send: @escaping @Sendable (RecognitionBatch) -> Void
+    ) async throws {
+        let known = await first.supportedLanguages()
+        var ready: [LanguageTag] = [], missing: (LanguageTag, Int64)?
+        for language in hint where !known.contains(where: { $0.isSameLanguage(as: language) }) {
+            switch await reader.state(of: language) {
+            case .ready: ready.append(language)
+            case .missing(let bytes): missing = missing ?? (language, bytes)
+            case .unsupported: break
+            }
+        }
+
+        // Finding lines takes much less time than Vision, so it costs nothing.
+        async let search = found(in: image)
+        var lines: [TextLine] = []
+        for try await batch in first.recognize(image, hint: hint) {
+            if ready.isEmpty { send(batch) }
+            lines.removeAll { line in batch.replacedBoxes.contains { $0.overlaps(line.box) } }
+            lines += batch.added
+        }
+        let (gray, boxes) = await search
+        try Task.checkCancellation()
+
+        var plan = ReadingPlan(lines: lines, found: boxes, languages: ready, covered: rules.covered)
+        var unread = plan.pieces.count { $0.isUnread }
+        if let gray, !ready.isEmpty {
+            let shown = plan.takeSure()
+            if !shown.isEmpty { send(RecognitionBatch(added: shown)) }
+            let work = LineWork(reader: reader, languages: ready, rules: rules, readsArabic: hint.contains { $0.languageCode == "ar" })
+            unread = try await read(plan, in: gray, work, send)
+        }
+        let read = lines.count { !$0.isBlank && $0.confidence > 0.9 }
+        guard unread >= rules.worthMentioning, unread > read else { return }
+        if let missing { throw OverglossError.readingDataMissing(missing.0, bytes: missing.1) }
+        if ready.isEmpty { throw OverglossError.unreadText }
+    }
+
+    private func found(in image: CapturedImage) async -> (GrayImage?, [CGRect]) {
+        guard let gray = image.source.gray() else { return (nil, []) }
+        return (gray, finder.lines(in: gray))
+    }
+
+    /// Returns how many pieces nobody could read.
+    private func read(
+        _ plan: ReadingPlan, in gray: GrayImage, _ work: LineWork, _ send: (RecognitionBatch) -> Void
+    ) async throws -> Int {
+        guard !plan.pieces.isEmpty else { return 0 }
+        var delivery = Delivery(plan: plan)
+        let began = ContinuousClock.now
+        var failures = 0
+        try await withThrowingTaskGroup(of: (Int, LineWork.Outcome).self) { group in
+            var next = 0
+            func start(_ index: Int) {
+                let piece = plan.pieces[index]
+                let sureText = piece.sureText.map { plan.lines[$0].text }
+                group.addTask { (index, await work.read(piece.box, in: gray, sureText: sureText)) }
+            }
+            while next < min(rules.linesAtOnce, plan.pieces.count) {
+                start(next)
+                next += 1
+            }
+            var isFirst = true
+            while let (index, outcome) = try await group.next() {
+                try Task.checkCancellation()
+                if case .failed = outcome { failures += 1 }
+                delivery.add(outcome, for: index)
+                let elapsed = ContinuousClock.now - began
+                if next < plan.pieces.count, elapsed < rules.limit {
+                    start(next)
+                    next += 1
+                }
+                if isFirst, elapsed > rules.firstResults {
+                    isFirst = false
+                    if let batch = await delivery.batch(work, isLast: false) { send(batch) }
+                }
+            }
+        }
+        if let batch = await delivery.batch(work, isLast: true) { send(batch) }
+        // The helper is broken, and Vision found nothing either.
+        if failures == plan.pieces.count, plan.lines.allSatisfy(\.isBlank) { throw OverglossError.readingFailed }
+        return delivery.unread
+    }
+}
+
+extension TextLine {
+    var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
+}
+
+/// Which lines are read already, and which have to be read by somebody else.
+struct ReadingPlan: Sendable {
+    struct Piece: Sendable, Equatable {
+        let box: CGRect
+        /// The lines of the first reader in the same place.
+        let lines: [Int]
+        /// The one it was sure of, over the whole piece. It can still be wrong: Hebrew comes back as junk.
+        let sureText: Int?
+        /// Nobody was sure of anything here.
+        let isUnread: Bool
+    }
+
+    let lines: [TextLine]
+    private(set) var pieces: [Piece] = []
+    /// Already sent, by index.
+    private(set) var sent: Set<Int> = []
+
+    init(lines: [TextLine], found: [CGRect], languages: [LanguageTag], covered: CGFloat) {
+        self.lines = lines
+        let scripts = Set(languages.flatMap(\.scripts))
+        // Vision makes up text for Hebrew, now and then with full confidence.
+        let trustsNothing = scripts.contains(.hebrew)
+        let sure = lines.map { !$0.isBlank && $0.confidence > 0.9 }
+        func isShared(_ line: TextLine) -> Bool {
+            guard let script = ScriptProfile(line.text).dominant else { return false }
+            return scripts.contains(script) && script != .latin
+        }
+        var used: Set<Int> = []
+        for box in found {
+            let here = lines.indices.filter { Self.isSameRow(lines[$0].box, box) }
+            guard !here.contains(where: { lines[$0].isVertical }) else { continue }
+            used.formUnion(here)
+            let good = here.filter { sure[$0] }
+            let width = Self.width(of: good.map { lines[$0].box }, within: box)
+            let isRead = width >= covered * box.width
+            if isRead, !languages.isEmpty, trustsNothing || good.contains(where: { isShared(lines[$0]) }) {
+                pieces.append(Piece(box: box, lines: here, sureText: good.first, isUnread: false))
+            } else if !isRead {
+                pieces.append(Piece(box: box, lines: here, sureText: nil, isUnread: good.isEmpty))
+            }
+        }
+        for index in lines.indices where !used.contains(index) && !lines[index].isVertical {
+            let isDoubtful = !sure[index] || isShared(lines[index]) || trustsNothing
+            guard !languages.isEmpty, isDoubtful else { continue }
+            pieces.append(
+                Piece(box: lines[index].box, lines: [index], sureText: sure[index] ? index : nil, isUnread: !sure[index]))
+        }
+        pieces.sort { ($0.box.minY, $0.box.minX) < ($1.box.minY, $1.box.minX) }
+    }
+
+    /// The lines to show right away: everything that isn't going to be read again, and what the first
+    /// reader was sure of in a script none of the others has.
+    mutating func takeSure() -> [TextLine] {
+        let waiting = Set(pieces.filter { piece in
+            guard let sure = piece.sureText else { return true }
+            return ![.latin, .hangul, .kana, .han, .cyrillic, .thai].contains(ScriptProfile(lines[sure].text).dominant)
+        }.flatMap(\.lines))
+        sent = Set(lines.indices.filter { !waiting.contains($0) })
+        return sent.sorted().map { lines[$0] }.filter { !$0.isBlank }
+    }
+
+    static func isSameRow(_ one: CGRect, _ other: CGRect) -> Bool {
+        let shared = one.intersection(other)
+        guard !shared.isNull, shared.width > 1 else { return false }
+        return shared.height >= 0.5 * min(one.height, other.height)
+    }
+
+    private static func width(of boxes: [CGRect], within area: CGRect) -> CGFloat {
+        var end = area.minX, total: CGFloat = 0
+        for box in boxes.sorted(by: { $0.minX < $1.minX }) {
+            let left = max(end, box.minX), right = min(area.maxX, box.maxX)
+            if right > left { total += right - left }
+            end = max(end, right)
+        }
+        return total
+    }
+}
+
+/// Reads one line with whichever language fits, and learns from line to line which one that is.
+actor LineWork {
+    enum Outcome: Sendable {
+        case read(text: String, language: LanguageTag, confidence: Double)
+        /// Too weak by itself, but probably right if most of the picture is in this language.
+        case doubtful(text: String, language: LanguageTag, confidence: Double)
+        /// Read, but it isn't in any of the languages. Holds Latin text and numbers, if there were any.
+        case other(String?)
+        case failed
+    }
+
+    private let reader: any LineReading
+    private let rules: OCRRouter.Rules
+    private let readsArabic: Bool
+    /// Languages with the same script are always compared with each other.
+    private var groups: [[LanguageTag]]
+    private var wins: [[LanguageTag]: Int] = [:]
+    private var totals: [LanguageTag: Double] = [:]
+    private var strong: [LanguageTag: Int] = [:]
+
+    init(reader: any LineReading, languages: [LanguageTag], rules: OCRRouter.Rules, readsArabic: Bool) {
+        self.reader = reader
+        self.rules = rules
+        self.readsArabic = readsArabic
+        var groups: [[LanguageTag]] = []
+        for language in languages {
+            if let same = groups.firstIndex(where: { $0[0].scripts.first == language.scripts.first }) {
+                groups[same].append(language)
+            } else {
+                groups.append([language])
+            }
+        }
+        self.groups = groups
+    }
+
+    /// Of the languages that share a script with this one, the one that fitted all lines so far best.
+    func likeliest(_ language: LanguageTag) -> LanguageTag {
+        let group = groups.first { $0.contains(language) } ?? [language]
+        return group.max { totals[$0, default: 0] < totals[$1, default: 0] } ?? language
+    }
+
+    /// Enough lines were clearly in this language to believe a weak one.
+    func isAtHome(_ language: LanguageTag) -> Bool { strong[language, default: 0] >= rules.strongLines }
+
+    func hasStrongLines(_ language: LanguageTag) -> Bool { strong[language, default: 0] > 0 }
+
+    nonisolated func read(_ box: CGRect, in gray: GrayImage, sureText: String?) async -> Outcome {
+        guard let picture = gray.line(at: box) else { return .other(nil) }
+        var best: (text: String, language: LanguageTag, confidence: Double)?
+        var weak = best, latin: String?
+        var hasAnswer = false
+        for group in await groups {
+            for language in group {
+                guard !Task.isCancelled else { return .failed }
+                guard let words = try? await reader.read(picture, as: language) else { continue }
+                hasAnswer = true
+                let result = Rating(words, language)
+                latin = latin ?? result.latinOnly
+                guard result.ownLetters >= 2 else { continue }
+                guard accepts(result, over: sureText) else {
+                    // Its letters outweigh the Latin ones and the signs.
+                    if sureText == nil, result.isMostlyOwn, result.confidence >= weak?.confidence ?? 0 { weak = (result.text, language, result.confidence) }
+                    continue
+                }
+                await note(result.confidence, language)
+                if result.confidence > best?.confidence ?? 0 { best = (result.text, language, result.confidence) }
+            }
+            if let best, best.confidence >= rules.sure { break }
+        }
+        guard let best else {
+            if let weak { return .doubtful(text: weak.text, language: weak.language, confidence: weak.confidence) }
+            return hasAnswer ? .other(latin) : .failed
+        }
+        await won(best.language)
+        return .read(text: best.text, language: best.language, confidence: best.confidence)
+    }
+
+    private nonisolated func accepts(_ result: Rating, over sureText: String?) -> Bool {
+        guard let sureText else {
+            let isClean = result.isClean && result.ownLetters >= rules.lettersOfCleanWords
+            return result.confidence >= (isClean ? rules.minimumForCleanWords : rules.minimum)
+        }
+        // Good Arabic, for somebody who reads it too, and no letter that only Persian or Urdu has.
+        if readsArabic, ScriptProfile(sureText).dominant == .arabic, !result.text.contains(where: { "ٹڈڑںےہھپچژگیک".contains($0) }) {
+            return false
+        }
+        return result.confidence >= rules.minimumOverVision
+    }
+
+    private func note(_ confidence: Double, _ language: LanguageTag) {
+        totals[language, default: 0] += confidence
+        if confidence >= rules.sure { strong[language, default: 0] += 1 }
+    }
+
+    private func won(_ language: LanguageTag) {
+        guard let index = groups.firstIndex(where: { $0.contains(language) }) else { return }
+        wins[groups[index], default: 0] += 1
+        groups.sort { wins[$0, default: 0] > wins[$1, default: 0] }
+    }
+
+    /// How well a language's reader did.
+    struct Rating {
+        let text: String
+        /// Letters of the language's own script, in words the reader was fairly sure of.
+        let ownLetters: Int
+        /// The average over the words in the language's own script, long ones counting more.
+        let confidence: Double
+        /// Only words of the language, and Latin words and numbers.
+        let isClean: Bool
+        let isMostlyOwn: Bool
+        /// The text when there is nothing of the language in it.
+        let latinOnly: String?
+
+        init(_ words: [ReadWord], _ language: LanguageTag) {
+            text = words.map(\.text).joined(separator: " ")
+            var letters = 0, sum = 0.0, isClean = true
+            for word in words {
+                let profile = ScriptProfile(word.text), own = language.scripts.reduce(0) { $0 + profile.count($1) }
+                letters += own
+                let isOwn = own == profile.letters && own >= 2 && !word.text.unicodeScalars.contains { $0.isASCII && !".,:;?!\"'()-/".unicodeScalars.contains($0) || $0.properties.numericType != nil }
+                if !isOwn, !(LineMerger.isLatinOrNumber(word.text) && word.confidence >= LineMerger.englishMinimum) { isClean = false }
+                sum += Double(own * word.confidence)
+            }
+            ownLetters = letters
+            confidence = letters > 0 ? sum / Double(letters) : 0
+            self.isClean = isClean
+            isMostlyOwn = letters * 2 > text.unicodeScalars.count { !$0.properties.isWhitespace && $0.properties.generalCategory != .nonspacingMark && $0.properties.generalCategory != .spacingMark }
+            let isClear = !words.isEmpty && words.allSatisfy { LineMerger.isLatinOrNumber($0.text) && $0.confidence >= 70 }
+            latinOnly = isClear ? text : nil
+        }
+    }
+}
+
+/// Turns finished pieces into batches, and keeps the first reader's lines that nobody could better.
+private struct Delivery {
+    private var plan: ReadingPlan
+    private var outcomes: [Int: LineWork.Outcome] = [:]
+    private var delivered: Set<Int> = []
+    private var settled: Set<Int>
+
+    init(plan: ReadingPlan) {
+        self.plan = plan
+        settled = plan.sent
+    }
+
+    var unread: Int {
+        plan.pieces.indices.count { index in
+            if delivered.contains(index) { return false }
+            return plan.pieces[index].isUnread
+        }
+    }
+
+    mutating func add(_ outcome: LineWork.Outcome, for index: Int) { outcomes[index] = outcome }
+
+    /// A page in a language nobody can read gives a few lines of nonsense that look right.
+    private mutating func dropStrays(_ work: LineWork) async {
+        var lines: [LanguageTag: [Int]] = [:]
+        for case (let index, .read(_, let language, _)) in outcomes { lines[language, default: []].append(index) }
+        for (language, indices) in lines where indices.count * 4 < outcomes.count && outcomes.count >= 8 {
+            guard await !work.hasStrongLines(language) else { continue }
+            for index in indices where !delivered.contains(index) { outcomes[index] = .other(nil) }
+        }
+    }
+
+    /// Nil when nothing changes.
+    mutating func batch(_ work: LineWork, isLast: Bool) async -> RecognitionBatch? {
+        var added: [TextLine] = [], replaced: [CGRect] = []
+        await dropStrays(work)
+        for (index, outcome) in outcomes.sorted(by: { $0.key < $1.key }) where !delivered.contains(index) {
+            let text: String, language: LanguageTag, confidence: Double
+            switch outcome {
+            case .read(let a, let b, let c): (text, language, confidence) = (a, b, c)
+            case .doubtful(let a, let b, let c):
+                guard await work.isAtHome(b) else { continue }
+                (text, language, confidence) = (a, b, c)
+            case .other, .failed: continue
+            }
+            delivered.insert(index)
+            let box = plan.pieces[index].box
+            replaced.append(box)
+            added.append(
+                TextLine(text: text, box: box, confidence: Float(confidence / 100), languageHint: await work.likeliest(language)))
+        }
+        for line in plan.lines.indices where !settled.contains(line) || !replaced.isEmpty {
+            let pieces = plan.pieces.indices.filter { plan.pieces[$0].lines.contains(line) }
+            guard !pieces.isEmpty, isLast || pieces.allSatisfy({ outcomes[$0] != nil }) else { continue }
+            if pieces.contains(where: { delivered.contains($0) }) {
+                // The line goes. What it held beside the new text, such as the next column in Latin letters, stays.
+                for piece in pieces where !delivered.contains(piece) {
+                    guard case .other(let text?) = outcomes[piece] else { continue }
+                    delivered.insert(piece)
+                    added.append(TextLine(text: text, box: plan.pieces[piece].box, confidence: 0.7))
+                }
+                settled.insert(line)
+            } else if settled.insert(line).inserted, !plan.lines[line].isBlank {
+                added.append(plan.lines[line])
+            }
+        }
+        guard !added.isEmpty else { return nil }
+        return RecognitionBatch(added: added, replacedBoxes: replaced)
+    }
+}

@@ -174,8 +174,11 @@ public actor TranslationCoordinator {
                     job?.lines[image] += batch.added
                     await regroup(number, image: image)
                     await translateWaiting(number, in: &group)
-                case .failure:
-                    job?.readingFailed = true
+                case .failure(let error):
+                    switch error {
+                    case .readingDataMissing, .unreadText: job?.snapshot.readingProblem = error
+                    default: job?.readingFailed = true
+                    }
                 }
             }
             if isCurrent(number) { job?.readingDone = true } else { group.cancelAll() }
@@ -513,10 +516,11 @@ public actor TranslationCoordinator {
         let blocks = snapshot.blocks
         if blocks.isEmpty {
             if readingFailed { return .failed(.readingFailed) }
+            if let problem = snapshot.readingProblem { return .empty(problem) }
             return !snapshot.images.isEmpty && snapshot.images.allSatisfy(\.isSolidBlack)
                 ? .failed(.protectedContent) : .empty(.noText)
         }
-        let hasProblem = readingFailed || blocks.contains { $0.error != nil }
+        let hasProblem = readingFailed || snapshot.problem != nil || blocks.contains { $0.error != nil }
         if blocks.contains(where: { $0.translation != nil }) { return hasProblem ? .partial : .complete }
         if let error = snapshot.problem { return .failed(error) }
         let isInTarget = blocks.contains {

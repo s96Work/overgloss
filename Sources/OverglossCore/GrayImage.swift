@@ -64,6 +64,13 @@ public struct GrayImage: Sendable, Equatable {
         return GrayImage(width: width, height: height, pixels: pixels.map { table[Int($0)] })
     }
 
+    /// One line of text, ready for a reader: a little space around it, dark on white, and twice the size
+    /// unless it is large already. Twice was good for every script; other sizes helped some and harmed others.
+    public func line(at box: CGRect) -> GrayImage? {
+        guard box.height >= 1, let part = cropped(to: box.insetBy(dx: -4, dy: -4)) else { return nil }
+        return part.normalized().scaled(by: min(2, 110 / Double(box.height)), border: 10)
+    }
+
     /// Smoothly resized (Catmull-Rom), with a border in the colour of paper. Expects dark text on white.
     public func scaled(by factor: Double, border: Int = 0) -> GrayImage {
         let innerWidth = max(1, Int((Double(width) * factor).rounded()))
