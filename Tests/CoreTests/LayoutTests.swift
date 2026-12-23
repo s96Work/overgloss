@@ -162,9 +162,34 @@ struct LayoutTests {
             [item(1, "First block with a rather long translation"), item(2, "Second block")],
             originals: originals, canvas: canvas, keeping: second)
         #expect(both.map(\.id) == [1, 2])
-        #expect(both.last == second.first)
+        #expect(both.last?.frame == second.first?.frame)
+        // Two labels of one column share a size, so the first one may have become smaller.
+        #expect(both.first?.fontSize == both.last?.fontSize)
         let changed = planner.plan([item(2, "Other")], originals: originals, canvas: canvas, keeping: second)
         #expect(changed.first?.fullText == "Other")
+    }
+
+    @Test("a short word is not left alone on the last line")
+    func loneWord() throws {
+        let box = CGRect(x: 100, y: 100, width: 206, height: 60)
+        let text = "You need the files once the first time you use it"
+        let plan = try #require(
+            planner.plan([item(1, text)], originals: [original(1, box, line: 20)], canvas: canvas).first)
+        // 20 letters a line at the largest size: the last line would hold "it" alone.
+        #expect(plan.text.hasSuffix("use\u{A0}it"))
+        #expect(plan.text.replacingOccurrences(of: "\u{A0}", with: " ") == text)
+        #expect(plan.fullText == text && !plan.isCut)
+    }
+
+    @Test("a paragraph keeps the original's distance between lines where there is room")
+    func lineSpacing() throws {
+        let lines = (0..<4).map { CGRect(x: 100, y: 100 + CGFloat($0) * 30, width: 300, height: 18) }
+        let box = LayoutPlanner.Original(
+            id: 1, box: lines.dropFirst().reduce(lines[0]) { $0.union($1) }, lineHeight: 18, fontSize: 16, lines: lines)
+        let text = "The file could not be saved to the disk because there is no space left on it any more"
+        let plan = try #require(planner.plan([item(1, text)], originals: [box], canvas: canvas).first)
+        #expect(plan.lineSpacing > 5 && plan.lineSpacing <= 11)
+        #expect(plan.startsAtTop)
     }
 
     @Test("a taller font gets a smaller size")

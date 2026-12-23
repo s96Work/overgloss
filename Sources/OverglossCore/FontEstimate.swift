@@ -1,0 +1,68 @@
+import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// The font size a line was probably drawn in.
+///
+/// The height of an OCR box says little: "Cancel" gets a much flatter box than "Paging" at the same size.
+/// The width of known letters says more.
+public enum FontEstimate {
+    /// Start value. Thickness of the strokes, as a share of the font size, from which text counts as bold.
+    static let boldLatin: CGFloat = 0.125
+    static let boldEastAsian: CGFloat = 0.105
+
+    /// In the same unit as `box`. The box belongs to one line.
+    public static func size(of text: String, box: CGRect, isVertical: Bool = false) -> CGFloat {
+        let length = isVertical ? box.height : box.width, height = isVertical ? box.width : box.height
+        guard let ems = width(of: text), ems > 0.4 else { return height * 0.9 }
+        return min(max(length / ems, height * 0.65), height * 1.15)
+    }
+
+    static func isBold(strokeWidth: CGFloat, fontSize: CGFloat, text: String) -> Bool {
+        guard fontSize > 0 else { return false }
+        let script = ScriptProfile(text).dominant
+        let limit = script == .hangul || script == .han || script == .kana ? boldEastAsian : boldLatin
+        return strokeWidth / fontSize >= limit
+    }
+
+    /// In font sizes, with the proportions of a plain sans serif. Nil for scripts whose letters join or stack.
+    static func width(of text: String) -> CGFloat? {
+        var sum: CGFloat = 0
+        for character in text {
+            guard let scalar = character.unicodeScalars.first else { continue }
+            if let known = widths[character] {
+                sum += known
+                continue
+            }
+            switch TextScript(letter: scalar) {
+            case .han, .kana: sum += 1
+            case .hangul: sum += 0.9
+            case .latin, .greek, .cyrillic, .armenian, .georgian:
+                sum += character.isUppercase ? 0.68 : 0.57
+            case .some: return nil
+            case nil:
+                if character.isWhitespace {
+                    sum += 0.27
+                } else if character.isNumber {
+                    sum += 0.62
+                } else {
+                    // Full-width punctuation such as "。" and "！".
+                    sum += (0x2E80...0xFFEF).contains(scalar.value) ? 1 : 0.4
+                }
+            }
+        }
+        return sum
+    }
+
+    private static let widths: [Character: CGFloat] = {
+        var table: [Character: CGFloat] = [:]
+        for (letters, width) in [
+            ("iljI.,:;'’!|", 0.27), ("ftr()[]-", 0.36), ("mwMW", 0.86), ("scJkzxvy", 0.52), ("?\"“”", 0.46),
+        ] as [(String, CGFloat)] {
+            for letter in letters { table[letter] = width }
+        }
+        return table
+    }()
+}

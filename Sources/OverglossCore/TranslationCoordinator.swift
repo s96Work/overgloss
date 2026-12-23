@@ -220,6 +220,10 @@ public actor TranslationCoordinator {
         let lines = batch.added.map { line in
             var line = line
             if line.colors == nil { line.colors = ColorSampler.colors(of: line.box, in: image.source) }
+            if line.appearance == nil, let colors = line.colors {
+                line.appearance = AppearanceReader.read(
+                    line.box, isVertical: line.isVertical, colors: colors, in: image.source)
+            }
             return line
         }
         return RecognitionBatch(added: lines, replacedBoxes: batch.replacedBoxes)

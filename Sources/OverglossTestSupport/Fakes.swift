@@ -161,22 +161,36 @@ public struct FakePixels: PixelSource {
         let shrink = max(1, max(area.width, area.height) / CGFloat(maxSide))
         let width = max(1, Int(area.width / shrink)), height = max(1, Int(area.height / shrink))
         // Shrinking blends neighbours, as it does in a real picture: thin strokes turn pale.
-        let steps = Int(shrink.rounded(.up)), near = patches.filter { $0.rect.intersects(area) }
+        // So several samples are taken per pixel. Each rectangle is painted over its own samples only.
+        let steps = Int(shrink.rounded(.up)), across = width * steps, down = height * steps
+        let step = shrink / CGFloat(steps)
+        var samples = [Int](repeating: -1, count: across * down)
+        for (index, item) in patches.enumerated() where item.rect.intersects(area) {
+            // Sample i lies at (i + 0.5) * step from the edge of the area.
+            func range(_ low: CGFloat, _ high: CGFloat, _ count: Int) -> Range<Int> {
+                let first = min(count, max(0, Int((low / step - 0.5).rounded(.up))))
+                return first..<max(first, min(count, Int((high / step - 0.5).rounded(.up))))
+            }
+            let columns = range(item.rect.minX - area.minX, item.rect.maxX - area.minX, across)
+            for y in range(item.rect.minY - area.minY, item.rect.maxY - area.minY, down) {
+                for x in columns { samples[y * across + x] = index }
+            }
+        }
         var colors: [PixelColor] = []
+        colors.reserveCapacity(width * height)
+        let count = Double(steps * steps)
         for y in 0..<height {
             for x in 0..<width {
                 var sum = PixelColor.black
-                for step in 0..<(steps * steps) {
-                    let part = CGPoint(
-                        x: (CGFloat(step % steps) + 0.5) / CGFloat(steps), y: (CGFloat(step / steps) + 0.5) / CGFloat(steps))
-                    let point = CGPoint(
-                        x: area.minX + (CGFloat(x) + part.x) * shrink, y: area.minY + (CGFloat(y) + part.y) * shrink)
-                    let color = near.last { $0.rect.contains(point) }?.color ?? base
-                    sum.red += color.red
-                    sum.green += color.green
-                    sum.blue += color.blue
+                for row in 0..<steps {
+                    for column in 0..<steps {
+                        let index = samples[(y * steps + row) * across + x * steps + column]
+                        let color = index < 0 ? base : patches[index].color
+                        sum.red += color.red
+                        sum.green += color.green
+                        sum.blue += color.blue
+                    }
                 }
-                let count = Double(steps * steps)
                 colors.append(PixelColor(red: sum.red / count, green: sum.green / count, blue: sum.blue / count))
             }
         }
@@ -197,9 +211,10 @@ public struct FakeMeasurer: TextMeasuring {
     public var lineHeightFactor: CGFloat
     public init(lineHeightFactor: CGFloat = 1.2) { self.lineHeightFactor = lineHeightFactor }
 
-    public func size(of text: String, fontSize: CGFloat, width: CGFloat) -> CGSize {
+    public func size(of text: String, style: TextStyle, width: CGFloat) -> CGSize {
+        let fontSize = style.fontSize
         func units(_ word: Substring) -> CGFloat {
-            word.reduce(0) { $0 + (($1.unicodeScalars.first?.value ?? 0) >= 0x1100 && $1 != "…" ? 1 : 0.5) } * fontSize
+            word.reduce(0) { $0 + (($1.unicodeScalars.first?.value ?? 0) >= 0x1100 && $1 != "…" ? 1 : 0.5) } * fontSize * (style.isBold ? 1.05 : 1)
         }
         var widest: CGFloat = 0, current: CGFloat = 0, lines: CGFloat = 1
         for word in text.split(separator: " ") {
