@@ -47,9 +47,12 @@ targets += [
     .executableTarget(
         name: "OverglossApp",
         dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress"]),
+    // Shows subtitles for the tests of live mode. Not part of the app.
+    .executableTarget(name: "SubtitlePlayer", path: "Tests/SubtitlePlayer"),
     .testTarget(
         name: "MacTests",
         dependencies: [
+            "SubtitlePlayer",
             "OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "OverglossApp",
             "OverglossTestSupport",
         ],

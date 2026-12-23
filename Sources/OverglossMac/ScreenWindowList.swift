@@ -6,9 +6,16 @@ public enum ScreenWindowList {
     /// Front first, without our own windows, the Dock and the desktop.
     @MainActor
     public static func windows() -> [ScreenWindow] {
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        let displays = DisplayList.frames().keys.map { CGDisplayBounds($0) }
         var apps: [Int32: String?] = [:]
+        return windows(knownApps: &apps)
+    }
+
+    /// Works on any thread. `apps` remembers whose process is whose, for callers that ask again and again.
+    static func windows(knownApps apps: inout [Int32: String?]) -> [ScreenWindow] {
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        var ids = [CGDirectDisplayID](repeating: 0, count: 32), count: UInt32 = 0
+        CGGetActiveDisplayList(32, &ids, &count)
+        let displays = ids.prefix(Int(count)).map { CGDisplayBounds($0) }
         return parse(
             info as? [[String: Any]] ?? [], displays: displays, mainHeight: CGDisplayBounds(CGMainDisplayID()).height,
             ourselves: ProcessInfo.processInfo.processIdentifier

@@ -48,7 +48,7 @@ public actor LiveSession {
     private let recognizer: any TextRecognizing
     private let grouper: BlockGrouper
     private let resolver: LanguageResolver
-    private let router: EngineRouter
+    private var router: EngineRouter
     private let cache: TranslationCache
     private let log: any DiagnosticLogging
     private let patience: Duration
@@ -213,6 +213,9 @@ public actor LiveSession {
     func settleTranslations() async {
         while let job = jobs.first { await job.task.value }
     }
+
+    /// The user changed the order of the engines. What is translated already stays.
+    public func use(_ router: EngineRouter) { self.router = router }
 
     /// New settings: the text on the screen is translated again where they matter.
     public func use(_ preferences: LanguagePreferences) {

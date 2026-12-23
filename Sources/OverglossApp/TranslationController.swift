@@ -196,6 +196,12 @@ final class TranslationController {
         Task { await model.refresh() }
     }
 
+    /// Closes everything.
+    func end() { restart(again: {}, work: {}) }
+
+    /// Live mode couldn't start.
+    func show(_ problem: OverglossError, again: @escaping () -> Void) { restart(again: again) { throw problem } }
+
     /// "Always for this app" takes effect at once.
     private func changeRule(_ app: String, _ edit: (inout AppRule) -> Void) {
         let old = model.settings.appRules.rule(for: app)
