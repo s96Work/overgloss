@@ -14,7 +14,8 @@ final class LivePanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = takesClicks
+        // A shadow would reach into the area, and macOS would draw that part again for every captured frame.
+        hasShadow = false
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         // macOS saves pictures of windows it may restore later.
@@ -151,7 +152,7 @@ struct LiveBadge: View {
         .font(.callout)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .floating(RoundedRectangle(cornerRadius: 10))
+        .floating(RoundedRectangle(cornerRadius: 10), isPlain: true)
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Live area")

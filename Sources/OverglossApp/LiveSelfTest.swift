@@ -13,7 +13,7 @@ private func say(_ line: String) { FileHandle.standardOutput.write(Data("\(line)
 ///
 /// in points from the top left of the main display. It says "FOLLOWING" when the subtitles can start, and
 /// "AT REST" when nothing changes any more. "PAUSED" and "SLOW" tell what the system spends on our windows alone,
-/// and on a capture with one frame a second.
+/// on a capture with one frame a second, and on one without our windows ("BARE").
 @MainActor
 struct LiveSelfTest {
     func run() async -> Bool {
@@ -60,22 +60,28 @@ struct LiveSelfTest {
         try? await Task.sleep(for: .seconds(2))
         say("PAUSED")
         say("paused: processor \(await share(of: 15))% of one core")
-        let capturing = Task {
-            var frames = 0
-            for try await _ in LiveCapture().frames(of: region, maxFPS: 1) { frames += 1 }
-            return frames
-        }
-        try? await Task.sleep(for: .seconds(2))
-        say("SLOW")
-        try? await Task.sleep(for: .seconds(15))
-        capturing.cancel()
-        say("one frame a second: \((try? await capturing.value) ?? 0) frames looked at")
+        await capture(region, maxFPS: 1, as: "SLOW")
         live.stop()
+        await capture(region, maxFPS: 4, as: "BARE")
         let twice = drawn.values.filter { $0 > 1 }.count
         say("\(drawn.count) translations drawn, \(twice) of them twice, \(work.echoes) of our own read, problem \(live.badge.problem?.logCode ?? "none")")
         let passed = count > 0 && isShown && twice == 0 && work.echoes == 0 && idle < 3
         say(passed ? "live self-test passed" : "live self-test FAILED")
         return passed
+    }
+
+    /// Only captures, for the script to measure what the system spends on that.
+    private func capture(_ region: DisplayRegion, maxFPS: Int, as name: String) async {
+        let capturing = Task {
+            var frames = 0
+            for try await _ in LiveCapture().frames(of: region, maxFPS: maxFPS) { frames += 1 }
+            return frames
+        }
+        try? await Task.sleep(for: .seconds(3))
+        say(name)
+        try? await Task.sleep(for: .seconds(15))
+        capturing.cancel()
+        say("\(name): \((try? await capturing.value) ?? 0) frames passed on")
     }
 
     /// The processor time this process uses while we wait, in percent of one core.

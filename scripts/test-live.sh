@@ -61,6 +61,9 @@ if until_says FOLLOWING 300; then
   if until_says "SLOW" 150; then
     before="$(usage)"; sleep 12; compare "$before" "$(usage)" 12 "one frame a second"
   fi
+  if until_says "BARE" 150; then
+    before="$(usage)"; sleep 12; compare "$before" "$(usage)" 12 "a capture without our windows"
+  fi
 fi
 wait $test || failed=1
 before="$(usage)"; sleep 12; compare "$before" "$(usage)" 12 "live mode ended, the last subtitle stays"

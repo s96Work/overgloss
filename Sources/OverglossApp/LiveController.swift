@@ -288,10 +288,7 @@ final class LiveController {
         let place = ToolbarPlacement.frame(size: view.fittingSize, beside: area, in: usable)
         let frame = CGRect(
             x: full.minX + place.minX, y: full.maxY - place.maxY, width: place.width, height: place.height)
-        if panel.frame != frame {
-            panel.setFrame(frame, display: true)
-            panel.invalidateShadow()
-        }
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
 
     // MARK: - Settings and the badge
