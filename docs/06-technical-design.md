@@ -328,12 +328,16 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 
 For each block:
 
-1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, use a blurred patch with a tint.
+1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, a blurred patch with a tint would look better; it is not built.
 2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1.
-3. **Size**: binary search between 60% and 100% of the original height, never under 9 pt.
-4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. After that, cut with "…" and show the full text on hover. (The panel must allow tooltips while the app is inactive, which it always is.)
+3. **Size**: between 60% and 100% of the original's font size, never under 9 pt. The font size comes from the width of the line and its letters; the height of Vision's box depends on which letters are in it (22 to 36 pixels for the same font) and is only a limit.
+   **Siblings share one size.** Labels of the same size in one column or row, such as menu items and table cells, all take the smallest size any of them needs.
+4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. A button's label stays inside the button. After that, cut with "…", show the full text on hover, and open the side panel. (The panel must allow tooltips while the app is inactive, which it always is.)
 5. **Direction**: taken from the script, not a language list, so Pashto, Sindhi, Uyghur, Yiddish and others work too. Vertical originals become horizontal unless the target is Chinese or Japanese. Traditional Mongolian is written vertically and is not offered as a target for now.
-6. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get 20% more height for Thai, Lao, Khmer, Burmese and Tibetan, and 10% for Vietnamese.
+6. **Weight**: strokes much thicker than normal for the font size mean bold. The stroke width is twice the ink's area divided by its outline, from the pixels under the longest line.
+7. **Alignment**: text on a plate with straight edges on all four sides, such as a button, stays centred on it. Otherwise a block follows the edge or the middle it shares with its neighbours. Right-to-left labels in one column share their right edge.
+8. **Last line**: a short word alone on the last line gets a no-break space before it when that costs no size.
+9. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get 20% more height for Thai, Lao, Khmer, Burmese and Tibetan, and 10% for Vietnamese.
 
 Fonts are the system's. They cover Bengali, Arabic, Thai and CJK; check the rest per language.
 

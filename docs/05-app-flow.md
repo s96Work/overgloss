@@ -12,7 +12,7 @@ flowchart TD
     E -- No --> F[Show Settings button and steps]
     F --> R[Check again when the app regains focus]
     R --> E
-    F --> P[Continue without: system picker only]
+    F --> P[Continue without: Apple's window picker]
     P --> G
     G --> H[Download what those languages need, with sizes shown]
     H --> I[Set the shortcut]
@@ -25,7 +25,7 @@ flowchart TD
 - Reading and translating are checked separately. A language may need Apple's pack, a small reading model, the AI model, or a mix.
 - Large downloads continue in the background, and setup can finish without them. The sample then uses a language that is ready, or waits and offers itself when the download ends.
 - Setup asks once whether the app may check for new versions. *Not in phase 1, which has no network code; the question comes with the check in phase 4.*
-- *Continue without: system picker only* comes with window capture in phase 3. Until then, someone who skips the permission can finish setup and try the sample.
+- *Continue without:* someone who skips the permission can finish setup and try the sample. *Pick a Window…* in the menu then opens Apple's own picker. Whether macOS allows that without the permission still has to be tried ([platform notes](03-macos-platform.md#the-screen-recording-permission)).
 - Every step can be skipped and reopened from Settings.
 - macOS may ask to quit and reopen the app after permission is granted. Setup resumes at the same step.
 - The sample image makes the first success independent of what is on screen.
@@ -35,9 +35,9 @@ flowchart TD
 ### Translate an area
 
 1. Press the shortcut (suggested `⌃⌥T`, changeable). The screen freezes and dims.
-2. Drag over the text. `Esc` cancels. `Return` takes the whole display. With the keyboard, an arrow key places an area, arrows move it, `⇧` with arrows resizes it (add `⌥` for single points) and `Return` translates it. `Space` switches to picking a window (phase 3).
+2. Drag over the text. `Esc` cancels. `Return` takes the whole display. With the keyboard, an arrow key places an area, arrows move it, `⇧` with arrows resizes it (add `⌥` for single points) and `Return` translates it. `Space` switches to picking a window and back.
 3. Blocks show a light shimmer, then the translation, in reading order.
-4. A small toolbar shows: *Japanese to English · On-device*, copy (`⌘C`, or `⇧⌘C` for the original), change language, close. The side panel joins it in phase 3.
+4. A small toolbar shows: *Japanese to English · On-device*, copy (`⌘C`, or `⇧⌘C` for the original), show the original, side panel, change language, rules for this app, close.
 5. Close with `Esc`, a click outside, or by scrolling or switching apps or Spaces. After translating a whole display, any click outside the toolbar closes it.
 
 The overlay keeps the frozen picture under the translations. A menu that was open when the shortcut was pressed has closed by then, and the translations would otherwise float over something else.
@@ -46,13 +46,39 @@ The overlay keeps the frozen picture under the translations. A menu that was ope
 
 A second shortcut (suggested `⌃⌥F`) skips the selection. It uses the display under the pointer.
 
+### Translate one window
+
+- A third shortcut (suggested `⌃⌥W`), or *Translate Window* in the menu, takes the front window of the app you are in.
+- Or press `Space` in the area selector. The window under the pointer is tinted; a click translates it. With the keyboard, arrows or `Tab` go through the windows, front first, and `Return` translates.
+- A window behind others is shown whole, over whatever covers it.
+
 ### Read the original again
 
-Hold `⌥` to hide the translation. Release to bring it back. The side panel shows both at once.
+Hold `⌥` to hide all translations. Release to bring them back. `⌥` counts only when no other modifier is held, and after the shortcut's own `⌥` was let go. The eye in the toolbar does the same with a click, and stays.
+
+### Side panel
+
+A list with every translation and its original, in reading order. It opens
+
+- by itself, when a translation has no room on the screen even at 9 pt,
+- with its toolbar button or `⌘F`,
+- always, if you choose *In a side panel* in settings, for everything or for one app. The screen then keeps showing the original.
+
+`⌘F` goes to the search field. It searches both languages and ignores case, accents and full-width forms. Arrow keys move through the rows, `⇧` and `⌘` choose several, and the chosen blocks get a frame on the screen. `⌘C` copies the chosen rows, or everything. The first `Esc` clears the search, the next closes the overlay.
+
+### Always for this app
+
+The window button in the toolbar names the app under the translated area and remembers for it:
+
+- the **source language**. It counts only for text in a script that language uses, so a Korean name in a Japanese app stays Korean. A correction in the toolbar still wins.
+- **where translations are shown**
+- **never translate this app**. Its text is dropped before grouping and never reaches an engine, also when it is part of a larger area. With the window shortcut nothing is captured at all.
+
+Only the app's bundle identifier and these choices are saved. Settings, Overlay lists the rules and removes them.
 
 ### Wrong language detected
 
-Click the source language in the toolbar and choose another. Only the affected blocks are translated again. The choice lasts for this capture unless "Always for this app" is ticked (phase 3).
+Click the source language in the toolbar and choose another. Only the affected blocks are translated again. The choice lasts for this capture. For longer, use *Always for this app*.
 
 ### Live mode (after 1.0)
 
@@ -92,8 +118,10 @@ A new shortcut press in any state cancels the current job and starts again.
 
 | Situation | Message | Action offered |
 |---|---|---|
-| No permission | "Overgloss needs Screen Recording to read this area." | Open Settings |
+| No permission | "Overgloss needs Screen Recording to read this area." | Open Settings; *Pick a Window…* |
 | No text found | "No text found here." | Try again |
+| Only the desktop is open (window shortcut) | "There’s no open window to translate." | Try again |
+| The app has the rule "never" | "You chose never to translate this app." | Change, which opens the rules |
 | All black | "This content is protected and can't be captured." | None |
 | Already in the target language | "This is already in English." | Change target |
 | Language pack missing | "Japanese isn't downloaded yet." | Download; *Use local AI now* if it is ready |
@@ -127,14 +155,15 @@ Rows marked *Cloud* apply only if cloud engines are added after 1.0. Every cloud
 | General | Start at login, new-version check, app language |
 | Languages | Target, languages I read, support level of each, downloads, per-app choices |
 | Engines | Automatic (Apple, or local AI where Apple lacks the pair) or AI for everything; model download, size, remove |
-| Overlay | In place or side panel, font size limits, opacity, peek key |
+| Overlay | In place or side panel; the rules for single apps, each with *Remove* |
 | Shortcuts | Area, display, window |
 | Privacy | What stays on the Mac, clear everything; cloud controls after 1.0 |
 | About | Version, licences, copy diagnostics (shown before copying) |
 
 ## Accessibility
 
-- Overlay text can be read by VoiceOver, block by block in reading order.
-- Contrast of at least 4.5:1 is enforced when picking overlay colours.
-- Reduce Motion replaces the shimmer with a static tint.
-- Every action works from the keyboard; area selection also takes arrow keys.
+- Overlay text can be read by VoiceOver, block by block in reading order: the translation, then the original.
+- Contrast of at least 4.5:1 is enforced when picking overlay colours. With Increase Contrast it is 7:1, or the best the background allows, and panels get a clear border.
+- Reduce Motion replaces the shimmer with a static tint. Nothing else moves.
+- Reduce Transparency gives the toolbar, the side panel and the hints a solid background.
+- Every action works from the keyboard; area and window selection also take arrow keys, and `Tab` reaches the toolbar and the side panel.

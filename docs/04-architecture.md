@@ -71,7 +71,7 @@ Cloud engines, if added after 1.0, would join the translation engines and use th
 | Cache | Avoids translating the same text twice; in memory only | Write to disk |
 | OCR router | Reads with Vision, then Tesseract where Vision failed or can't be trusted | Run models that no ticked language needs |
 | Engine router | Apple if it supports the pair, else the local AI | Move to a less private tier |
-| Layout planner | Works out font size, colour and box for each translation | Draw |
+| Layout planner | Works out font size, weight, alignment, colour and box for each translation | Draw |
 | Egress gateway | Every HTTP request, against a fixed host list | Be bypassed (enforced in CI) |
 
 ## One translation, start to finish

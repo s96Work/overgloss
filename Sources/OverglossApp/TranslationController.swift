@@ -13,7 +13,7 @@ final class TranslationController {
     private var again: () -> Void = {}
     private var startedJobs = 0
 
-    private(set) lazy var overlay = OverlayController(
+    private(set) lazy var overlay: OverlayController = OverlayController(
         actions: OverlayController.Actions(
             retry: { [weak self] in self?.again() },
             download: { [weak self] in self?.download($0) },
