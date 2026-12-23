@@ -12,7 +12,8 @@ private func say(_ line: String) { FileHandle.standardOutput.write(Data("\(line)
 ///     Overgloss --self-test-live <x> <y> <width> <height> <seconds of subtitles>
 ///
 /// in points from the top left of the main display. It says "FOLLOWING" when the subtitles can start, and
-/// "AT REST" when nothing changes any more.
+/// "AT REST" when nothing changes any more. "PAUSED" and "SLOW" tell what the system spends on our windows alone,
+/// and on a capture with one frame a second.
 @MainActor
 struct LiveSelfTest {
     func run() async -> Bool {
@@ -32,11 +33,10 @@ struct LiveSelfTest {
         let live = LiveController(
             model: model, windows: windows, translation: TranslationController(model: model, windows: windows))
         let scale = screen.backingScaleFactor
-        live.follow(
-            DisplayRegion(
-                display: DisplayGeometry(id: id, frame: screen.frame, scale: scale),
-                pixels: CGRect(
-                    x: numbers[0] * scale, y: numbers[1] * scale, width: numbers[2] * scale, height: numbers[3] * scale)))
+        let region = DisplayRegion(
+            display: DisplayGeometry(id: id, frame: screen.frame, scale: scale),
+            pixels: CGRect(x: numbers[0] * scale, y: numbers[1] * scale, width: numbers[2] * scale, height: numbers[3] * scale))
+        live.follow(region)
         guard let canvas = live.canvas else { return false }
         var drawn: [Int: Int] = [:]
         let start = ContinuousClock.now
@@ -58,7 +58,18 @@ struct LiveSelfTest {
         say("nothing changes: processor \(idle)% of one core")
         live.togglePause()
         try? await Task.sleep(for: .seconds(2))
-        say("paused: processor \(await share(of: 10))% of one core")
+        say("PAUSED")
+        say("paused: processor \(await share(of: 15))% of one core")
+        let capturing = Task {
+            var frames = 0
+            for try await _ in LiveCapture().frames(of: region, maxFPS: 1) { frames += 1 }
+            return frames
+        }
+        try? await Task.sleep(for: .seconds(2))
+        say("SLOW")
+        try? await Task.sleep(for: .seconds(15))
+        capturing.cancel()
+        say("one frame a second: \((try? await capturing.value) ?? 0) frames looked at")
         live.stop()
         let twice = drawn.values.filter { $0 > 1 }.count
         say("\(drawn.count) translations drawn, \(twice) of them twice, \(work.echoes) of our own read, problem \(live.badge.problem?.logCode ?? "none")")

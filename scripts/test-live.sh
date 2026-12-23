@@ -55,8 +55,15 @@ if until_says FOLLOWING 300; then
   if until_says "AT REST" 300; then
     before="$(usage)"; sleep 25; compare "$before" "$(usage)" 25 "nothing changes"
   fi
+  if until_says "PAUSED" 100; then
+    before="$(usage)"; sleep 12; compare "$before" "$(usage)" 12 "paused, only our two windows"
+  fi
+  if until_says "SLOW" 150; then
+    before="$(usage)"; sleep 12; compare "$before" "$(usage)" 12 "one frame a second"
+  fi
 fi
 wait $test || failed=1
+before="$(usage)"; sleep 12; compare "$before" "$(usage)" 12 "live mode ended, the last subtitle stays"
 exec 3>&-
 cat "$output"
 exit $failed
