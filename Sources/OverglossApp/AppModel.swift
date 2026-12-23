@@ -45,7 +45,10 @@ final class AppModel {
                 let router = router
                 Task { await coordinator.use(router) }
             }
-            if orderChanged || settings.preferences != oldValue.preferences { Task { await refresh() } }
+            if orderChanged || settings.preferences != oldValue.preferences {
+                Task { await refresh() }
+                languagesChanged()
+            }
         }
     }
 
@@ -70,6 +73,11 @@ final class AppModel {
     @ObservationIgnored let capture: any ScreenCapturing = ScreenCaptureService()
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
         ({}, {}, {})
+    /// For live mode, which goes on while settings change.
+    @ObservationIgnored var languagesChanged: () -> Void = {}
+    @ObservationIgnored var cleared: () async -> Void = {}
+    /// One for everything, so that live mode knows what was translated before.
+    @ObservationIgnored private let cache = TranslationCache()
     @ObservationIgnored private let engine: any TranslationEngine
     @ObservationIgnored private let checkPermission: () -> Bool
     @ObservationIgnored private let recognizer: any TextRecognizing
@@ -96,7 +104,7 @@ final class AppModel {
         let ai = ai ?? LocalAI(helper: helper, chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
         self.ai = ai
         coordinator = Self.makeCoordinator(
-            engines: Self.order(engine, ai.engine, settings.engine), recognizer: recognizer, log: log)
+            engines: Self.order(engine, ai.engine, settings.engine), recognizer: recognizer, log: log, cache: cache)
         ai.onChange = { [weak self] in
             guard let self else { return }
             if self.settings.aiSpeeds != self.ai.speeds { self.settings.aiSpeeds = self.ai.speeds }
@@ -112,7 +120,7 @@ final class AppModel {
         }
     }
 
-    private var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.engine)) }
+    var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.engine)) }
 
     static func makeCoordinator(
         engine: any TranslationEngine, recognizer: any TextRecognizing, log: any DiagnosticLogging
@@ -121,12 +129,20 @@ final class AppModel {
     }
 
     static func makeCoordinator(
-        engines: [any TranslationEngine], recognizer: any TextRecognizing, log: any DiagnosticLogging
+        engines: [any TranslationEngine], recognizer: any TextRecognizing, log: any DiagnosticLogging,
+        cache: TranslationCache = TranslationCache()
     ) -> TranslationCoordinator {
         TranslationCoordinator(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
             resolver: LanguageResolver(detector: SystemLanguageDetector()), router: EngineRouter(order: engines),
-            log: log)
+            cache: cache, log: log)
+    }
+
+    func makeLiveSession() -> LiveSession {
+        LiveSession(
+            recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
+            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: router, cache: cache,
+            preferences: settings.preferences, log: log)
     }
 
     /// The pairs the ticked languages need.
@@ -238,6 +254,8 @@ final class AppModel {
 
     func clearEverything() {
         Task {
+            // Nothing may still be translating when the cache is emptied, or its answer would be remembered.
+            await cleared()
             await coordinator.cancel()
             await coordinator.clearCache()
         }

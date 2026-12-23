@@ -4,14 +4,17 @@ Overgloss reads and translates text on your Mac, with Apple's tools or a local A
 
 ## What the app can see
 
-macOS asks you to allow **Screen Recording**. Overgloss uses it only when you press a shortcut or choose a command in its menu. It takes one picture of your displays, reads the text in the part you choose, and stops. It never records video. It asks for no other permission.
+macOS asks you to allow **Screen Recording**. Overgloss uses it only when you press a shortcut or choose a command in its menu. It takes one picture of your displays, reads the text in the part you choose, and stops. It asks for no other permission.
+
+**Live Area** is the one exception. It takes a picture of the area you choose up to four times a second, for as long as it is on. The area has a border, the menu bar icon is filled, and macOS shows that the screen is being captured. Only the newest pictures are in memory, and each one is dropped when the next comes. No video is ever recorded. It stops when you say so, and pauses while the display sleeps or the screen is locked.
 
 ## What is kept, and for how long
 
 | Data | Where | How long |
 |---|---|---|
-| The picture of your screen | Memory | Until you close the translation |
-| The text and its translation | Memory | Until you close the translation |
+| The picture of your screen | Memory | Until you close the translation. In a live area until the next picture, or until you pause or stop |
+| The text and its translation | Memory | Until you close the translation, or pause or stop the live area |
+| In a live area: the last 200 lines that went away, to recognise them when they come back | Memory | Until you pause or stop |
 | Finished translations, so the same text isn't translated twice | Memory | Until you quit, or press *Forget Now* in Settings |
 | Text you copy | The clipboard, marked so that it isn't sent to your other devices | Until you copy something else. Clipboard managers can see it |
 | Your settings: languages, shortcuts, engine, setup progress, how fast an AI model ran here | The app's preferences | Until you change them |

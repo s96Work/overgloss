@@ -150,8 +150,8 @@ flowchart LR
 
 | Data | Where it lives | How long |
 |---|---|---|
-| Screenshot | Memory | Until OCR ends, or the overlay closes if the background is reused |
-| Text and translations | Memory | Until the overlay closes; the cache is cleared on quit |
+| Screenshot | Memory | Until OCR ends, or the overlay closes if the background is reused. In live mode until the next frame |
+| Text and translations | Memory | Until the overlay closes, or live mode pauses or stops; the cache is cleared on quit |
 | Copied text | Clipboard, marked for this Mac only so it is not sent to the user's other devices | Until something else is copied. Clipboard managers can see it |
 | Settings | App preferences | Until changed |
 | API keys (after 1.0) | Keychain | Until removed |
@@ -224,6 +224,7 @@ overgloss/
     OCRTesseract/         language data and the way to the helper's Tesseract
     EngineCloud/          after 1.0
   Tests/
+    SubtitlePlayer/       a window with changing subtitles, for the tests of live mode
     CoreTests/            fast, run on Linux and macOS
     MacTests/             need a Mac; fixtures are drawn when the tests run
     EgressTests/          downloads from a small server on this computer
@@ -261,7 +262,7 @@ Five reviewers with different specialities read this plan. These are the decisio
 | D10 | No automatic updates before a Developer ID | Sparkle needs library checks turned off, an extra sandbox exception and its own network code, and by default a leaked certificate alone could push an update |
 | D11 | llama.cpp and Tesseract run in a helper process with no network | They are C and C++ code reading untrusted pixels, in an app that can see the screen |
 | D12 | Phase 2 is split: translate into more languages first, then read more scripts | The first half is smaller and useful alone; testers can start sooner |
-| D13 | Live mode moves after 1.0 | It adds no language and delayed all outside testing |
+| D13 | Live mode moves after 1.0. **Changed later: it is part of 1.0 again** | It adds no language and delayed all outside testing. Once phases 1 to 3 were written, nothing had to wait for it any more |
 | D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse. D34 says how it is added |
 | D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone |
 

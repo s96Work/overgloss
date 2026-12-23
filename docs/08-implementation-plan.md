@@ -11,9 +11,9 @@ flowchart LR
     P2a --> Pre([Preview: more languages])
     Pre --> P2b[2b Read more scripts]
     P2b --> P3[3 Better overlay]
-    P3 --> P4[4 Release 1.0]
-    P4 --> P5[5 Live mode]
-    P5 --> P6[6 Later]
+    P3 --> P5[5 Live mode]
+    P5 --> P4[4 Release 1.0]
+    P4 --> P6[6 Later]
 ```
 
 **The smallest useful version is 1b**, because Korean comes first and Apple should handle all of it. Languages Apple lacks, such as Bengali, start working in 2a (translating into them) and 2b (reading them).
@@ -217,7 +217,7 @@ The code for F10 to F12 is written. The "done when" line holds for all 20 made-u
 - [ ] Two displays, a Retina display, a full-screen app
 - [ ] Vertical text, buttons and tables in real apps, instead of ones we drew
 
-**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text. A word that is too long for its button even at 9 pt is drawn over the button's edge, and one that only just fits can cover the button's round corners.
+**Known limits:** text over a busy picture gets a plain patch, not a blurred one. When there is no room beside the area, the side panel covers part of it. Semibold text of 13 pixels can be taken for normal text. A word that is too long for its button even at 9 pt is drawn over the button's edge.
 
 ## Phase 4: release 1.0 (M)
 
@@ -233,7 +233,7 @@ The code for F10 to F12 is written. The "done when" line holds for all 20 made-u
 
 ## Phase 5: live mode (L)
 
-Feature F18. It adds no language, and a free app already does it, so it waits until after 1.0.
+Feature F18. It was planned for after 1.0 and is now part of it, so it comes before phase 4 ([D13](04-architecture.md#changes-made-after-review)).
 
 1. Frame stream, change detection, settling.
 2. Near-match cache and flicker control.
@@ -241,6 +241,57 @@ Feature F18. It adds no language, and a free app already does it, so it waits un
 4. Battery and heat measurements.
 
 **Done when**, over a 10-minute clip with subtitles, no block is redrawn while its source text is unchanged, the overlay never translates itself, and CPU use while nothing changes is under 3% (*target*).
+
+### Status of phase 5
+
+The code for F18 is written. The "done when" line holds in the simulated clip and on the hosted Mac, with the limits below.
+
+**Checked in a simulated clip of ten minutes** (test 42, on Linux and on a Mac): 178 subtitles, 126 chat messages, and the same chat with its lines close together, read by a stand-in that misreads about one line in twelve. Nothing was drawn twice while its text was the same, and nothing of ours was translated. Half of the subtitles were covered within 0.75 s, not counting the time a real reader and engine need.
+
+**Checked once more by somebody else**, with other made-up clips, which are not in the repository: ten minutes each, some with a new subtitle every one to two seconds, one to three lines, three kinds of background.
+
+| | Reader without mistakes | One line in twelve misread | More than one in four |
+|---|---|---|---|
+| Subtitles drawn again, six clips | 0 of 2,262 | 2 of 2,259 | 12 of 2,187 |
+| Old numbers left on the screen, four clips. This reader never gets a digit wrong | 0 | 0 | 0 |
+
+The 2, and about half of the 12, are lines that were missed at first, so that the sentence became a longer one. The others are letters corrected over a moving picture. In a chat with its lines close together, almost half of the messages were drawn again before blocks were kept steady. Twelve simulated hours took no more than 50 MB and grew no list.
+
+**Checked on GitHub's hosted Mac (one display at 1x)**, over the changing subtitles of another program:
+
+- 36 subtitles over a still and a moving picture were each drawn once, with prepared translations. None of our own text was read. They were covered after 1.0 to 3.1 s, half of them within 1.8 s.
+- Clicks reach the program below. The badge and the menu pause, resume and stop. Live mode pauses for sleep; the test posts that message, the Mac didn't sleep.
+- The built and signed app did the same with the real local AI (`scripts/test-live.sh`): 12 subtitles in 48 s. It drew 9, each once. The first 3 were gone before the model had loaded.
+
+**What it costs there**, in percent of one processor core, measured with the built app and the local AI:
+
+| | Our app | WindowServer, which draws all windows for macOS |
+|---|---|---|
+| Nothing changes, 30 s | **0.09%** (target: under 3%) | 6.6% |
+| A new subtitle every 4 s | 24% | 22% |
+| Paused | 0.03% | 0.0% |
+
+The helper with the local AI takes another 119% while subtitles change, because this Mac has no real GPU. WindowServer's 6.6% comes with any capture: one without our windows takes 5.8%. It was about 31% until the badge lost its glass and its shadow ([platform notes](03-macos-platform.md)).
+
+**Not checked by anyone yet:**
+
+- [ ] Any of this on a real Mac: a GPU, a Retina display, two displays, a video in full screen, a browser
+- [ ] Battery and heat over an hour. Step 4 above is only done for processor time
+- [ ] Real sleep, a real lock screen, and ending the capture in the menu bar
+- [ ] Apple Translation in live mode: hosted Macs have no language packs
+- [ ] A language that Tesseract reads, in live mode on a Mac. Only the logic is tested, with a stand-in (test 44)
+- [ ] A protected video. It should show as black, so nothing is translated, and no message says why
+- [ ] VoiceOver with a person
+
+**Known limits:**
+
+- Short subtitles can be missed: up to 3 of 178 in the simulation, more on a slow Mac or while the AI model loads.
+- A line keeps the words of its first reading while its letters stay, so that nothing flickers. If that reading was wrong in a letter, it stays wrong, except over a moving picture, where it can be corrected once and is then drawn again. A wrong number is corrected by the next reading.
+- Two chat messages that come within 2 seconds of each other and stand close together can be taken for one. They then stay one.
+- Text that scrolls all the time, such as the credits of a film, is followed only every half to one and a half seconds, and what comes in at the edge may be drawn twice.
+- When the reader misses one line of two at first, the sentence is drawn again once both are found. A long translation that had grown over a free place is laid out again when text appears there.
+- Over a video, a ticked language that needs Tesseract makes every reading slower. How much isn't measured.
+- The area stays where it is when its window moves. There is one area at a time.
 
 ## Phase 6: later
 

@@ -2,7 +2,7 @@
 
 > **Overgloss** (working name) translates whatever is on your screen. Press a shortcut, pick an area, a window or the whole display, and the translation appears on top of the original text. It detects the source language; you choose the target. For scripts Apple can't read, you also tick the languages you read, once.
 
-Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts) and 3 (better overlay) are written; see the status of [phase 1](08-implementation-plan.md#status-of-phase-1), [2a](08-implementation-plan.md#status-of-phase-2a), [2b](08-implementation-plan.md#status-of-phase-2b) and [3](08-implementation-plan.md#status-of-phase-3). Research date: 22 December 2026.
+Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts), 3 (better overlay) and 5 (live mode) are written; see the status of [phase 1](08-implementation-plan.md#status-of-phase-1), [2a](08-implementation-plan.md#status-of-phase-2a), [2b](08-implementation-plan.md#status-of-phase-2b), [3](08-implementation-plan.md#status-of-phase-3) and [5](08-implementation-plan.md#status-of-phase-5). Research date: 22 December 2026.
 
 ## The plan in one page
 
@@ -14,7 +14,7 @@ Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts) an
 | More languages: translating | **Hy-MT3** running locally through llama.cpp, used when Apple lacks the language. The 7B where the Mac is fast enough, otherwise the 1.8B | Apache 2.0, 102 languages including Bengali. In its maker's tests the 7B scores close to Claude Opus 5.5. |
 | More languages: reading | **Tesseract**, for scripts Apple can't read | Apache 2.0, small models. 13 languages that Apple can’t read pass all our gates on drawn Mac screens, 8 more are usable ([S7](spikes/S7.md)). |
 | Cloud translation | Not in 1.0. Possible later with the user's own key | The on-device engines cover the goal. The analysis is kept for later. |
-| Live mode | After 1.0 | It adds no language, and a free app already has it. |
+| Live mode | In 1.0, for one area at a time | Subtitles and chats change faster than anyone can press a shortcut. It waited only so that it wouldn't delay the rest. |
 | Backend server | None | Nothing for us to store, leak or pay for. |
 | Permission needed | Screen Recording only | No Accessibility, no Full Disk Access. |
 | Signing | One stable self-signed certificate. No notarization, no developer account | Should keep the Screen Recording grant across updates. The [signature part works](spikes/S1.md); the grant itself needs a test on a real Mac. |

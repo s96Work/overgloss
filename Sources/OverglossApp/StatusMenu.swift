@@ -16,19 +16,29 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     private let model: AppModel
     private let actions: Actions
+    private let live: LiveController
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
-    init(model: AppModel, actions: Actions) {
+    init(model: AppModel, live: LiveController, actions: Actions) {
         self.model = model
+        self.live = live
         self.actions = actions
         super.init()
-        let image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: "Overgloss")
-        image?.isTemplate = true
-        item.button?.image = image
-        item.button?.toolTip = "Overgloss"
+        showIcon()
+        live.changed = { [weak self] in self?.showIcon() }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
+    }
+
+    /// Filled while live mode follows an area.
+    private func showIcon() {
+        let words = !live.isRunning ? "Overgloss" : live.isPaused ? "Overgloss, live area paused" : "Overgloss, live area on"
+        let image = NSImage(
+            systemSymbolName: live.isRunning ? "character.bubble.fill" : "character.bubble", accessibilityDescription: words)
+        image?.isTemplate = true
+        item.button?.image = image
+        item.button?.toolTip = words
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -39,6 +49,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if !model.isPermitted {
             menu.addItem(entry("Pick a Window…", #selector(pickContent), nil))
             menu.addItem(entry("Allow Screen Recording…", #selector(openSetup), nil))
+        }
+        menu.addItem(.separator())
+        if live.isRunning {
+            menu.addItem(entry(live.isPaused ? "Resume Live Area" : "Pause Live Area", #selector(pauseLive), nil))
+            menu.addItem(entry("Stop Live Area", #selector(stopLive), nil))
+        } else {
+            menu.addItem(entry("Live Area…", #selector(startLive), nil))
         }
         menu.addItem(.separator())
         menu.addItem(targetMenu())
@@ -96,6 +113,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func translateDisplay() { actions.translateDisplay() }
     @objc private func translateWindow() { actions.translateWindow() }
     @objc private func pickContent() { actions.pickContent() }
+    @objc private func startLive() { live.start() }
+    @objc private func pauseLive() { live.togglePause() }
+    @objc private func stopLive() { live.stop() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openSetup() { actions.openSetup() }
     @objc private func chooseTarget(_ sender: NSMenuItem) {

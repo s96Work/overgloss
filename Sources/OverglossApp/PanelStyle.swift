@@ -3,12 +3,14 @@ import SwiftUI
 /// The look of everything that floats over the screen: toolbar, side panel and hints.
 struct FloatingBackground<S: InsettableShape>: ViewModifier {
     let shape: S
+    /// Glass has to be drawn again whenever something is captured, so live mode's badge does without.
+    var isPlain = false
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         content
-            .background(isOpaque ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial), in: shape)
+            .background(isOpaque || isPlain ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial), in: shape)
             .overlay(
                 shape.strokeBorder(
                     contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.separator),
@@ -17,7 +19,9 @@ struct FloatingBackground<S: InsettableShape>: ViewModifier {
 }
 
 extension View {
-    func floating(_ shape: some InsettableShape) -> some View { modifier(FloatingBackground(shape: shape)) }
+    func floating(_ shape: some InsettableShape, isPlain: Bool = false) -> some View {
+        modifier(FloatingBackground(shape: shape, isPlain: isPlain))
+    }
 }
 
 /// Rows below each other, all as wide as the widest, so that a row can push its last button to the edge.
