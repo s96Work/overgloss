@@ -11,6 +11,8 @@ scripts/check-network.sh   # fails if network code exists outside Sources/Egress
 scripts/deps/build-llama.sh  # once: llama.cpp, for the helper and its tests
 scripts/test-network-check.sh   # tests that check; run it after changing the check
 scripts/build-app.sh       # macOS only: builds dist/Overgloss.app
+scripts/make-dmg.sh        # macOS only: dist/Overgloss-<version>.dmg and its checksum
+scripts/check-dmg.sh <dmg> # mounts it and checks the copy inside
 make test-mac              # on your own Mac: all tests, Apple Translation included
 ```
 
@@ -33,3 +35,7 @@ make test-mac              # on your own Mac: all tests, Apple Translation inclu
 The repository is public. Standard GitHub runners are free, Macs included, but everything in commits, CI logs, artifacts and test pictures can be read by anyone, so nothing personal may appear there.
 
 Build and test on Linux first: it is faster, and it runs on every pull request. The Mac job runs only on pushes to a phase branch that change more than docs. Measuring how well 22 languages are read takes 10 minutes more, so it runs only when reading code changed, or by hand with *measure*. `[no mac]` or `[skip ci]` in a commit message skips it for work in progress. Before a merge, the branch needs a green Mac run of its latest code: a docs-only push after a `[no mac]` commit doesn't start one, so start CI by hand (`workflow_dispatch`). The last commit of a pull request must not have `[skip ci]`: it would skip the Linux checks too.
+
+## Releases
+
+A pushed tag `v<VERSION>` on `main` publishes a release; the steps are in `docs/03-macos-platform.md`. `release.yml` runs by hand as a dry run that publishes nothing. The signing certificate exists only on the owner's Mac: never in the repository, its secrets or CI. Pictures in `docs/images` come from our own Mac tests; look at each one before you commit it.

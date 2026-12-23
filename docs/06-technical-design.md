@@ -360,7 +360,7 @@ Headers: `x-api-key`, `anthropic-version: 2026-10-21`, `content-type: applicatio
 | Another model | Never. We don't send Anthropic's `fallbacks`: the user chose the model |
 | Schema privacy | Anthropic caches the schema, for up to 24 hours. It holds no user text |
 | Retention | Opus 5.6 requires 30-day data retention. An organisation with zero data retention gets a 400 unless Anthropic has approved it. A 400 has no code that says so, and we don't guess from the message: the text names it as a likely reason, and offers Haiku 5.5 |
-| Counting | `CloudUsage`: requests, characters and tokens of this month for each model, from the `usage` in the answer. The estimate uses the prices in [02](02-translation-engines.md#cost), built into the app |
+| Counting | `CloudUsage`: requests, characters and tokens of this month for each model, from the `usage` in the answer. The estimate uses the prices in [02](02-translation-engines.md#cost-of-one-capture), built into the app |
 
 A key that belongs to a whole organisation instead of one workspace also needs an `anthropic-workspace-id` header. We don't support that: use a key made for one workspace.
 
