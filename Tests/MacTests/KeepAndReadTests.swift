@@ -283,7 +283,7 @@ extension WindowTests {
             #expect(press("f", .command, in: panel))
             overlay.sidePanel.selection = [rows[1].id]
             #expect(press("r", .command, in: panel))
-            #expect(speaker.said.last == [rows[1].translation])
+            #expect(speaker.said.last == [rows[1].translation].compactMap(\.self))
             speaker.end()
             #expect(!overlay.speech.isReading, "the end of the text ends it")
 
@@ -312,7 +312,7 @@ extension WindowTests {
                 print("VOICE \(code): \(picker.best(for: LanguageTag(bcp47: code))?.id ?? "none")")
             }
             #expect(voices.allSatisfy { !$0.isPersonal })
-            #expect(voices.filter { $0.id.hasSuffix(".Bells") }.allSatisfy(\.isNovelty))
+            #expect(voices.filter { $0.id.hasSuffix(".Bells") }.allSatisfy { $0.isNovelty })
             guard let voice = picker.best(for: .english) else { return }
             #expect(!voice.isNovelty && voice.quality == voices.filter { $0.language.languageCode == "en" }.map(\.quality).max())
 
