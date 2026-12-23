@@ -45,7 +45,7 @@ The overlay keeps the frozen picture under the translations. A menu that was ope
 
 ### Translate the display
 
-A second shortcut (suggested `⌃⌥F`) skips the selection. It uses the display under the pointer.
+A second shortcut (suggested `⌃⌥F`) skips the selection. It uses the display under the pointer. The Dock is left out: its icons aren't text to read.
 
 The local AI writes word by word, and the overlay shows the words as they come.
 

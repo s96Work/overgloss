@@ -108,6 +108,10 @@ struct AnswerCheckTests {
             ("Monday, 4 May", "יום שני, 4 במאי", "he", true), ("Monday, 4 May", "יום שלישי, 4 במאי", "he", false),
             ("Paid on 2 December", "12월 2일에 결제됨", "ko", true), ("Paid on 2 December", "2월 2일에 결제됨", "ko", false),
             ("Invoice for March", "三月发票", "zh-Hans", true), ("Invoice for March", "四月发票", "zh-Hans", false),
+            // The 1.8B wrote this, and the check didn't know the longer form.
+            ("Tue Sep 8 11:30 PM", "செப்டம்பர் 8, சனிக்கிழமை, இரவு 11:30", "ta", false), ("Tue Sep 8 11:30 PM", "செப்டம்பர் 8, செவ்வாய்க்கிழமை, இரவு 11:30", "ta", true),
+            ("Due Wed 14:00", "புதன்கிழமை 14:00க்கு", "ta", true), ("Due Thu 14:00", "புதன்கிழமை 14:00க்கு", "ta", false),
+            ("Sat 20 Jun", "ஜூன் 20, சனிக்கிழமை", "ta", true), ("20 June", "மே 20", "ta", false), ("20 June", "20 मई", "hi", false), ("20 May", "20 मई", "hi", true),
             // A name we can't find says nothing, and small words aren't names.
             ("Wednesday lunch", "பேரம் மதிய உணவு", "ta", true), ("You may march on", "계속 행진해도 됩니다", "ko", true),
             ("Quarter to three on Wednesday", "Quarta, temos de ter tempo", "pt", true),

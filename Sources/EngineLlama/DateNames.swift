@@ -53,10 +53,11 @@ enum DateNames {
     /// The numbers of the days or months named in `text`.
     static func find(_ names: [Name], in text: String, isExact: Bool) -> Set<Int> {
         var rest = plain(text), found: Set<Int> = []
+        // Literal: otherwise Foundation doesn't find "புதன்" in "புதன்கிழமை", because the next letter joins it.
         // The longest first, and each place only once: "سه‌شنبه" (Tuesday) holds "شنبه" (Saturday).
         for name in names {
             var from = rest.startIndex
-            while let place = rest.range(of: name.text, options: isExact ? [] : .caseInsensitive, range: from..<rest.endIndex) {
+            while let place = rest.range(of: name.text, options: isExact ? .literal : [.literal, .caseInsensitive], range: from..<rest.endIndex) {
                 guard name.stands(at: place, in: rest) else {
                     from = rest.unicodeScalars.index(after: place.lowerBound)
                     continue
@@ -117,9 +118,13 @@ extension DateNames {
                         let text = DateNames.plain(text).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
                         let script = text.unicodeScalars.lazy.compactMap(TextScript.init(letter:)).first
                         let isDense = script == .han || script == .kana || script == .hangul
-                        guard text.unicodeScalars.count >= (isDense ? 2 : length) else { continue }
-                        for text in Set([text, spaced, text.replacingOccurrences(of: " ", with: "")]) where known.insert("\(index) \(text)").inserted {
-                            let isAlphabet = script == .latin || script == .cyrillic || script == .greek
+                        let isAlphabet = script == .latin || script == .cyrillic || script == .greek
+                        // "மே" and "मई" are May, in full.
+                        guard text.unicodeScalars.count >= (isDense || (!isAlphabet && list == full.first) ? 2 : length) else { continue }
+                        var forms: Set = [text, spaced, text.replacingOccurrences(of: " ", with: "")]
+                        // Tamil often adds "day": "சனி" is also "சனிக்கிழமை".
+                        if script == .tamil { forms.formUnion([text + "கிழமை", text + "க்கிழமை"]) }
+                        for text in forms where known.insert("\(index) \(text)").inserted {
                             names.append(Name(text: text, number: index + 1, isLoose: isDense || (!isAlphabet && text.unicodeScalars.count >= 4)))
                         }
                     }
