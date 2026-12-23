@@ -1,120 +1,266 @@
 # 4. Architecture
 
+How Overgloss is built, checked against the code of version 0.9.0. The reasons are in the [decision log](#decision-log), the algorithms in the [technical design](06-technical-design.md), and what the user sees in the [app flow](05-app-flow.md) and the [UI guide](10-ui-ux.md).
+
+- [Principles](#principles)
+- [Targets, and who may import whom](#targets-and-who-may-import-whom)
+- [Processes and their rights](#processes-and-their-rights)
+- [Components](#components)
+- [One translation, start to finish](#one-translation-start-to-finish)
+- [Live mode](#live-mode)
+- [Choosing the reader](#choosing-the-reader) and [choosing the engine](#choosing-the-engine)
+- [Inside the local AI](#inside-the-local-ai)
+- [Privacy boundary](#privacy-boundary)
+- [What is stored](#what-is-stored)
+- [Concurrency](#concurrency)
+- [When something fails](#when-something-fails)
+- [How to add an engine, or a language](#how-to-add-an-engine-or-a-language)
+- [Privacy anyone can check](#privacy-anyone-can-check)
+- [Building and releasing](#building-and-releasing)
+- [Repository layout](#repository-layout)
+- [Decision log](#decision-log)
+
 ## Principles
 
-1. **Private by structure.** Translating makes no network request, because the network code is not in its path and the helper process has no network right.
-2. **A pure core with thin adapters.** Logic has no Apple imports, so it can be tested without a Mac and reused elsewhere.
-3. **Swappable engines.** OCR and translation sit behind protocols.
+1. **Private by structure.** Translating on the Mac makes no network request, because the network code is not in its path and the helper process has no network right.
+2. **A pure core with thin adapters.** Logic has no Apple UI or system imports, so it can be tested without a Mac and reused elsewhere.
+3. **Swappable engines.** Reading and translating sit behind protocols.
 4. **Show something early.** Blocks appear as they are translated.
+5. **Never change where text goes without being asked.** No fallback leads to the cloud.
+
+## Targets, and who may import whom
+
+Everything is one Swift package. An arrow means "imports".
+
+```mermaid
+flowchart LR
+    App["OverglossApp<br/>windows, menu, overlay"]
+    Mac["OverglossMac<br/>capture, Vision, Keychain, shortcuts"]
+    Apple["EngineApple"]
+    Cloud["EngineCloud<br/>Claude: requests and answers"]
+    Llama["EngineLlama<br/>local AI: prompts, checks, XPC client"]
+    Tess["OCRTesseract<br/>language data, lines to read"]
+    Egress["Egress<br/>the only network code"]
+    Core["OverglossCore<br/>pure logic"]
+    HCore["HelperCore<br/>messages, queue, memory"]
+    Helper["Helper<br/>the second process"]
+    LR["LlamaRuntime"] --> LN["LlamaNative, C++"]
+    TR["TesseractRuntime"] --> TN["TesseractNative, C++"]
+
+    App --> Mac & Apple & Cloud & Llama & Tess & Egress & Core & HCore
+    Mac --> Core
+    Apple --> Core
+    Cloud --> Core
+    Llama --> Core & HCore
+    Tess --> Core & HCore
+    Helper --> HCore & LR & TR
+    LR --> HCore
+    TR --> HCore
+```
+
+| Target | What it holds | May import | Builds on Linux |
+|---|---|---|---|
+| `OverglossCore` | All rules: grouping, languages, routing, layout, live mode, glossary, history file, redaction | Foundation, CoreGraphics types | Yes |
+| `HelperCore` | What app and helper say to each other, and the helper's queue, cancelling and memory rules | Foundation | Yes |
+| `Egress` | Downloads, and the one request to Claude | Foundation, CryptoKit | Yes |
+| `EngineCloud` | Writes requests for Claude and reads the answers. It can't send anything | Core | Yes |
+| `EngineLlama` | Models, prompts, answer checks, crash recovery, the XPC client | Core, HelperCore | Yes, without XPC |
+| `OCRTesseract` | The list of reading languages, and the way to the helper's Tesseract | Core, HelperCore | Yes |
+| `EngineApple` | Apple Translation | Core, Translation | No |
+| `OverglossMac` | ScreenCaptureKit, Vision, NaturalLanguage, shortcuts, clipboard, Keychain, voices, text measuring | Core, Apple's frameworks | No |
+| `OverglossApp` | Menu, selector, overlay, live badge, settings, setup, history window. **The only target that imports `Egress`** | Everything but the C++ targets | No |
+| `LlamaNative`, `LlamaRuntime`, `TesseractNative`, `TesseractRuntime` | Our C++ around the two libraries, and the same as Swift classes | HelperCore | Yes, once the libraries are built |
+| `Helper` | `main.swift` of the helper process, and its XPC listener | HelperCore, the two runtimes | No |
+| `OverglossTestSupport` | Fakes, made-up screens and the engine contract. For tests only | Core | Yes |
+
+llama.cpp and Tesseract are optional in `Package.swift`: until `scripts/deps` has built them, everything but the helper builds.
+
+## Processes and their rights
+
+```mermaid
+flowchart LR
+    subgraph A["Overgloss.app, bundle ID app.overgloss.mac"]
+        UI["UI, capture, Vision,<br/>Apple Translation, Keychain,<br/>downloads, cloud requests"]
+    end
+    subgraph H["app.overgloss.mac.helper.xpc"]
+        C["llama.cpp and Tesseract"]
+    end
+    UI -- "XPC: prompts, one line as gray pixels,<br/>open model files" --> C
+    C -- "XPC: text" --> UI
+    UI -- "HTTPS, fixed hosts" --> Net((Internet))
+    C -. "refused by the sandbox" .-x Net
+```
+
+| | App | Helper |
+|---|---|---|
+| App Sandbox | Yes | Yes |
+| Hardened runtime | Yes | Yes |
+| Outgoing network (`network.client`) | Yes, for downloads and the cloud engine | **No** |
+| Incoming network | No | No |
+| Files | Its own container, and files the user picks in a panel (glossary import and export) | None. The app hands over model files that are already open |
+| Screen Recording | Asked for by macOS, given by the user | No |
+| Who can talk to it | Nobody | Only the app it is in |
+| Started by | The user, or at login if switched on | macOS, with the first message. Again after a crash |
+
+`scripts/check-network.sh` checks these rights in every built app. `scripts/test-sandbox.sh` signs a small program with each of the two sets of rights and shows that the helper's can't open a connection.
 
 ## Components
 
 ```mermaid
-flowchart TB
-    subgraph UI["App layer: SwiftUI and AppKit"]
-        Menu[Menu bar and shortcuts]
-        Select[Area selector]
-        Overlay[Overlay and side panel]
-        Settings[Settings and setup]
+flowchart LR
+    subgraph UI["OverglossApp"]
+        Menu["StatusMenu, HotKeyCenter"]
+        Flow["TranslationController"]
+        LiveC["LiveController"]
+        Select["AreaSelector"]
+        Overlay["OverlayController, TranslationCanvas, SidePanel"]
+        Model["AppModel: settings, router, cache"]
     end
-    subgraph Core["OverglossCore: pure Swift, no Apple UI or OS imports"]
-        Coord[Translation coordinator]
-        Group[Block grouper]
-        Lang[Language resolver]
-        Cache[Translation cache]
-        Route[Engine router and privacy policy]
-        Fit[Layout planner]
+    subgraph Core["OverglossCore"]
+        Coord["TranslationCoordinator"]
+        Session["LiveSession"]
+        Group["BlockGrouper"]
+        Lang["LanguageResolver"]
+        Route["EngineRouter, CloudGuard"]
+        Gloss["GlossaryIndex"]
+        Cache["TranslationCache"]
+        Fit["OverlayLayout, LayoutPlanner"]
+        Hist["HistoryStore"]
     end
-    subgraph Mac["OverglossMac: adapters"]
-        Cap[ScreenCaptureKit]
-        OCR[OCR router: Vision, then Tesseract]
-        NL[Language identifier]
-    end
-    subgraph Engines["Translation engines"]
-        Apple[Apple Translation]
-        Claude[Claude, only if turned on]
-    end
-    subgraph Helper["Helper process: no network"]
-        Llama[Hy-MT3 through llama.cpp]
-        Tess[Tesseract]
-    end
-    Down[Downloader and version check]
-    Gate[Egress gateway: the only network code]
-    Net((Internet))
+    Read["OCRRouter: Vision, then Tesseract"]
+    Engines["Engines: Apple, Hy-MT3, Claude"]
 
-    Menu --> Coord
-    Select --> Coord
-    Settings --> Route
-    Coord --> Cap
-    Coord --> OCR
-    Coord --> Group
-    Coord --> Lang
-    Lang --> NL
-    Coord --> Cache
-    Coord --> Route
-    Coord --> Fit
-    Fit --> Overlay
-    Route --> Apple
-    Route --> Llama
-    Route -. selected by the user .-> Claude
-    Claude --> Gate
-    OCR --> Tess
-    Settings --> Down
-    Down --> Gate
-    Gate --> Net
+    Menu --> Flow & LiveC
+    Flow --> Select
+    Flow --> Coord
+    LiveC --> Session
+    Model --> Coord & Session
+    Coord --> Read & Group & Lang & Gloss & Cache & Route
+    Session --> Read & Group & Lang & Gloss & Cache & Route
+    Route --> Engines
+    Flow --> Overlay --> Fit
+    Flow --> Hist
 ```
-
-The cloud engine is one more translation engine behind the same gateway. The router doesn't know it until the user has turned it on and selected it. The coordinator depends on protocols; the arrows to adapters show who is called at run time, not an import.
 
 | Component | Responsibility | Must not |
 |---|---|---|
-| Coordinator | Runs one job from capture to overlay; cancels it when a new one starts | Know which engine is used |
-| Block grouper | Turns OCR lines into paragraphs, labels and columns | Call OCR |
-| Language resolver | Picks a source language per block | Translate |
-| Cache | Avoids translating the same text twice; in memory only | Write to disk |
-| Glossary | Finds the user's own terms in a text, answers whole blocks | Change a sentence after it was translated |
-| History store | The only type that writes screen text to the disk, and only while the history is on | Keep text in memory, or see pictures |
-| OCR router | Reads with Vision, then Tesseract where Vision failed or can't be trusted | Run models that no ticked language needs |
-| Engine router | Apple if it supports the pair, else the local AI | Move to a less private tier |
-| Layout planner | Works out font size, weight, alignment, colour and box for each translation | Draw |
-| Local AI engine | Writes the prompts, checks the answers, tries again once | Know how the model runs, or use the network |
-| Helper process | Loads a model, runs one request at a time, stops it, frees memory | Open files, use the network, know about languages |
-| Egress gateway | Every HTTP request, against a fixed host list | Be bypassed (enforced in CI) |
+| `TranslationController` | From a shortcut to the overlay, and everything its buttons do | Know which engine is used |
+| `TranslationCoordinator` | Runs one job: read, group, find languages, translate. Ends it when a new one starts | Draw, or capture by itself |
+| `LiveSession` | The same for one area that keeps changing | Have a cloud engine |
+| `BlockGrouper` | Turns lines into paragraphs, labels and columns | Read pictures |
+| `LanguageResolver` | Picks a source language for each block | Translate |
+| `TranslationCache` | Avoids translating the same text twice. 2,000 entries, in memory only | Write to disk |
+| `GlossaryIndex` | Finds the user's own terms in a text, and answers whole blocks | Change a sentence after it was translated |
+| `HistoryStore` | The only type that writes screen text to the disk, and only while the history is on | Keep text in memory, or see pictures |
+| `OCRRouter` | Reads with Vision, then with Tesseract where Vision failed or can't be trusted | Run models that no ticked language needs |
+| `EngineRouter` | The first engine, in the user's order, that supports the pair | Move to a less private engine |
+| `CloudGuard` | Keeps a whole capture on the Mac when a listed or unknown window is in it | Guess in favour of sending |
+| `LayoutPlanner` | Works out font size, weight, alignment, colour and box for each translation | Draw |
+| `LlamaEngine` | Writes the prompts, checks the answers, tries again once | Know how the model runs, or use the network |
+| `CloudAccess` | Hands a finished request to the gateway. The only user of `CloudGateway` | See text before secrets were taken out |
+| `Downloader`, `CloudGateway` | Every HTTP request, against fixed lists | Be bypassed (checked in CI) |
 
 ## One translation, start to finish
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant App
+    participant Flow as TranslationController
     participant Capture
-    participant OCR
-    participant Core
+    participant Coord as Coordinator
+    participant OCR as OCRRouter
     participant Engine
     participant Overlay
-    User->>App: Shortcut
-    App->>Capture: Freeze all displays
-    Capture-->>App: Images
-    App->>User: Selection layer
-    User->>App: Drags an area
-    App->>OCR: Cropped image, native pixels
-    OCR-->>Core: Vision's lines and boxes
-    Core->>Core: Group, detect language, check cache
-    Core->>Overlay: Placeholders on each block
-    Core->>Engine: Blocks grouped by language
+    User->>Flow: Shortcut or menu
+    Flow->>Flow: End the job before, close its overlay
+    Flow->>Capture: Take a picture of all displays
+    Capture-->>Flow: Pictures, with the windows in them
+    Flow->>User: Selector over the frozen picture
+    User->>Flow: Drags an area, or picks a window
+    Flow->>Overlay: Open, with the frozen picture
+    Flow->>Coord: Start with the cut-out picture
+    Coord->>OCR: Read
+    OCR-->>Coord: Vision's lines
+    Coord->>Coord: App rules, groups, languages, glossary
+    Coord-->>Overlay: Blocks that wait
+    Coord->>Coord: Cloud allowed? Then route, then cache
+    Coord->>Engine: Blocks of one language pair
     loop As results arrive
-        Engine-->>Core: Block ID and translation
-        Core->>Overlay: Draw this block
+        Engine-->>Coord: Block and its translation
+        Coord-->>Overlay: Draw this block
     end
     opt A ticked language needs Tesseract
-        OCR-->>Core: Second batch, new and replaced lines
-        Core->>Engine: Only the blocks that changed
-        Engine-->>Core: Translations
-        Core->>Overlay: Redraw those blocks
+        OCR-->>Coord: Second batch: new and replaced lines
+        Coord->>Engine: Only the blocks that changed
     end
+    Coord-->>Flow: Finished
+    Flow->>Flow: Into the history, if it is on
     User->>Overlay: Esc, click outside or scroll
-    Overlay->>Core: Discard images and text
+    Overlay->>Coord: Forget pictures and text
 ```
+
+The display shortcut has no selector, and the window shortcut captures one window. A change of target or source language, and a finished download of a translation language, translate the text that was read before again. A new *reading* language reads the picture again.
+
+## Live mode
+
+```mermaid
+flowchart LR
+    S["SCStream, one area,<br/>our own windows left out"] -->|"at most 4 a second"| C{"Pixels look<br/>different?"}
+    C -- No --> S
+    C -- Yes --> W["Wait until it is quiet,<br/>or long enough"]
+    W --> R["Read only the parts<br/>that changed"]
+    R --> M["LiveText: same line as before?<br/>Then keep its words and block"]
+    M --> T["Glossary, cache,<br/>engine on the Mac"]
+    T --> D["Draw finished blocks<br/>in a click-through panel"]
+```
+
+- `LiveController` owns the area, the badge and the reasons to pause: the user, a sleeping display, a locked screen, another user. Pausing ends the capture and forgets the picture and the text.
+- Capture starts only after our panels are on the screen, so that macOS can leave them out. When it can't, the stream throws and nothing is captured.
+- With nothing due, no timer runs. While nothing on the screen changes, the app took 0.09% of a processor core on GitHub's hosted Mac.
+- The app gives `LiveSession` a router without the cloud engine, and `LiveSession` removes one if it gets it.
+- The cache is shared with one-shot translations. The history is not used.
+
+The rules for settling, matching lines and flicker are in the [technical design](06-technical-design.md#live-mode).
+
+## Choosing the reader
+
+```mermaid
+flowchart TD
+    P["Picture"] --> V["Vision reads all of it"]
+    P --> L["LineFinder: where are lines?"]
+    V --> Q{"A ticked language that<br/>Vision doesn't know?"}
+    Q -- No --> G["Use Vision's lines"]
+    Q -- "Yes, data is here" --> X["Lines Vision missed,<br/>wasn't sure of, or can't be trusted with"]
+    L --> X
+    X --> T["Tesseract, line by line:<br/>the language's model and the English one"]
+    T --> K["Merge the words, keep only<br/>what is sure enough"]
+    K --> G
+    Q -- "Yes, data is missing" --> H{"Several lines<br/>still unread?"}
+    H -- Yes --> O["Offer the download"]
+    H -- No --> G
+```
+
+The first results of Tesseract are sent after 2 seconds, and what isn't read after 15 seconds stays unread (both are start values). If more lines stay unread than were read, and no ticked language explains it, the overlay offers *Add a Language*.
+
+## Choosing the engine
+
+```mermaid
+flowchart TD
+    B["Blocks of one language pair"] --> C0{"Cloud engine on<br/>and selected?"}
+    C0 -- No --> L["The Mac's engines"]
+    C0 -- Yes --> C1{"CloudGuard: a listed or<br/>unknown window in the picture,<br/>or Translate on This Mac?"}
+    C1 -- Yes --> L
+    C1 -- No --> CL["Claude"]
+    L --> O{"Order"}
+    O -- "Automatic" --> A["Apple, then Hy-MT3"]
+    O -- "AI for everything" --> HF["Hy-MT3, then Apple"]
+    A & HF --> R{"First engine that<br/>supports the pair"}
+    R -- Ready --> E["Translate"]
+    R -- "Needs a download" --> D["Offer it. If the other engine<br/>is ready: Use it now, for this capture"]
+    R -- None --> N["Say that the pair isn't possible"]
+```
+
+An engine that lacks only a download still comes first ([D15](#changes-made-after-review)): skipping it would change the engine without telling anyone. A failure of Claude never leads to another engine by itself.
 
 ## Inside the local AI
 
@@ -146,36 +292,46 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph Local["On the Mac"]
-        Shot[Screenshot] --> Text[Recognised text]
+        Shot[Picture of the screen] --> Text[Recognised text]
         Text --> AppleT[Apple Translation]
-        Text --> HyT[Hy-MT3]
+        Text --> HyT[Hy-MT3 in the helper]
+        Text --> CG{"CloudGuard"}
+        CG --> Red["Redactor takes out<br/>keys, card numbers, emails"]
     end
-    Text -. "only if turned on, after blocklist and redaction" .-> CloudT[Anthropic]
+    Red -. "only if turned on and selected" .-> CloudT["api.anthropic.com"]
 ```
-
-| Data | Where it lives | How long |
-|---|---|---|
-| Screenshot | Memory | Until OCR ends, or the overlay closes if the background is reused. In live mode until the next frame |
-| Text and translations | Memory | Until the overlay closes, or live mode pauses or stops; the cache is cleared on quit |
-| Copied text | Clipboard, marked for this Mac only so it is not sent to the user's other devices | Until something else is copied. Clipboard managers can see it |
-| Settings and glossary | App preferences | Until changed |
-| The user's Claude key | Login keychain; in memory after its first use | Until removed, which turns the engine off |
-| Text sent to Claude, only if turned on | At Anthropic | Opus 5.6: up to 30 days. Haiku 5.5: not kept by default. Longer by law or when flagged |
-| What was sent this month: requests, characters, tokens | App preferences, numbers only | Until the next month |
-| History | Nowhere by default. If switched on: text only, in `History.noindex/history.jsonl` in the app's container, mode 0600, left out of backups and Spotlight | 1, 7, 30 or 90 days, as the user sets |
-| Diagnostics | Local log: timings, counts and error codes, **never content** | 7 days |
-
-macOS may move any memory to its swap file. We can't prevent that.
 
 ### Network requests the app can ever make
 
-| Request | When |
-|---|---|
-| Model download (AI models, and language data for reading) | User clicks Download or Resume; file verified by SHA-256 |
-| New-version check | Only if the user agrees during setup |
-| `api.anthropic.com`, `POST /v1/messages` | The cloud engine is on and selected, and the user translates an area or tries a key |
+| What | To | When | What goes out |
+|---|---|---|---|
+| AI model | `huggingface.co`, which may pass on to `*.hf.co` or `*.huggingface.co` | The user presses *Download* or *Resume* | The address of the file |
+| Data for a reading language | `raw.githubusercontent.com` | The same | The address of the file, so also which language |
+| Translation with Claude | `api.anthropic.com`, `POST /v1/messages` only | The cloud engine is on and selected, and the user translates or tries a key | The text of the capture without the secrets we find, matching glossary entries, both languages, the key |
 
-Apple's language downloads are made by macOS, not by us. Apple may also collect our bundle ID and the language pair, never the text. [P]
+- `Sources/Egress/EgressPolicy.swift` holds the hosts. A redirect can't add one. Every download has a fixed SHA-256 checksum.
+- Three files of the app use `Egress`: `LocalAI.swift` and `ReadingLibrary.swift` for downloads, and `CloudAccess.swift` for Claude.
+- Links open in the browser, and only when clicked: the source code and *Report a Problem* on `github.com`, and two pages on `platform.claude.com`. No link carries any data in its address.
+- macOS downloads Apple's translation languages itself. Apple may collect our bundle ID and the language pair, never the text. [P]
+- **There is no check for new versions**, no analytics and no crash upload.
+
+## What is stored
+
+| Data | Where | Rights and protection | How long |
+|---|---|---|---|
+| Picture of the screen | Memory of the app; single lines in the helper | | Until the overlay closes. In live mode until the next one |
+| Text and translations | Memory | | Until the overlay closes, or live mode pauses or stops |
+| Finished translations (cache) | Memory, up to 2,000 | | Until the app quits, or *Forget Now* |
+| Copied text | Clipboard, marked for this Mac only | Clipboard managers can see it | Until something else is copied |
+| Settings, glossary, app rules, count of cloud use | App preferences, under the key `settings` | In the app's container | Until changed |
+| The user's Claude key | Login keychain, service `app.overgloss.mac.claude` | Never synced. macOS lets the app read it by its signature | Until removed, which turns the engine off |
+| History, only when on | `Application Support/Overgloss/History.noindex/history.jsonl` | Mode 0600, left out of backups and Spotlight, not encrypted by us | 1, 7, 30 or 90 days, at most 5 MB |
+| AI models | `Application Support/Overgloss/Models` | Checked by SHA-256, left out of backups | Until removed |
+| Reading languages | `Application Support/Overgloss/Reading` | The same | Until removed |
+| Diagnostics | The macOS log (subsystem `app.overgloss.mac`), and the last 200 lines in memory | Counts, times and codes. The type has no room for text | macOS decides, usually some days |
+| Text sent to Claude | At Anthropic | | Opus 5.6: up to 30 days. Haiku 5.5: not kept by default. Longer by law or when flagged |
+
+`Application Support` is the one in the app's container: `~/Library/Containers/app.overgloss.mac/Data/Library/Application Support`. macOS may move any memory to its swap file. We can't prevent that. The [setup guide](11-setup.md#remove-everything) says how to delete all of it.
 
 ### Threats considered
 
@@ -188,12 +344,58 @@ Apple's language downloads are made by macOS, not by us. Apple may also collect 
 | Screen text gives orders to Claude | It has no tools, the text is data in the message and never in the instructions, the answer has a fixed shape, and it passes the same checks as the local AI's |
 | A large bill | At most 10,000 characters a request, one repeat at most, a count and an estimate in Settings, advice to set a limit at Anthropic |
 | Tampered model file | Pinned address and checksum |
-| Fake new version | Certificate kept offline, releases signed by hand. The app never installs anything itself |
+| Fake new version | The app never looks for, loads or installs a new version. Each disk image has a checksum and GitHub's signed statement of which commit it was built from. A certificate, if the owner uses one, never leaves their Mac |
 | The key leaks through logs, errors or settings | A key type that prints as `<redacted>`, has no parts to look into and can't be encoded, plus tests. Error texts of the service are never shown or logged |
 | Somebody reads the history file | Off by default, a file only this user can read, inside the app's container, expiry, text only. The settings say that passwords can't be recognised. **What remains**: anyone who can use the account can read it; it is not encrypted, because the key would have to lie beside it |
 | A bug writes screen text while the history is off | One type writes, it checks the switch with every entry, and tests look for the file and for writing code anywhere else |
 | A voice sends the text somewhere | Only Apple's own voices. Apple allows speech extensions of other apps no network, but the text would still pass through somebody else's code |
 | Another app reads our overlay | Not preventable: anything with screen permission sees the screen |
+
+## Concurrency
+
+| Who | Runs on | Guards |
+|---|---|---|
+| Windows, menu, overlay, `AppModel` | The main actor | Everything the user sees |
+| `TranslationCoordinator` | An actor of its own | The current job. Each has a number, and results of an older number are dropped |
+| `LiveSession` | An actor | The text of the live area. Its `age` goes up when everything is forgotten, so a late reading knows that it is late |
+| `TranslationCache`, `ModelSession`, `ReadingSession`, `AppleSessions` | Actors | The cache, the helper's model, the reading data, Apple's sessions |
+| `HistoryStore` | A lock, called away from the main thread | The file, also against a second copy of the app |
+| `ModelHost` in the helper | One queue | One request to the model at a time |
+| `ReadingHost` in the helper | Up to four threads | Lines are read at the same time, also while the model writes |
+
+**Cancelling.** Closing the overlay cancels the job's task. That ends the streams of the reader and of the engine: Vision and Apple stop when they next look, the helper is told and stops at its next word, and a request to Claude is closed. The coordinator doesn't wait for any of them, because a late result has an old number.
+
+**Time limits.** An engine that gives no sign of life for 60 seconds counts as failed. The helper is ended when it says nothing for 60 seconds, or needs more than 120 seconds to load a model.
+
+## When something fails
+
+- Every problem is an `OverglossError`. It has a sentence for the user, at most one suggested action, and a code for the log. It never holds the text of another error, because that could quote the screen.
+- **One block fails:** the original stays, the others are shown, and the toolbar says so.
+- **A whole step fails:** the message is shown with its action. The [app flow](05-app-flow.md#when-something-goes-wrong) lists all of them.
+- **The helper crashes:** macOS starts a new one, and the request is repeated once. A second crash is probably caused by this text, so it counts as failed.
+- **Little memory:** at a warning the helper frees the model after 5 seconds without work. In an emergency it stops and frees it at once, and the app offers the smaller model if it has one.
+- **Apple Translation fails for one text of a batch:** the rest are tried one at a time.
+- **Claude fails:** the reason is shown, always with *Translate on This Mac*.
+
+## How to add an engine, or a language
+
+**A translation engine**
+
+1. Make a target that imports `OverglossCore`, with a type that follows `TranslationEngine`: its ID, `privacy`, a `version` that changes when results may change, `support` and `translate`.
+2. Run `EngineContract` from `OverglossTestSupport` against it. It holds the rules every engine follows, such as leaving out a block that fails, and stopping when nobody listens.
+3. Add its ID and name to `EngineID`, and put it into the order in `AppModel`.
+4. If it needs the network: it may only *write* requests. Sending goes through `Egress`, with a policy of its own, a line in `scripts/check-network.sh`, a row in [PRIVACY.md](../PRIVACY.md) and in the table above, consent before it can be turned on, and `privacy` set to `.cloud`. Live mode must not get it.
+
+**A language to translate**
+
+- Apple's languages are asked from macOS while the app runs, so a new one appears by itself.
+- For the local AI, add the code and the name the model knows to `HyLanguages.swift`.
+- Check that its letters have room: `OverlayText.extraRoom` and the test "what is drawn stays inside what was measured".
+
+**A language to read**
+
+- Vision's languages are asked from macOS too.
+- For Tesseract, add an entry to `ReadingCatalog.measured` with the file's size and checksum, sentences in `Tests/Fixtures/scripts.tsv` and `scripts-check.tsv`, and the script to `TextScript` if it is new. Measure it on drawn screens. It is offered only if it reaches a level. The steps are in [language support](09-language-support.md#adding-a-language).
 
 ## Privacy anyone can check
 
@@ -202,6 +404,7 @@ The app is open source so that its privacy claims can be tested, not just believ
 | What we publish | What it lets people check |
 |---|---|
 | All source code, and the exact commit of each release | What the app does |
+| GitHub's signed statement about each disk image (`gh attestation verify`) | That this file was made by our workflow from that commit |
 | Build steps that need only Xcode and a free certificate | They can run their own copy, and skip the Gatekeeper warning |
 | `PRIVACY.md`: every request the app can make, and what is stored | Our promise, in plain words |
 | The CI check that finds network code outside one folder | The promise is enforced |
@@ -209,43 +412,51 @@ The app is open source so that its privacy claims can be tested, not just believ
 | `SECURITY.md` | How to report a problem privately |
 | Exact versions, addresses and checksums of every model and library | Nothing was swapped |
 
-- No analytics and no crash uploads, ever. Users may choose to attach a report themselves.
+- No analytics and no crash uploads, ever. *Report a Problem* shows a report to copy, and sends nothing.
 - We don't promise that a self-built copy matches the released one byte for byte, because signatures differ.
-- Issue templates warn people **not to post screenshots of private content**.
-- The signing certificate is never in the repository, its secrets or CI.
+- The issue template warns people **not to post pictures of private content**.
+- A signing certificate is never in the repository, its secrets or CI.
+
+## Building and releasing
+
+```mermaid
+flowchart LR
+    Tag["Tag v0.9.0 on main"] --> Check["Check, on Linux:<br/>tag = VERSION, commit on main,<br/>notes and changelog exist"]
+    Check --> Build["Build, on macOS:<br/>app, self-test, sandbox test,<br/>disk image, checks of the copy inside"]
+    Build --> Pub["Publish, on Linux:<br/>attestation, draft release,<br/>upload, compare, publish"]
+```
+
+- `.github/workflows/release.yml` does this. Only the last job may write, and it runs none of our build scripts. Actions are pinned to full commit IDs, and there are no secrets.
+- Everything that isn't a pushed tag is a dry run that ends before *Publish*.
+- A run can be started again at any time. A draft left by an earlier run is replaced; a published release is never changed.
+- The app built there has only an ad-hoc signature. What that means, and how the owner can sign with a certificate, is in the [platform notes](03-macos-platform.md#release-steps).
 
 ## Repository layout
 
 ```text
 overgloss/
-  docs/
+  README.md, PRIVACY.md, SECURITY.md, CHANGELOG.md, VERSION
   Package.swift           everything is a Swift package; there is no Xcode project
-  Resources/              Info.plist, entitlements, icon
-  scripts/                build and sign the app, make the certificate, network check
-  Sources/
-    OverglossCore/        pure logic, builds on Linux
-    OverglossMac/         capture, Vision, language tools, shortcuts, clipboard
-    OverglossApp/         menu bar item, area selector, overlay, setup, settings
-    EngineApple/
-    OverglossTestSupport/ fakes and the engine contract, used by tests only
-    EngineLlama/          the local AI, seen from the app: models, prompts, answer checks, XPC client
-    HelperCore/           what app and helper say to each other, and the helper's work without llama.cpp
-    LlamaNative/          the C++ around llama.cpp
-    LlamaRuntime/         the same as a Swift class
-    Helper/               the no-network process; llama.cpp and Tesseract run here
-    Egress/               the only network code: downloads, and requests to Claude
-    OCRTesseract/         language data and the way to the helper's Tesseract
-    EngineCloud/          Claude: the request, its answer, errors. No network code
+  Resources/              Info.plist files, entitlements, icon, licence texts
+  scripts/                build and sign the app, disk image, certificate, checks
+    deps/                 build llama.cpp and Tesseract from pinned sources
+  Sources/                see the table of targets above
   Tests/
-    SubtitlePlayer/       a window with changing subtitles, for the tests of live mode
-    CoreTests/            fast, run on Linux and macOS
-    MacTests/             need a Mac; fixtures are drawn when the tests run
-    EgressTests/          downloads from a small server on this computer
+    CoreTests/            the rules; fast, run on Linux and macOS
+    EgressTests/          downloads and the gateway, against a small server on this computer
+    EngineCloudTests/     Claude's requests and answers, with a stand-in
+    EngineContractTests/  the rules every engine follows
+    EngineLlamaTests/     prompts and checks; the real model when it is there
     HelperTests/          the helper's work, and llama.cpp with a tiny model made by the test
-    EngineLlamaTests/     prompts, checks, the engine contract; the real model when it is there
+    ReadingTests/         Tesseract, the line finder, the measurements in 22 languages
+    MacTests/             need a Mac: real windows, keys, pictures, capture
+    SubtitlePlayer/       a window with changing subtitles, for the tests of live mode
+    Fixtures/             sentences and made-up screens
+  docs/                   these pages, release notes, pictures of our own test windows
   tools/
-    spikes/               throwaway experiments
+    spikes/               the experiments of phase 0
     quality/              Python scripts for accuracy reports
+  .github/                workflows and the issue template
 ```
 
 ## Decision log
@@ -334,6 +545,17 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D47 | Live mode has no cloud engine: the app gives it a router without one, and `LiveSession` removes one it is given | A stream of text would cost money and send whatever comes by. What it doesn't have, it can't use by mistake |
 | D48 | `EngineCloud` writes requests but can't send them; `CloudAccess` in the app hands them to the gateway | The rule stays: only `Egress` has network code, and only the app imports it |
 | D49 | No fallback to another Claude model when one declines | The user chose the model, its price and how long it keeps text |
+
+### Changes made for the release
+
+| # | Decision | Why |
+|---|---|---|
+| D50 | The first release is 0.9.0, not 1.0 | Nobody has used it on a real Mac yet. 1.0 needs 10 to 20 testers over 14 days ([plan](08-implementation-plan.md#phase-4-release)) |
+| D51 | Releases are built on GitHub from a tag, with an ad-hoc signature and a build attestation | Anyone can check which commit a file came from, and no secret is kept anywhere. The price: macOS forgets the Screen Recording permission with every update. A certificate would fix that, but whoever has it can make an app that inherits the permission, so it never goes to GitHub ([ways out](03-macos-platform.md#release-steps)) |
+| D52 | No check for new versions | The app makes no request that nobody asked for. GitHub can tell people about releases |
+| D53 | No Homebrew tap for now | It needs a repository of its own, and an update of it with every release. The official Homebrew refuses apps that aren't notarized |
+| D54 | *Report a Problem* shows a report to copy, and opens a fixed page. Nothing is filled in for the user | An address with the report in it would send it to GitHub before the user has decided to |
+| D55 | Korean lines break at spaces, with `lineBreakStrategy` in the overlay and word joiners in SwiftUI lists | macOS breaks between any two Korean letters by default, which reads badly. SwiftUI has no setting for it |
 
 ### D1: why not Vue and Tauri, given your stack?
 
