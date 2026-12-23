@@ -154,9 +154,10 @@ struct ModelHostTests {
     @Test("an idle model is released, a used one stays")
     func idle() async throws {
         let closed = Counter()
-        let host = ModelHost(times: times(idle: .milliseconds(1500))) { _, _ in SlowModel(length: 2) { closed.up() } }
+        let host = ModelHost(times: times(idle: .milliseconds(3500))) { _, _ in SlowModel(length: 2) { closed.up() } }
         _ = await host.load("a")
-        for _ in 0..<4 {
+        // Longer than the idle time in all. A pause can take much longer than it says while other tests compute.
+        for _ in 0..<8 {
             try await Task.sleep(for: .milliseconds(500))
             #expect((try? await host.generate().get()) != nil)
         }

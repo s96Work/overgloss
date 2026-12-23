@@ -48,11 +48,26 @@ struct FixtureLayoutTests {
         }
     }
 
+    /// Reading a screen takes most of the time, and the tests with a clock wait for the same processors.
+    private actor Screens {
+        private var known: [String: (CapturedImage, JobSnapshot?)] = [:]
+
+        func screen(_ fixture: ScreenFixture) async -> (CapturedImage, JobSnapshot?) {
+            let name = "\(fixture.name) \(fixture.isDark)"
+            if let screen = known[name] { return screen }
+            let boxes = boxes(fixture), image = picture(fixture, boxes)
+            let screen = (image, await fixture.run(image, lines: fixture.lines(boxes)))
+            known[name] = screen
+            return screen
+        }
+    }
+    private static let screens = Screens()
+
     static func layout(_ look: Look, rules: LayoutPlanner.Rules = .init()) async throws
         -> (plan: [PlannedBlock], blocks: [BlockState], placement: ImagePlacement)
     {
-        let boxes = boxes(look.fixture), image = picture(look.fixture, boxes)
-        let snapshot = try #require(await look.fixture.run(image, lines: look.fixture.lines(boxes)))
+        let (image, result) = await screens.screen(look.fixture)
+        let snapshot = try #require(result)
         #expect(snapshot.phase.isFinished && snapshot.blocks.contains { $0.translation != nil })
         let area = CGRect(origin: .zero, size: look.fixture.size)
         let layout = OverlayLayout(measurer: FakeMeasurer(lineHeightFactor: look.lineHeight), rules: rules)
