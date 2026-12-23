@@ -7,7 +7,10 @@ import SwiftUI
 @MainActor
 enum AppNames {
     static func name(of app: String) -> String {
-        guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else { return app }
+        guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else {
+            // On the list from the start, so it needs a name also where it isn't installed.
+            return app == "com.apple.MobileSMS" ? "Messages" : app
+        }
         let name = FileManager.default.displayName(atPath: place.path)
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }

@@ -89,6 +89,7 @@ struct ModelRow: View {
 
 struct EngineSettings: View {
     let model: AppModel
+    @State private var isSettingUpCloud = false
 
     var body: some View {
         @Bindable var model = model
@@ -126,9 +127,10 @@ struct EngineSettings: View {
                 }
                 .foregroundStyle(.secondary)
             }
-            if !model.settings.cloud.isOn { CloudOffer(model: model) }
+            if !model.settings.cloud.isOn { CloudOffer(model: model, isSettingUp: $isSettingUpCloud) }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $isSettingUpCloud) { CloudSetupView(model: model) }
     }
 }
 

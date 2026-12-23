@@ -33,8 +33,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private func showIcon() {
         let words = model.settings.usesCloud ? "Overgloss, text goes to Claude in the cloud" : "Overgloss"
         let image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: words)
-        item.button?.image = model.settings.usesCloud ? image.map(CloudBadge.menuBarIcon) : image
-        item.button?.image?.isTemplate = true
+        image?.isTemplate = true
+        if model.settings.usesCloud, let image {
+            item.length = NSStatusItem.variableLength
+            item.button?.image = CloudBadge.menuBarIcon(image)
+        } else {
+            item.length = NSStatusItem.squareLength
+            item.button?.image = image
+        }
         item.button?.toolTip = words
         item.button?.setAccessibilityLabel(words)
     }

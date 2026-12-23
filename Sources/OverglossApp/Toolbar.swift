@@ -69,7 +69,7 @@ final class ToolbarModel {
         canCopy = translatedCount > 0
         let engines = snapshot.engines.map(\.displayName)
         cloudProvider = snapshot.cloudProvider
-        stayedHere = snapshot.cloudSkip.map(Self.reason)
+        stayedHere = snapshot.cloudSkip.map { Self.reason($0) }
         if let cloudProvider {
             let names = engines.isEmpty ? [EngineID.claude.displayName] : engines
             detail = "\(names.joined(separator: ", ")) · Sent to \(cloudProvider)"

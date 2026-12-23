@@ -60,7 +60,8 @@ private struct ConsoleLink: View {
 /// While the cloud engine is off: one quiet row at the end of the page.
 struct CloudOffer: View {
     let model: AppModel
-    @State private var isSettingUp = false
+    /// The sheet belongs to the whole page: this section goes away the moment the engine is on.
+    @Binding var isSettingUp: Bool
 
     var body: some View {
         Section {
@@ -79,7 +80,6 @@ struct CloudOffer: View {
             Text("Optional. It can translate better, but sends the text of the area to Anthropic and costs money on your own account. You see the details before you turn it on.")
                 .foregroundStyle(.secondary)
         }
-        .sheet(isPresented: $isSettingUp) { CloudSetupView(model: model) }
     }
 }
 
@@ -292,8 +292,7 @@ struct CloudSections: View {
     }
 
     private func row(_ app: String) -> some View {
-        // Messages has a name also where it isn't installed, as on the test machine.
-        let name = app == "com.apple.MobileSMS" ? "Messages" : AppNames.name(of: app)
+        let name = AppNames.name(of: app)
         return HStack(spacing: 10) {
             Group {
                 if let icon = AppNames.icon(of: app) {

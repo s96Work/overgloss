@@ -63,9 +63,9 @@ final class CloudAccount {
     func engine(_ model: CloudModel) -> ClaudeEngine { engine(model) { [holder] in try await holder.read() } }
 
     private func engine(_ model: CloudModel, key: @escaping @Sendable () async throws -> CloudKey) -> ClaudeEngine {
-        ClaudeEngine(model: model, key: key, transport: transport, log: log) { [weak self] model, count in
-            Task { @MainActor in self?.onUse(model, count) }
-        }
+        ClaudeEngine(
+            model: model, key: key, transport: transport, log: log,
+            used: { [weak self] model, count in Task { @MainActor in self?.onUse(model, count) } })
     }
 
     /// Tries a pasted key with the fixed test sentence, and keeps it when it works. Without a new one it tries the old one.
