@@ -422,7 +422,7 @@ stateDiagram-v2
 
 **Which lines belong together** depends on the lines around them, so a message that comes or goes could join or part others that didn't change. In live mode `BlockGrouper` is therefore told which blocks there were: their lines stay together, and apart from other blocks. A new line can join a block for 2 seconds (*start value*), in case the reader had missed it at first.
 
-**Centred text.** One subtitle alone doesn't show that it is centred, so `LiveLayout` remembers where the last 12 blocks were. When they share their middle and not an edge, the translation is centred and grows to both sides. The first one counts as centred when it is in the middle of the area.
+**Centred text.** One subtitle alone doesn't show that it is centred, so `LiveLayout` remembers where the last 12 blocks were. When they share their middle and not an edge, the translation is centred and grows to both sides by the same amount, also when a moving picture leaves plain room on one side only. The first one counts as centred when it is in the middle of the area.
 
 **Colours.** Over a moving picture a line is often read while it still fades in, so its colour is measured again in the newest frame just before its translation is drawn.
 

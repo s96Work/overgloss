@@ -430,6 +430,17 @@ struct LiveModeTests {
         // In the middle of the area, from the first subtitle on. The translation grows to both sides.
         let first = try layout([[(1, [line(300, 160)])]])
         #expect(first.alignment == .center && abs(middle(first) - 300) < 3 && first.frame.width > 85)
+        // Something bright right beside it, as in a moving picture, leaves plain room on one side only.
+        for plain in [CGRect(x: 214, y: 50, width: 380, height: 42), CGRect(x: 6, y: 50, width: 380, height: 42)] {
+            var layout = LiveLayout(measurer: FakeMeasurer()), one = snapshot([(1, [line(300, 160)])])
+            let old = one.blocks[0].block
+            var words = old.lines[0]
+            words.appearance = TextAppearance(strokeWidth: nil, plain: plain)
+            one.blocks[0].block = TextBlock(id: old.id, lines: [words], text: old.text, box: old.box)
+            _ = layout.update(one, canvas: canvas)
+            let block = try #require(layout.plan.first)
+            #expect(block.alignment == .center && abs(middle(block) - 300) < 3, "\(middle(block))")
+        }
         // Two lines of nearly the same width say little by themselves.
         #expect(try layout([[(1, [line(301, 260, y: 40), line(300, 268, y: 68)])]]).alignment == .center)
         // The area was drawn by hand, so its middle is elsewhere. The subtitle before tells.

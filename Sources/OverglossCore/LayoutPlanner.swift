@@ -218,6 +218,8 @@ private struct Job {
     let canvas: CGRect
     let area: CGRect?
     let kept: [Int: PlannedBlock]
+    /// These stay in the middle of their original, even where only one side has room.
+    let centred: Set<Int>
     let rules: LayoutPlanner.Rules
     let measurer: CachedMeasurer
     private(set) var siblings: [Int: Int] = [:]
@@ -236,6 +238,7 @@ private struct Job {
         self.canvas = canvas
         self.area = area
         self.kept = kept
+        self.centred = centred
         self.rules = rules
         self.measurer = measurer
 
@@ -277,11 +280,16 @@ private struct Job {
                 return block.fontSize >= min(limit, fontSize(original) * rules.comfortableShare) - 0.01 ? block : nil
             }
             // First where the background is plain, so that icons and pictures stay visible.
+            func even(_ part: CGRect) -> CGRect {
+                guard centred.contains(item.id), !part.isNull else { return part }
+                let middle = original.box.midX, half = min(middle - part.minX, part.maxX - middle)
+                return half > 0 ? CGRect(x: middle - half, y: part.minY, width: half * 2, height: part.height) : part
+            }
             let selected = (area ?? canvas).intersection(canvas)
-            let plain = original.plain.map { $0.insetBy(dx: -3, dy: -3).intersection(selected) }
+            let plain = original.plain.map { even($0.insetBy(dx: -3, dy: -3).intersection(selected)) }
             // OCR boxes can overlap each other. Then the ones not drawn yet have to give way.
             let block =
-                fittedWell(plain, isPlain: true) ?? fittedWell(area.map { $0.intersection(canvas) }) ?? fitted(taken + waiting, canvas)
+                fittedWell(plain, isPlain: true) ?? fittedWell(area.map { even($0.intersection(canvas)) }) ?? fitted(taken + waiting, canvas)
                 ?? fitted(taken + waiting.filter { !$0.overlaps(original.box) }, canvas)
             guard let block else { continue }
             placed[item.id] = block.frame
