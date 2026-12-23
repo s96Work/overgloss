@@ -12,19 +12,16 @@ private func rowWidths(_ picture: CGImage, scale: CGFloat) throws -> [CGFloat] {
     let pixels = CGImagePixels(picture)
     let patch = try #require(
         pixels.patch(in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height), maxSide: max(picture.width, picture.height)))
-    var rows: [(left: Int, right: Int, height: Int)] = [], isInRow = false
+    var rows: [(left: Int, right: Int, bottom: Int)] = []
     for y in 0..<patch.height {
         let ink = (0..<patch.width).filter { patch[$0, y].luminance < 0.5 }
-        guard let first = ink.first, let last = ink.last else {
-            isInRow = false
-            continue
-        }
-        if isInRow, let row = rows.last {
-            rows[rows.count - 1] = (min(row.left, first), max(row.right, last), row.height + 1)
+        guard let first = ink.first, let last = ink.last else { continue }
+        // Some letters have a gap inside, such as 을 and 를. Between two lines it is larger.
+        if let row = rows.last, CGFloat(y - row.bottom) <= 2 * scale + 1 {
+            rows[rows.count - 1] = (min(row.left, first), max(row.right, last), y)
         } else {
-            rows.append((first, last, 1))
+            rows.append((first, last, y))
         }
-        isInRow = true
     }
     return rows.map { CGFloat($0.right - $0.left + 1) / scale }
 }
@@ -90,7 +87,7 @@ extension WindowTests {
         @Test("95: the overlay breaks Korean at spaces, at every width, and measures the lines it draws")
         func overlay() throws {
             let style = TextStyle(fontSize: 16), measurer = SystemTextMeasurer()
-            var brokenBefore = 0, brokenMixed: [Int] = []
+            var brokenBefore = 0, brokenBySettingAlone = 0
             for text in [Self.sentence, Self.mixed] {
                 let attributes = OverlayText.attributes(for: text, style: style)
                 let oneLine = measurer.size(of: text, style: style, width: 2000).height
@@ -104,27 +101,25 @@ extension WindowTests {
                     let drawn = try rowWidths(picture(size) { OverlayText.draw(block(text, size, style), in: size) }, scale: 2)
                     let lines = Int((measured.height / oneLine).rounded())
                     #expect(drawn.count == lines, "\(Int(width)): measured \(lines) lines, drew \(drawn.count)")
-                    if text == Self.sentence {
-                        #expect(isSame(drawn, expected), "\(Int(width)): drew \(drawn), expected \(expected)")
-                    } else if !isSame(drawn, expected) {
-                        brokenMixed.append(Int(width))
+                    #expect(isSame(drawn, expected), "\(Int(width)): drew \(drawn), expected \(expected)")
+                    // The controls: the same drawing without the marks, and then without the setting too, as it was before.
+                    func rows(_ attributes: [NSAttributedString.Key: Any]) throws -> [CGFloat] {
+                        try rowWidths(
+                            picture(CGSize(width: width, height: 400)) {
+                                NSAttributedString(string: text, attributes: attributes).draw(
+                                    with: CGRect(x: 0, y: 0, width: width, height: 400), options: OverlayText.drawingOptions, context: nil)
+                            }, scale: 2)
                     }
-                    // The control: the same drawing without the setting, as it was before.
+                    if !isSame(try rows(attributes), expected) { brokenBySettingAlone += 1 }
                     var plain = attributes
                     let paragraph = try #require((attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle)
                     paragraph.lineBreakStrategy = []
                     plain[.paragraphStyle] = paragraph
-                    let before = try rowWidths(
-                        picture(CGSize(width: width, height: 400)) {
-                            NSAttributedString(string: text, attributes: plain).draw(
-                                with: CGRect(x: 0, y: 0, width: width, height: 400), options: OverlayText.drawingOptions, context: nil)
-                        }, scale: 2)
-                    if !isSame(before, expected) { brokenBefore += 1 }
+                    if !isSame(try rows(plain), expected) { brokenBefore += 1 }
                 }
             }
-            print("KOREAN overlay: \(brokenBefore) widths broken without the setting, mixed text broken with it at \(brokenMixed)")
+            print("KOREAN overlay: widths broken before \(brokenBefore), with the setting alone \(brokenBySettingAlone)")
             #expect(brokenBefore > 0, "without the setting nothing breaks, so this test proves nothing")
-            #expect(brokenMixed.isEmpty)
         }
 
         @Test("95: a word wider than the line is still broken, and other languages stay as they were")
@@ -189,7 +184,7 @@ extension WindowTests {
                             let box = CGRect(x: x, y: 14 + CGFloat(index) * 118, width: width, height: 110)
                             NSColor(white: 0.94, alpha: 1).setFill()
                             box.fill()
-                            NSAttributedString(string: text, attributes: OverlayText.attributes(for: text, style: style, color: .black))
+                            OverlayText.string(text, style: style, color: .black)
                                 .draw(with: box, options: OverlayText.drawingOptions, context: nil)
                         }
                         x += width + 24

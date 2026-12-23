@@ -555,7 +555,7 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D52 | No check for new versions | The app makes no request that nobody asked for. GitHub can tell people about releases |
 | D53 | No Homebrew tap for now | It needs a repository of its own, and an update of it with every release. The official Homebrew refuses apps that aren't notarized |
 | D54 | *Report a Problem* shows a report to copy, and opens a fixed page. Nothing is filled in for the user | An address with the report in it would send it to GitHub before the user has decided to |
-| D55 | Korean lines break at spaces, with `lineBreakStrategy` in the overlay and word joiners in SwiftUI lists | macOS breaks between any two Korean letters by default, which reads badly. SwiftUI has no setting for it |
+| D55 | Korean lines break at spaces, by word joiners in what is drawn | macOS breaks between any two Korean letters by default, which reads badly. Its own setting still breaks next to brackets, and SwiftUI doesn't have it |
 
 ### D1: why not Vue and Tauri, given your stack?
 

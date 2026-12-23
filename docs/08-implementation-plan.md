@@ -250,7 +250,23 @@ The code for F10 to F12 is written. The "done when" line holds for all 20 made-u
 
 ### Status of phase 4
 
-STATUS4
+The four points are written.
+
+**Checked on GitHub's hosted Mac (macOS 26.7):**
+
+- The disk image: made, mounted, and the copy inside checked for its checksum, signature, versions, entitlements, licences, a helper without a network right, and no path of the Mac that built it. The copy passes the app's self-test. The image has 3.8 MB.
+- Korean lines: drawn at many widths and compared with the lines that whole words would give, in the overlay and in the lists.
+- The page for reporting a problem, in light and dark mode.
+- What the app leaves on a Mac, for the list in the [setup guide](11-setup.md#remove-everything).
+
+**Checked on Linux:** the steps that publish, with a stand-in for GitHub: a first run, a second run after a broken one, a run for a release that is out already, and a damaged upload.
+
+**Not checked by anyone yet:**
+
+- [ ] Publishing itself. It happens for the first time with the first tag
+- [ ] Everything in the [checklist for your Mac](12-check-on-your-mac.md)
+
+**Known limits:** the disk image is signed ad hoc, so an update loses the Screen Recording permission. Hyphenated Latin words beside Korean, such as Wi-Fi, can still break at the hyphen.
 
 ## Phase 5: live mode (L)
 

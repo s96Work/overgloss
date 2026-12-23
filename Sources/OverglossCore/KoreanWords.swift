@@ -6,8 +6,8 @@ public enum KoreanWords {
     /// The text needs lines that break at spaces.
     public static func areIn(_ text: some StringProtocol) -> Bool { text.unicodeScalars.contains { isHangul($0) } }
 
-    /// The text with an invisible mark (word joiner, U+2060) next to every Korean letter inside a word, for views
-    /// that have no setting for this. Only for showing: never copy, store or read this text aloud.
+    /// The text with an invisible mark (word joiner, U+2060) next to every Korean letter inside a word.
+    /// Only for showing: never copy, store or read this text aloud.
     public static func glued(_ text: String) -> String {
         guard areIn(text) else { return text }
         var result = "", last: Character?

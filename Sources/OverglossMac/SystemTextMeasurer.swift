@@ -4,6 +4,16 @@ import OverglossCore
 
 /// How overlay text looks. The measurer and the view share it, so what was measured is what is drawn.
 public enum OverlayText {
+    /// What is measured and drawn. Korean gets marks that keep its words whole: the setting in `attributes` alone
+    /// still breaks a word next to a bracket, as in "이름(원본)을".
+    public static func string(
+        _ text: String, style: TextStyle, alignment: TextAlignmentSide? = nil, lineSpacing: CGFloat = 0, color: NSColor = .labelColor
+    ) -> NSAttributedString {
+        NSAttributedString(
+            string: style.isVertical ? text : KoreanWords.glued(text),
+            attributes: attributes(for: text, style: style, alignment: alignment, lineSpacing: lineSpacing, color: color))
+    }
+
     public static func attributes(
         for text: String, style: TextStyle, alignment: TextAlignmentSide? = nil, lineSpacing: CGFloat = 0,
         color: NSColor = .labelColor
@@ -43,11 +53,8 @@ public enum OverlayText {
 
     /// Draws a planned block in a view whose origin is at the top left and whose size is `size`.
     public static func draw(_ block: PlannedBlock, in size: CGSize) {
-        let text = NSAttributedString(
-            string: block.text,
-            attributes: attributes(
-                for: block.text, style: block.style, alignment: block.alignment, lineSpacing: block.lineSpacing,
-                color: NSColor(block.colors.text)))
+        let text = string(
+            block.text, style: block.style, alignment: block.alignment, lineSpacing: block.lineSpacing, color: NSColor(block.colors.text))
         let room = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 1)
         if block.style.isVertical {
             drawColumns(text, spacing: block.lineSpacing, in: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 2))
@@ -149,15 +156,15 @@ public struct SystemTextMeasurer: TextMeasuring {
     public init() {}
 
     public func size(of text: String, style: TextStyle, width: CGFloat) -> CGSize {
-        let attributes = OverlayText.attributes(for: text, style: style)
         if style.isVertical {
-            let size = OverlayText.columnSize(NSAttributedString(string: text, attributes: attributes), length: width)
+            let size = OverlayText.columnSize(OverlayText.string(text, style: style), length: width)
             return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
         }
         let limit = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let whole = NSAttributedString(string: text, attributes: attributes)
+        let whole = OverlayText.string(text, style: style)
             .boundingRect(with: limit, options: OverlayText.drawingOptions)
         var widest = whole.width
+        let attributes = OverlayText.attributes(for: text, style: style)
         // The system would break inside a long word; say that it doesn't fit instead.
         // A no-break space keeps two words together, so they count as one.
         for word in text.split(whereSeparator: { $0.isWhitespace && $0 != "\u{A0}" })

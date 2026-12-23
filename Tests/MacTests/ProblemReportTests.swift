@@ -15,10 +15,10 @@ extension WindowTests {
         func contents() {
             let log = DiagnosticsLog()
             log.record(.finished(translated: 3, failed: 0, milliseconds: 412))
-            log.record(.problem(code: "no-text"))
+            log.record(.problem(code: "ocr.empty"))
             let text = MacInfo.report(version: "0.9.0 (1)", events: log.lines).text
             #expect(text.contains("Overgloss 0.9.0 (1)") && text.contains("macOS Version 26") && text.contains("Apple "))
-            #expect(text.contains("finished translated=3 failed=0 ms=412") && text.contains("problem code=no-text"))
+            #expect(text.contains("finished translated=3 failed=0 ms=412") && text.contains("problem code=ocr.empty"))
             for name in [NSUserName(), NSFullUserName(), ProcessInfo.processInfo.hostName, NSHomeDirectory(), "/Users"] where !name.isEmpty {
                 #expect(!text.localizedCaseInsensitiveContains(name))
             }
@@ -37,7 +37,7 @@ extension WindowTests {
                 events: [
                     "2026-01-05T09:12:41Z captured images=1 ms=84", "2026-01-05T09:12:41Z read lines=14 blocks=6 ms=236",
                     "2026-01-05T09:12:42Z first-translation ms=395", "2026-01-05T09:12:42Z finished translated=6 failed=0 ms=702",
-                    "2026-01-05T09:14:03Z problem code=no-text",
+                    "2026-01-05T09:14:03Z problem code=ocr.empty",
                 ]
             ).text
             let host = NSHostingView(rootView: ProblemReportView(text: text).background(Color(nsColor: .windowBackgroundColor)))

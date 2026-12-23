@@ -195,6 +195,8 @@ Do it in this order.
    | `app.overgloss.mac` | Everything: settings and glossary, AI models, reading languages, history |
    | `app.overgloss.mac.helper` | The helper's own folder. It holds nothing of yours |
 
+   In `~/Library/Application Scripts` macOS makes two empty folders with the same names. Delete them too.
+
 4. Take back the permission:
 
    ```bash
@@ -202,7 +204,7 @@ Do it in this order.
    ```
 
 5. If you skipped step 1 and had set up Claude: open **Keychain Access**, search for `Overgloss: Claude API key`, and delete it. Or run `security delete-generic-password -s app.overgloss.mac.claude`.
-6. If you built it yourself and never want to build it again: delete **Overgloss Signing** in Keychain Access (the certificate and its key), the backup file, and the `overgloss` source folder.
+6. If you built it yourself and never want to build it again: delete **Overgloss Signing** in Keychain Access (the certificate and its key), the backup file, and the `overgloss` source folder. If you also ran the tests, delete `app.overgloss.tests.*` in `~/Library/Preferences` and `app.overgloss.probe.*` in the two folders of step 3.
 7. Apple's translation languages belong to macOS and other apps use them too. Delete them in System Settings if you want to. [T]
 
 Only this is left: lines in the macOS log with times and codes, which macOS deletes by itself.
