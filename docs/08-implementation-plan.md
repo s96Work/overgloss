@@ -195,7 +195,7 @@ The code for F10 to F12 is written. The "done when" line holds for all 12 made-u
 
 **Not checked by anyone yet:**
 
-- [ ] The system's content picker. Apple's documentation doesn't say whether it works without the Screen Recording permission
+- [ ] The system's content picker with the Screen Recording permission refused. Apple says it needs none ([platform notes](03-macos-platform.md#the-screen-recording-permission))
 - [ ] VoiceOver, Increase Contrast, Reduce Motion and Reduce Transparency with a person at the Mac
 - [ ] Two displays, a Retina display, a full-screen app
 - [ ] Vertical text, buttons and tables in real apps, instead of ones we drew

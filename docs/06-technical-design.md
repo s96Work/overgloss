@@ -129,6 +129,8 @@ send the new and replaced lines as a second batch
 
 All numbers are *start values*.
 
+Before grouping, `WideGaps` takes apart lines that are really several labels, such as "File Edit" in a menu bar or two cells of a table: Vision reads them as one line. It measures the empty columns in the picture. A gap of 1.25 font sizes or more, at least 2.2 times as wide as the other spaces, separates labels. A bullet or number stays with its item.
+
 | Rule | Why |
 |---|---|
 | Measure by width, not "Vision found something" | In "Firefox খুলুন" Vision reads "Firefox" confidently. Without this, the Bengali would never be read |
@@ -335,7 +337,7 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 For each block:
 
 1. **Background**: the median colour of the pixels just outside the text. Over a busy picture, a blurred patch with a tint would look better; it is not built.
-2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1.
+2. **Text colour**: the dominant text colour, moved toward black or white until contrast reaches 4.5:1. Light text stays light and dark text stays dark: white on macOS's blue buttons only reaches 4:1, so there the background gets up to 18% darker instead. Only where that isn't enough, as with white on yellow, does the text change sides.
 3. **Size**: between 60% and 100% of the original's font size, never under 9 pt. The font size comes from the width of the line and its letters; the height of Vision's box depends on which letters are in it (22 to 36 pixels for the same font) and is only a limit.
    **Siblings share one size.** Labels of the same size in one column or row, such as menu items and table cells, all take the smallest size any of them needs.
 4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. A button's label stays inside the button, unless one word is too long even at 9 pt. After that, cut with "…", show the full text on hover, and open the side panel. (The panel must allow tooltips while the app is inactive, which it always is.)

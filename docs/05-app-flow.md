@@ -26,7 +26,7 @@ flowchart TD
 - Setup shows the AI model's row when Apple lacks the target or a language the user reads, or when the user prefers the AI. The size stands beside the button.
 - Large downloads continue in the background, and setup can finish without them. The sample then uses a language that is ready, or waits and offers itself when the download ends.
 - Setup asks once whether the app may check for new versions. *Not in phase 1, which has no network code; the question comes with the check in phase 4.*
-- *Continue without:* someone who skips the permission can finish setup and try the sample. *Pick a Window…* in the menu then opens Apple's own picker. Whether macOS allows that without the permission still has to be tried ([platform notes](03-macos-platform.md#the-screen-recording-permission)).
+- *Continue without:* someone who skips the permission can finish setup and try the sample. *Pick a Window…* in the menu then opens Apple's own picker. Apple says that needs no permission; it still has to be tried ([platform notes](03-macos-platform.md#the-screen-recording-permission)).
 - Every step can be skipped and reopened from Settings.
 - macOS may ask to quit and reopen the app after permission is granted. Setup resumes at the same step.
 - The sample image makes the first success independent of what is on screen.
@@ -67,7 +67,7 @@ A list with every translation and its original, in reading order. It opens
 - with its toolbar button or `⌘F`,
 - always, if you choose *In a side panel* in settings, for everything or for one app. The screen then keeps showing the original.
 
-`⌘F` goes to the search field. It searches both languages and ignores case, accents and full-width forms. Arrow keys move through the rows, `⇧` and `⌘` choose several, and the chosen blocks get a frame on the screen. `⌘C` copies the chosen rows, or everything. The first `Esc` clears the search, the next closes the overlay.
+`⌘F` goes to the search field. It searches both languages and ignores case, accents and full-width forms. `↓` or `Tab` leads from there into the rows. Arrow keys move through them, `⇧` and `⌘` choose several, and the chosen blocks get a frame on the screen. `⌘C` copies the chosen rows, else the ones the search found, else everything; while text in the search field is marked, it copies that. The first `Esc` clears the search, the next closes the overlay. While an input method composes a word, `Esc` and `↓` belong to it.
 
 ### Always for this app
 
