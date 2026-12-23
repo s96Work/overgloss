@@ -89,7 +89,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 **Live mode** (phase 5)
 
-31. The picture is read 300 ms after it stops changing, and after 1.5 s when it never does.
+31. The picture is read 300 ms after it stops changing. When it never does, 300 ms after a known line went, and after 1.5 s at the latest.
 32. Only the changed part is read again, and never half a line. A blinking cursor is read once for each of its two looks.
 33. Look-alike letters, small marks and spaces are a misreading; a different digit never is.
 34. The same letters are recognised over another background, and one other letter is noticed.
@@ -100,7 +100,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 39. A capture that shows our own overlay by mistake translates none of it.
 40. Words still being written aren't drawn, and work for text that is gone is stopped.
 41. While nothing changes, nothing is due. After a pause nothing is left.
-42. Ten minutes of subtitles and ten of chat, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test makes far more mistakes than a real one.
+42. Ten minutes of subtitles and ten of chat, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads one line in ten, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

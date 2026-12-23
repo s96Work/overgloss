@@ -224,6 +224,7 @@ overgloss/
     OCRTesseract/         Tesseract wrapper (phase 2b)
     EngineCloud/          after 1.0
   Tests/
+    SubtitlePlayer/       a window with changing subtitles, for the tests of live mode
     CoreTests/            fast, run on Linux and macOS
     MacTests/             need a Mac; fixtures are drawn when the tests run
     EgressTests/          downloads from a small server on this computer

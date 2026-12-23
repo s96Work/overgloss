@@ -360,7 +360,7 @@ stateDiagram-v2
     [*] --> Watching
     Watching --> Settling: pixels changed
     Settling --> Settling: still changing
-    Settling --> Reading: quiet for 300 ms, or 1.5 s passed
+    Settling --> Reading: quiet for 300 ms, a known line went, or 1.5 s passed
     Reading --> Settling: something was doubtful
     Reading --> Watching: same text as before
     Reading --> Translating: new text
@@ -371,7 +371,9 @@ stateDiagram-v2
 
 `LiveSession` does this, and not the coordinator, which cancels the old job when a new one starts. In a picture that keeps changing, a slow engine would never finish.
 
-**Frames.** At most 4 a second (*start value*). macOS sends none with a picture while nothing is drawn, so there is no slower rate for quiet times. The quiet time has to be longer than the 250 ms between two frames.
+**Frames.** At most 4 a second (*start value*). macOS sends pictures while nothing changes as well. A frame that reports nothing redrawn is dropped before anything is done with it, except one every 2 seconds. The quiet time has to be longer than the 250 ms between two frames.
+
+**When to read.** After 300 ms without a change. Over a moving picture that never comes. There the letters we know tell when a subtitle went, and the next one is read 300 ms later. If neither happens, the area is read after 1.5 s.
 
 **What changed.** Each frame becomes a plane of brightness and is compared with what was read last, in tiles of 16 pixels. Changed tiles grow until they hold whole lines, and only those areas are read. A tile remembers up to 6 looks that were read without finding new text, so a blinking cursor is read twice and then ignored.
 
@@ -380,7 +382,8 @@ stateDiagram-v2
 | What it finds | What it does |
 |---|---|
 | The letters' pixels are still there, on any background | Keeps the line, whatever was read |
-| All lines moved by the same distance | Moves them |
+| The letters are the same in another colour, because the line was still fading in | Keeps the line |
+| All lines moved by the same distance, found by their letters | Moves them |
 | The same words, or only look-alike letters differ | Keeps the first reading |
 | One other letter differs, or a line wasn't read | Looks again after 400 ms, and changes only when it sees that twice |
 | Another number | Changes at once |
