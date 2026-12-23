@@ -2,7 +2,16 @@ import Foundation
 
 /// A reader with its models loaded. Used by one thread at a time.
 public protocol NativeReader: AnyObject {
-    func read(width: Int, height: Int, pixels: Data) -> ReadLineResult
+    /// `isRaw` takes the line as it is, without looking for words in it first.
+    func read(width: Int, height: Int, pixels: Data, isRaw: Bool) -> ReadLineResult
+}
+
+extension NativeReader {
+    /// For some perfectly clear lines the usual way gives nothing, and the raw one does.
+    public func read(width: Int, height: Int, pixels: Data) -> ReadLineResult {
+        let result = read(width: width, height: height, pixels: pixels, isRaw: false)
+        return result.words.isEmpty ? read(width: width, height: height, pixels: pixels, isRaw: true) : result
+    }
 }
 
 /// The helper's reading work: keeps the models it was given, and reads several lines at once.

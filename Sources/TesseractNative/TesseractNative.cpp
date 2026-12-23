@@ -47,16 +47,14 @@ og_reader *og_reader_open(const char *name, const void *data, int64_t size) {
 
 void og_reader_close(og_reader *reader) { delete reader; }
 
-char *og_reader_read(og_reader *reader, const uint8_t *pixels, int32_t width, int32_t height) {
+char *og_reader_read(og_reader *reader, const uint8_t *pixels, int32_t width, int32_t height, bool raw) {
     std::string words;
-    // One line. For some perfectly clear lines that gives nothing, and "raw line" does.
-    for (auto mode : {tesseract::PSM_SINGLE_LINE, tesseract::PSM_RAW_LINE}) {
-        reader->api.SetPageSegMode(mode);
-        reader->api.SetImage(pixels, width, height, 1, width);
-        reader->api.SetSourceResolution(144);
-        if (reader->api.Recognize(nullptr) != 0) continue;
-        std::unique_ptr<tesseract::ResultIterator> word(reader->api.GetIterator());
-        if (!word) continue;
+    reader->api.SetPageSegMode(raw ? tesseract::PSM_RAW_LINE : tesseract::PSM_SINGLE_LINE);
+    reader->api.SetImage(pixels, width, height, 1, width);
+    reader->api.SetSourceResolution(144);
+    std::unique_ptr<tesseract::ResultIterator> word(
+        reader->api.Recognize(nullptr) == 0 ? reader->api.GetIterator() : nullptr);
+    if (word) {
         do {
             std::unique_ptr<char[]> found(word->GetUTF8Text(tesseract::RIL_WORD));
             std::string text = found ? found.get() : "";
@@ -66,8 +64,8 @@ char *og_reader_read(og_reader *reader, const uint8_t *pixels, int32_t width, in
             words += std::to_string(static_cast<int>(word->Confidence(tesseract::RIL_WORD))) + "\t" + std::to_string(left) +
                      "\t" + std::to_string(right) + "\t" + text + "\n";
         } while (word->Next(tesseract::RIL_WORD));
-        if (!words.empty()) break;
     }
+    word.reset();
     reader->api.Clear();
     return strdup(words.c_str());
 }

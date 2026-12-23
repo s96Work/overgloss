@@ -15,10 +15,10 @@ public final class TesseractReader: NativeReader {
 
     deinit { og_reader_close(reader) }
 
-    public func read(width: Int, height: Int, pixels: Data) -> ReadLineResult {
+    public func read(width: Int, height: Int, pixels: Data, isRaw: Bool) -> ReadLineResult {
         let rows = pixels.withUnsafeBytes { bytes -> String in
             guard let start = bytes.bindMemory(to: UInt8.self).baseAddress,
-                let found = og_reader_read(reader, start, Int32(width), Int32(height))
+                let found = og_reader_read(reader, start, Int32(width), Int32(height), isRaw)
             else { return "" }
             defer { og_reader_free(found) }
             return String(cString: found)

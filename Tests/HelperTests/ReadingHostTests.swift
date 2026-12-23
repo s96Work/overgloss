@@ -10,7 +10,7 @@ private final class CountingReader: NativeReader, @unchecked Sendable {
         self.name = name
         self.pause = pause
     }
-    func read(width: Int, height: Int, pixels: Data) -> ReadLineResult {
+    func read(width: Int, height: Int, pixels: Data, isRaw: Bool) -> ReadLineResult {
         Thread.sleep(forTimeInterval: pause)
         return ReadLineResult(words: [.init(text: name, confidence: 90, left: 0, right: width)])
     }
@@ -56,6 +56,18 @@ struct ReadingHostTests {
         host.release()
         #expect(await host.read("ben@1") == .failure(.noModel))
         #expect(host.load(try file(""), id: "tam@1") == .failure(.loadFailed))
+    }
+
+    @Test("30: a blank result is retried once in raw-line mode")
+    func raw() async throws {
+        let modes = Log()
+        let host = ReadingHost { name, _ in BlankReader(isBlank: name == "pan", modes) }
+        _ = host.load(try file(), id: "pan@1")
+        _ = host.load(try file(), id: "ben@1")
+        #expect(try await host.read("pan@1").get().words.isEmpty)
+        #expect(modes.all == ["line", "raw"])
+        #expect(try await host.read("ben@1").get().text == "raw")
+        #expect(modes.all == ["line", "raw", "line", "raw"])
     }
 
     @Test("pixels that don't fit the size are refused")
@@ -105,5 +117,19 @@ private final class EndlessModel: NativeModel, @unchecked Sendable {
     func generate(_ request: GenerateRequest, shouldStop: @escaping () -> Bool, wrote: @escaping (String) -> Void) throws -> GenerateResult {
         while !shouldStop() { Thread.sleep(forTimeInterval: 0.005) }
         throw HelperFailure.cancelled
+    }
+}
+
+/// Reads nothing at first, or never.
+private final class BlankReader: NativeReader, @unchecked Sendable {
+    let isBlank: Bool
+    let modes: Log
+    init(isBlank: Bool, _ modes: Log) {
+        self.isBlank = isBlank
+        self.modes = modes
+    }
+    func read(width: Int, height: Int, pixels: Data, isRaw: Bool) -> ReadLineResult {
+        modes.add(isRaw ? "raw" : "line")
+        return ReadLineResult(words: isRaw && !isBlank ? [.init(text: "raw", confidence: 90, left: 0, right: 4)] : [])
     }
 }
