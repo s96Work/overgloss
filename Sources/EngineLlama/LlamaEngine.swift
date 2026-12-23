@@ -173,7 +173,7 @@ private struct Work: Sendable {
                 continue
             }
             let before = done + start
-            guard let text = try await whole(inside, [], terms.filter { inside.contains($0.term) }, { update(before + $0) }) else { return nil }
+            guard let text = try await whole(inside, [], terms.filter { GlossaryIndex.has($0, in: inside) }, { update(before + $0) }) else { return nil }
             done = before + text + piece.dropFirst(start.count + inside.count)
         }
         return done

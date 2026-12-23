@@ -155,8 +155,8 @@ flowchart LR
 
 | Data | Where it lives | How long |
 |---|---|---|
-| Screenshot | Memory | Until OCR ends, or the overlay closes if the background is reused |
-| Text and translations | Memory | Until the overlay closes; the cache is cleared on quit |
+| Screenshot | Memory | Until OCR ends, or the overlay closes if the background is reused. In live mode until the next frame |
+| Text and translations | Memory | Until the overlay closes, or live mode pauses or stops; the cache is cleared on quit |
 | Copied text | Clipboard, marked for this Mac only so it is not sent to the user's other devices | Until something else is copied. Clipboard managers can see it |
 | Settings and glossary | App preferences | Until changed |
 | The user's Claude key | Login keychain; in memory after its first use | Until removed, which turns the engine off |
@@ -237,6 +237,7 @@ overgloss/
     OCRTesseract/         language data and the way to the helper's Tesseract
     EngineCloud/          Claude: the request, its answer, errors. No network code
   Tests/
+    SubtitlePlayer/       a window with changing subtitles, for the tests of live mode
     CoreTests/            fast, run on Linux and macOS
     MacTests/             need a Mac; fixtures are drawn when the tests run
     EgressTests/          downloads from a small server on this computer
@@ -274,7 +275,7 @@ Five reviewers with different specialities read this plan. These are the decisio
 | D10 | No automatic updates before a Developer ID | Sparkle needs library checks turned off, an extra sandbox exception and its own network code, and by default a leaked certificate alone could push an update |
 | D11 | llama.cpp and Tesseract run in a helper process with no network | They are C and C++ code reading untrusted pixels, in an app that can see the screen |
 | D12 | Phase 2 is split: translate into more languages first, then read more scripts | The first half is smaller and useful alone; testers can start sooner |
-| D13 | Live mode moves after 1.0 | It adds no language and delayed all outside testing |
+| D13 | Live mode moves after 1.0. **Changed later: it is part of 1.0 again** | It adds no language and delayed all outside testing. Once phases 1 to 3 were written, nothing had to wait for it any more |
 | D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse. D34 says how it is added |
 | D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone |
 
@@ -323,14 +324,14 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 |---|---|---|
 | D38 | With Apple Translation, a glossary entry counts only when it is the whole block | Apple has no way to pass terms. Putting them in afterwards breaks endings, particles and word order, and a wrong word inside a sentence is worse than none |
 | D39 | The local AI gets terms through its makers' own prompt, and may ignore them | See the [measurements](06-technical-design.md#glossary). An answer without the term is kept: the word may only have changed its ending. It uses a term also where the word means something else, so an entry can be for whole texts only |
-| D40 | The history is a plain JSON text file, not a database | A few thousand entries need no index, and anyone can check what is in it |
+| D40 | The history is a plain JSON text file, not a database | Reading all of a full file takes half a second, away from the main thread, so it needs no index, and anyone can check what is in it |
 | D41 | The history has its own window, not a place in the overlay | The overlay goes away with a click, and holds one capture |
 | D42 | Only Apple's voices read aloud, and never the Personal Voice | The text stays with the system |
 | D43 | One cloud engine, Claude, with Opus 5.6 and Haiku 5.5. No Azure, DeepL or others in this release | The owner's choice. One service can be explained, checked and tested properly |
 | D44 | A window of a listed app keeps the capture on the Mac even when another window covers it | Nobody knows whether the one in front can be seen through. When in doubt, nothing is sent |
 | D45 | Password managers are recognised by words in their identifier and can't be taken off the list | Makers change identifiers with new versions, and there is no good reason to send one |
 | D46 | The key is in the login keychain, not the newer data protection one | The newer one refuses apps without a developer account. The login keychain isn't synced by iCloud either |
-| D47 | Live mode gets a router without the cloud engine, instead of a check | What it doesn't have, it can't use by mistake |
+| D47 | Live mode has no cloud engine: the app gives it a router without one, and `LiveSession` removes one it is given | A stream of text would cost money and send whatever comes by. What it doesn't have, it can't use by mistake |
 | D48 | `EngineCloud` writes requests but can't send them; `CloudAccess` in the app hands them to the gateway | The rule stays: only `Egress` has network code, and only the app imports it |
 | D49 | No fallback to another Claude model when one declines | The user chose the model, its price and how long it keeps text |
 

@@ -13,6 +13,8 @@ final class TranslationController {
     private var generation: Int?
     private var again: () -> Void = {}
     private var startedJobs = 0
+    /// Another selector may be open.
+    var willStart: () -> Void = {}
     /// What the overlay shows. Gone with it.
     private var images: [CapturedImage] = []
     /// What this capture has in the history, for each target.
@@ -148,6 +150,7 @@ final class TranslationController {
 
     private func restart(again: @escaping () -> Void, work: @escaping () async throws -> Void) {
         stop()
+        willStart()
         ContentPicker.shared.cancel()
         selector.close()
         overlay.close()
@@ -256,6 +259,12 @@ final class TranslationController {
         if isDone { translateAgain(correction: nil) }
         Task { await model.refresh() }
     }
+
+    /// Closes everything.
+    func end() { restart(again: {}, work: {}) }
+
+    /// Live mode couldn't start.
+    func show(_ problem: OverglossError, again: @escaping () -> Void) { restart(again: again) { throw problem } }
 
     /// "Always for this app" takes effect at once.
     private func changeRule(_ app: String, _ edit: (inout AppRule) -> Void) {

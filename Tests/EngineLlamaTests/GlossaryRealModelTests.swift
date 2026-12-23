@@ -29,7 +29,7 @@ struct GlossaryRealModelTests {
         "de": ["report": "Akte", "workspace": "Werkbank", "invoice": "Faktura"],
     ]
 
-    @Test("59: the terms are used inside sentences, by the engine as the app uses it", arguments: ["ko", "bn", "de"])
+    @Test("61: the terms are used inside sentences, by the engine as the app uses it", arguments: ["ko", "bn", "de"])
     func terms(target: String) async throws {
         let shelf = ModelShelf(advisor: ModelAdvisor(memory: 8)), model = ModelCatalog.small
         shelf.update(files: [model.id: try #require(modelFile)], chosen: nil, speeds: [:])

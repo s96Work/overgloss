@@ -87,35 +87,58 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 29. The surest language wins; below the minimum, Vision's text stays, or nothing. A right line in German, Turkish, Vietnamese or unsure Korean is not replaced by a guess.
 30. A blank result is retried once in raw-line mode.
 
-**Glossary** (phase 6; numbers 31 to 43 belong to live mode)
+**Live mode** (phase 5)
 
-44. A term is found as a whole word, with care for capitals; the longest wins; entries for another target don't count.
-45. A Korean term is found with a particle behind it.
-46. In scripts without spaces a term has to begin and end at word borders.
-47. A block that is only the term is answered, or kept, without asking an engine.
-48. Any change of an entry changes the version, and an old translation is not taken from the cache.
-49. A file goes out and comes back the same: comma, semicolon and tab, quotes, UTF-8 and UTF-16, damaged rows.
-50. Terms inside a sentence reach only an engine that can use them.
+31. The picture is read 300 ms after it stops changing. When it never does, 300 ms after a known line went, and after 1.5 s at the latest.
+32. Only the changed part is read again, and never half a line. A blinking cursor is read once for each of its two looks.
+33. Look-alike letters, small marks and spaces are a misreading; a different digit never is.
+34. The same letters are recognised over another background, and one other letter is noticed.
+35. In a picture that stays the same, no misreading draws or translates anything again.
+36. One doubtful letter or a missing line needs a second look, also while the line fades out; a changed number doesn't. A line read in pieces is the same line. Text that comes back is the text it was.
+37. A chat that scrolls takes its translations along, and only the new line is translated. Messages stay apart, or together, whatever comes and goes around them. A line that was read half outside the area gets its words once it is inside.
+38. Text of an app that is never translated reaches no engine, also when its window moves in.
+39. A capture that shows our own overlay by mistake translates none of it.
+40. Words still being written aren't drawn, and work for text that is gone is stopped.
+41. While nothing changes, nothing is due. After a pause nothing is left.
+42. Ten minutes of subtitles, ten of chat, and ten of a chat with its lines close together, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads about one line in twelve, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
+43. Of the next frame only the redrawn part is looked at, and the same picture drawn again is no change.
+44. A line that only Tesseract can read is translated and drawn once, also when it is misread now and then, and isn't read again while nothing changes. Lines nobody can read don't stop the others.
+45. A subtitle that was centred gets a centred translation, from the first one on when it is in the middle of the area. Messages of a chat start at their edge. Text that was read while it faded in is drawn in the colour it has by then.
+
+**Glossary** (phase 6)
+
+46. A term is found as a whole word, with care for capitals and apostrophes; the longest wins; entries for another target don't count. Thousands of entries don't slow it down.
+47. A Korean term is found with a particle behind it that fits its last sound.
+48. In scripts without spaces a term has to begin and end at word borders.
+49. A block that is only the term is answered, or kept, without asking an engine.
+50. Any change of an entry changes the version, and an old translation is not taken from the cache.
+51. A file goes out and comes back the same: comma, semicolon and tab, quotes, UTF-8 and UTF-16, damaged rows, formulas, unknown codes, invisible characters.
+52. Terms inside a sentence reach only an engine that can use them.
 
 **History**
 
-51. Off to begin with. While it is off nothing is written, not even a folder. Only `HistoryStore` and the downloader have code that writes files.
-52. Mode 0600, folder 0700, no link followed.
-53. Entries expire at the start, while running and when the time gets shorter; a wrong clock changes nothing.
-54. Deleting takes the text out of the file. The same capture replaces its entry. Damaged lines cost nothing else. The file has a limit.
-55. Only finished translations, and never of an app that is left out.
+53. Off to begin with. While it is off nothing is written, not even a folder, nor by a write that was under way. Only `HistoryStore` and the downloader have code that writes files.
+54. Mode 0600, folder 0700, also when something changed them; no link followed, neither for the file nor for the folder.
+55. Entries expire at the start, while running and when the time gets shorter; an entry with a date in the future gets old too. Damaged and replaced lines go too.
+56. Deleting takes the text out of the file. The same capture replaces its entry. Damaged lines cost nothing else. The file has a limit. A file that can't be read isn't wiped.
+57. Only finished translations, and never of an app that is left out, also when a block reaches into it.
 
 **Reading aloud**
 
-56. The best installed voice: region, quality, no Cantonese for Chinese.
-57. Only Apple's voices, no personal and no joke voice.
-58. What can be read is read, and what is missing gets named.
+58. The best installed voice: region, quality, no Cantonese for Chinese.
+59. Only Apple's voices, no personal and no joke voice.
+60. What can be read is read, and what is missing gets named.
 
-**Glossary in the local AI, and the controls**
+**Glossary in the local AI, and the controls** (62 to 89 belong to the cloud engine)
 
-59. The terms prompt is word for word the makers'; each piece of a long text gets only its own terms.
-60. An answer that repeats the prompt or is only the term is asked again without terms. A missing term is no reason to throw an answer away.
-61. A key reads and stops, `Esc` stops before it closes, and closing stops.
+61. The terms prompt is word for word the makers'; each piece of a long text gets only its own terms, as whole words.
+90. An answer that repeats the prompt or is only the term is asked again without terms. A missing term is no reason to throw an answer away.
+91. A key reads and stops, `Esc` stops before it closes, and closing stops.
+
+**Glossary and history in live mode**
+
+92. A live area uses the glossary: an entry answers a whole text, the engine gets the terms inside a sentence, and a name to keep stays. An entry that is added, changed or removed counts at once.
+93. Nothing of a live area reaches the history, also while the history is on.
 
 **The cloud engine** (Linux: a stand-in for the service, and a small server on this computer)
 
@@ -150,6 +173,10 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 87. A capture goes to Claude; the router for live mode never does. Messages, a password manager or an unknown window keep it on the Mac.
 88. The menu bar doesn't count as an unknown window.
 89. Pictures of consent, settings, badge and failures.
+
+**The cloud engine and live mode** (Linux, and the app's own session on a Mac)
+
+94. A live area is translated on the Mac and nothing of it is sent, even when its session is given a router with the cloud engine selected. Turning the cloud engine on or off, or changing its list of apps, leaves the area as it is.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

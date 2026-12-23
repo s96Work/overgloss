@@ -8,12 +8,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = AppModel()
     private lazy var windows = AppWindows(model: model)
     private lazy var translation = TranslationController(model: model, windows: windows)
+    private lazy var live = LiveController(model: model, windows: windows, translation: translation)
     private var menu: StatusMenu?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.make(target: self)
         menu = StatusMenu(
-            model: model,
+            model: model, live: live,
             actions: StatusMenu.Actions(
                 translateArea: { [weak self] in self?.translation.translateArea() },
                 translateDisplay: { [weak self] in self?.translation.translateDisplay() },

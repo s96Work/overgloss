@@ -29,7 +29,7 @@ private final class Bench: @unchecked Sendable {
 
 @Suite("History")
 struct HistoryTests {
-    @Test("51: it is off to begin with, and nothing is written while it is off")
+    @Test("53: it is off to begin with, and nothing is written while it is off")
     func off() {
         #expect(!AppSettings().history.isOn)
         let bench = Bench(), store = bench.store(HistoryPolicy())
@@ -40,7 +40,7 @@ struct HistoryTests {
         #expect(!FileManager.default.fileExists(atPath: bench.folder.deletingLastPathComponent().path))
     }
 
-    @Test("51: turned off, it takes nothing more; what is there stays until it is deleted or too old")
+    @Test("53: turned off, it takes nothing more; what is there stays until it is deleted or too old")
     func turnedOff() {
         let bench = Bench(), store = bench.store()
         #expect(store.record(bench.entry("하나", "One")))
@@ -54,7 +54,7 @@ struct HistoryTests {
         #expect(bench.names == [])
     }
 
-    @Test("51: only the history and the downloader write files")
+    @Test("53: only the history and the downloader write files")
     func onlyWriter() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources")
@@ -74,10 +74,13 @@ struct HistoryTests {
         // Settings, and the glossary where the user says so.
         #expect(writers["Settings.swift"] == ["UserDefaults"])
         writers["Settings.swift"] = nil
+        // Settings of its own, for a test of the built app.
+        #expect(writers["LiveSelfTest.swift"] == ["UserDefaults"])
+        writers["LiveSelfTest.swift"] = nil
         #expect(Set(writers.keys).isSubset(of: ["GlossaryViews.swift"]), "\(writers)")
     }
 
-    @Test("52: only this user can read the file, and it is text")
+    @Test("54: only this user can read the file, and it is text")
     func permissions() throws {
         let bench = Bench(), store = bench.store()
         store.record(bench.entry())
@@ -91,7 +94,7 @@ struct HistoryTests {
         #expect(bench.text?.contains("저장") == true)
     }
 
-    @Test("52: a link in its place is not followed")
+    @Test("54: a link in its place is not followed")
     func link() throws {
         let bench = Bench(), store = bench.store()
         let other = bench.folder.deletingLastPathComponent().appendingPathComponent("other.txt")
@@ -102,7 +105,7 @@ struct HistoryTests {
         #expect(FileManager.default.contents(atPath: other.path) == Data("mine".utf8))
     }
 
-    @Test("53: entries go when they are too old: while running, at the start, and at once when the time gets shorter")
+    @Test("55: entries go when they are too old: while running, at the start, and at once when the time gets shorter")
     func expiry() {
         let bench = Bench()
         do {
@@ -125,10 +128,12 @@ struct HistoryTests {
         store.record(bench.entry("셋", "Three"))
         bench.pass(days: 2)
         store.policy.days = 1
+        #expect(store.entries().isEmpty)
+        store.expire()
         #expect(bench.names == [])
     }
 
-    @Test("53: a clock that was wrong neither deletes everything nor keeps anything forever")
+    @Test("55: a clock that was wrong neither deletes everything nor keeps anything forever")
     func clock() throws {
         let bench = Bench(), store = bench.store(HistoryPolicy(isOn: true, days: 7))
         bench.pass(days: 400)
@@ -141,7 +146,7 @@ struct HistoryTests {
         #expect(store.entries().isEmpty)
     }
 
-    @Test("54: deleting one takes it out of the file, deleting all leaves nothing")
+    @Test("56: deleting one takes it out of the file, deleting all leaves nothing")
     func deleting() throws {
         let bench = Bench(), store = bench.store(), id = UUID()
         store.record(bench.entry("하나", "One", id: id))
@@ -154,7 +159,7 @@ struct HistoryTests {
         #expect(store.record(bench.entry("셋", "Three")), "it goes on after that")
     }
 
-    @Test("54: the same picture translated again replaces its entry")
+    @Test("56: the same picture translated again replaces its entry")
     func replacing() {
         let bench = Bench(), store = bench.store(), id = UUID()
         store.record(bench.entry("은행", "Bank", id: id))
@@ -163,7 +168,7 @@ struct HistoryTests {
         #expect(store.entries().map(\.items[0].translation) == ["Ginkgo nut", "Two"])
     }
 
-    @Test("54: a damaged line, half a line and a left-over file cost nothing else")
+    @Test("56: a damaged line, half a line and a left-over file cost nothing else")
     func damage() throws {
         let bench = Bench(), store = bench.store()
         store.record(bench.entry("하나", "One"))
@@ -178,7 +183,7 @@ struct HistoryTests {
         #expect(bench.names == ["history.jsonl"])
     }
 
-    @Test("54: it doesn't grow without end")
+    @Test("56: it doesn't grow without end")
     func size() throws {
         let bench = Bench(), store = bench.store(maxBytes: 20_000)
         for number in 0..<200 {
@@ -190,7 +195,7 @@ struct HistoryTests {
         #expect(left.count > 40 && left.first?.items[0].original == "하나 199")
     }
 
-    @Test("55: only finished translations are kept, never of an app the user left out")
+    @Test("57: only finished translations are kept, never of an app the user left out")
     func contents() throws {
         var snapshot = JobSnapshot(generation: 1, target: .english)
         let shot = picture()
@@ -215,7 +220,117 @@ struct HistoryTests {
         #expect(!String(decoding: try JSONEncoder().encode(entry), as: UTF8.self).contains("notes"))
     }
 
-    @Test("55: search works as in the side panel")
+    @Test("53: once it is switched off, nothing arrives any more, not even what was being written")
+    func switchedOffMeanwhile() async {
+        for _ in 0..<30 {
+            let bench = Bench(), store = bench.store()
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0..<4 { group.addTask { for _ in 0..<40 { store.record(bench.entry()) } } }
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(1))
+                    store.policy.isOn = false
+                    let size = bench.text?.utf8.count
+                    try? await Task.sleep(for: .milliseconds(5))
+                    #expect(bench.text?.utf8.count == size)
+                }
+            }
+        }
+    }
+
+    @Test("54: a link in place of the folder is not followed either")
+    func linkedFolder() throws {
+        let bench = Bench(), store = bench.store(), files = FileManager.default
+        let other = bench.folder.deletingLastPathComponent().appendingPathComponent("Shared")
+        try files.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: other.appendingPathComponent("history.jsonl"))
+        try files.createSymbolicLink(at: bench.folder, withDestinationURL: other)
+        #expect(store.record(bench.entry()))
+        #expect(try files.contentsOfDirectory(atPath: other.path) == ["history.jsonl"])
+        #expect(files.contents(atPath: other.appendingPathComponent("history.jsonl").path) == Data("mine".utf8))
+        #expect(try files.attributesOfItem(atPath: bench.folder.path)[.type] as? FileAttributeType == .typeDirectory)
+        #expect(store.entries().count == 1)
+    }
+
+    @Test("54: rights that something else opened up are closed again")
+    func openedUp() throws {
+        let bench = Bench(), store = bench.store(), files = FileManager.default
+        store.record(bench.entry())
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bench.folder.path)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: bench.file.path)
+        store.record(bench.entry("둘", "Two"))
+        func mode(_ url: URL) throws -> Int { try #require(try files.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber).intValue & 0o777 }
+        #expect(try mode(bench.file) == 0o600)
+        #expect(try mode(bench.folder) == 0o700)
+    }
+
+    @Test("55: a damaged line and an entry that was replaced don't outlive the others")
+    func leftovers() throws {
+        let bench = Bench(), store = bench.store(), id = UUID()
+        store.record(bench.entry("비밀", "Secret", id: id))
+        store.record(bench.entry("하나", "One", id: id))
+        let handle = try FileHandle(forWritingTo: bench.file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(#"{"id":"half of a password"#.utf8))
+        try handle.close()
+        store.expire()
+        #expect(bench.text?.contains("Secret") == false && bench.text?.contains("password") == false)
+        #expect(store.entries().map(\.items[0].translation) == ["One"])
+        // Nothing to do: the file isn't written again and again.
+        let before = try FileManager.default.attributesOfItem(atPath: bench.file.path)[.systemFileNumber] as? NSNumber
+        store.expire()
+        #expect(try FileManager.default.attributesOfItem(atPath: bench.file.path)[.systemFileNumber] as? NSNumber == before)
+    }
+
+    @Test("56: a crash after any byte costs at most the line that was being written")
+    func cutAnywhere() throws {
+        let bench = Bench(), store = bench.store()
+        for text in ["하나", "둘\n\u{2028}\"", "셋"] { store.record(bench.entry(text, "t")) }
+        let whole = try #require(FileManager.default.contents(atPath: bench.file.path))
+        for cut in 1...whole.count {
+            try whole.prefix(cut).write(to: bench.file)
+            let left = store.entries().count, lines = whole.prefix(cut).count { $0 == 0x0A }
+            // The last one is whole when only its line break is missing.
+            #expect(left == lines || left == lines + 1)
+            #expect(store.record(bench.entry("넷", "four")) && store.entries().count == left + 1)
+            #expect(store.expire() && store.entries().count == left + 1)
+        }
+    }
+
+    @Test("56: a file that can't be read right now is not taken for an empty one")
+    func unreadable() throws {
+        let bench = Bench(), store = bench.store()
+        // Reading a folder fails, for any user.
+        try FileManager.default.createDirectory(at: bench.file, withIntermediateDirectories: true)
+        #expect(!store.expire())
+        #expect(!store.delete([UUID()]))
+        #expect(bench.names == ["history.jsonl"])
+        #expect(store.deleteAll() && !FileManager.default.fileExists(atPath: bench.folder.path))
+    }
+
+    @Test("57: a block that reaches into an app that is left out isn't kept, wherever its middle is")
+    func straddling() throws {
+        var snapshot = JobSnapshot(generation: 1, target: .english)
+        let shot = picture()
+        snapshot.images = [
+            CapturedImage(
+                source: shot.source, placement: shot.placement,
+                windows: [AppArea(frame: CGRect(x: 0, y: 0, width: 800, height: 100), app: "bank"), AppArea(frame: CGRect(x: 0, y: 100, width: 800, height: 700), app: "notes")])
+        ]
+        let lines = [(80.0, "잔액 1,234원"), (110.0, "메모"), (140.0, "메모 둘")].map { TextLine(text: $0.1, box: CGRect(x: 10, y: $0.0, width: 300, height: 18)) }
+        let block = TextBlock(id: 1, lines: lines, text: "잔액 1,234원 메모 메모 둘", box: CGRect(x: 10, y: 80, width: 300, height: 78))
+        snapshot.blocks = [BlockState(block: block, status: .translated("Balance", .apple))]
+        #expect(HistoryEntry(snapshot, date: Date(), rules: []) != nil)
+        #expect(HistoryEntry(snapshot, date: Date(), rules: [AppRule(app: "bank", isKeptOutOfHistory: true)]) == nil)
+        // Two windows side by side, and one line read across both.
+        snapshot.images = [
+            CapturedImage(
+                source: shot.source, placement: shot.placement,
+                windows: [AppArea(frame: CGRect(x: 0, y: 0, width: 100, height: 800), app: "bank"), AppArea(frame: CGRect(x: 100, y: 0, width: 700, height: 800), app: "notes")])
+        ]
+        #expect(HistoryEntry(snapshot, date: Date(), rules: [AppRule(app: "bank", isKeptOutOfHistory: true)]) == nil)
+    }
+
+    @Test("57: search works as in the side panel")
     func search() {
         let bench = Bench()
         let all = [bench.entry("설정을 엽니다", "Open the Settings"), bench.entry("ｶﾌｪ", "Café")]

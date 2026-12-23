@@ -111,7 +111,7 @@ struct CloudSetupView: View {
                 fact("building.2", "To whom", "Only to Anthropic, the company behind Claude. Overgloss has no server and sees nothing.")
                 fact("clock", "How long it is kept", retention)
                 fact("dollarsign.circle", "What it costs", "Anthropic charges your own account: \(price) for 2,000 characters with \(choice.name). This is an estimate.")
-                fact("lock", "What stays here", "Areas with Messages or a password manager in them. Email addresses, card numbers and common kinds of keys are replaced before sending, but this can’t find everything.")
+                fact("lock", "What stays here", "Live areas, and areas with Messages or a password manager in them. Email addresses, card numbers and common kinds of keys are replaced before sending, but this can’t find everything.")
             }
             Divider()
             Picker("Model", selection: $choice) {
@@ -234,7 +234,7 @@ struct CloudSections: View {
         } header: {
             Text("Claude")
         } footer: {
-            Text("\(retention) The cost is estimated from the list prices. Set a spending limit in the Claude Console to be safe. Live mode always works on this Mac.")
+            Text("\(retention) The cost is estimated from the list prices. Set a spending limit in the Claude Console to be safe. A live area is never sent.")
                 .foregroundStyle(.secondary)
         }
         .confirmationDialog("Remove your Claude key and turn the cloud engine off?", isPresented: $isAskingToRemove) {

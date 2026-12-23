@@ -65,21 +65,22 @@ public final class SystemSpeaker: NSObject, Speaking {
         finished?()
     }
 
-    private func ended(_ utterance: ObjectIdentifier) {
-        guard let last = waiting.last, ObjectIdentifier(last) == utterance else { return }
+    private func ended(_ utterance: AVSpeechUtterance) {
+        guard let last = waiting.last, last === utterance else { return }
         end()
     }
 }
 
 extension SystemSpeaker: AVSpeechSynthesizerDelegate {
-    // The system calls these on a thread of its own.
+    // The system calls these on a thread of its own. The utterance itself goes along, not only its address:
+    // a new one could get the address of an old one that is gone, and would seem to have ended at once.
     public nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        let id = ObjectIdentifier(utterance)
-        Task { @MainActor in self.ended(id) }
+        nonisolated(unsafe) let utterance = utterance
+        Task { @MainActor in self.ended(utterance) }
     }
 
     public nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        let id = ObjectIdentifier(utterance)
-        Task { @MainActor in self.ended(id) }
+        nonisolated(unsafe) let utterance = utterance
+        Task { @MainActor in self.ended(utterance) }
     }
 }

@@ -16,6 +16,8 @@ public enum DiagnosticEvent: Sendable, Equatable {
     /// An answer of the local AI that a check turned down. The code says which check.
     case answerRejected(check: String)
     case helperStopped
+    /// Live mode ended, or paused.
+    case live(changes: Int, readings: Int, translations: Int, milliseconds: Int)
 
     public var line: String {
         switch self {
@@ -31,6 +33,8 @@ public enum DiagnosticEvent: Sendable, Equatable {
         case .modelSpeed(let id, let speed): "model-speed id=\(id) tokens-per-second=\(Int(speed.rounded()))"
         case .answerRejected(let check): "answer-rejected check=\(check)"
         case .helperStopped: "helper-stopped"
+        case .live(let changes, let readings, let translations, let ms):
+            "live changes=\(changes) readings=\(readings) translations=\(translations) ms=\(ms)"
         }
     }
 }

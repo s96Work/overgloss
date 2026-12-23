@@ -4,19 +4,22 @@ Overgloss reads and translates text on your Mac, with Apple's tools or a local A
 
 ## What the app can see
 
-macOS asks you to allow **Screen Recording**. Overgloss uses it only when you press a shortcut or choose a command in its menu. It takes one picture of your displays, reads the text in the part you choose, and stops. It never records video. It asks for no other permission.
+macOS asks you to allow **Screen Recording**. Overgloss uses it only when you press a shortcut or choose a command in its menu. It takes one picture of your displays, reads the text in the part you choose, and stops. It asks for no other permission.
+
+**Live Area** is the one exception. It takes a picture of the area you choose up to four times a second, for as long as it is on. The area has a border, the menu bar icon is filled, and macOS shows that the screen is being captured. Only the newest pictures are in memory, and each one is dropped when the next comes. No video is ever recorded. It stops when you say so, and pauses while the display sleeps or the screen is locked.
 
 ## What is kept, and for how long
 
 | Data | Where | How long |
 |---|---|---|
-| The picture of your screen | Memory | Until you close the translation |
-| The text and its translation | Memory | Until you close the translation |
+| The picture of your screen | Memory | Until you close the translation. In a live area until the next picture, or until you pause or stop |
+| The text and its translation | Memory | Until you close the translation, or pause or stop the live area |
+| In a live area: the last 200 lines that went away, to recognise them when they come back | Memory | Until you pause or stop |
 | Finished translations, so the same text isn't translated twice | Memory | Until you quit, or press *Forget Now* in Settings |
 | Text you copy | The clipboard, marked so that it isn't sent to your other devices | Until you copy something else. Clipboard managers can see it |
 | Your settings: languages, shortcuts, engine, setup progress, how fast an AI model ran here | The app's preferences | Until you change them |
 | Your glossary, which you type or import yourself | The app's preferences | Until you remove the entries |
-| **History, only if you turn it on**: the text, its translation, both languages and the time | A file in the app's own folder | 1, 7, 30 or 90 days, as you choose, or until you delete it |
+| **History, only if you turn it on**: the text, its translation, both languages and the time | A file in the app's own folder | 1, 7, 30 or 90 days, as you choose, or until you delete it. Sooner if the file grows past 5 MB: then the oldest go |
 | **Your Claude key, only if you add one** | The login keychain of this Mac. It isn't synced, but it is in backups of your Mac, encrypted | Until you remove it in Settings, *Engines*, which also turns the engine off |
 | How many requests and characters went to Claude this month | The app's preferences. Numbers only | Until the next month |
 | AI models you downloaded | The app's own folder, left out of backups | Until you remove them in Settings, *Engines* |
@@ -29,11 +32,11 @@ Apart from the history, nothing on your screen, no text and no translation is ev
 
 It is **off** until you turn it on in Settings, *Privacy*. Until then, no history file exists.
 
-- It holds text only. Pictures are never saved, nor the name of the app you were in.
-- It holds the text and translation of **everything you translate**. Overgloss can't recognise passwords, private windows or confidential messages: if you translate one, it is saved too. To leave an app out, use the window button in the toolbar and choose *Keep Out of History* or *Never Translate This App*.
-- The file is not encrypted by Overgloss. Only your user account can open it, macOS asks before another app may look into the folder, and it is left out of Time Machine backups and Spotlight. Someone who can use your account can read it.
+- It holds text only. Pictures and live areas are never saved, nor the name of the app you were in.
+- It holds the text and translation of **everything you translate**. Overgloss can't recognise passwords, private windows or confidential messages: if you translate one, it is saved too. To leave an app out, use the window button in the toolbar and choose *Keep Out of History* or *Never Translate This App*. This takes out the translation on the screen too, but not earlier ones.
+- The file is not encrypted by Overgloss. Other user accounts can't open it, except an administrator's. macOS asks before another app may look into the folder, and it is left out of Time Machine backups and Spotlight. Someone who can use your account can read it.
 - Entries are deleted when they reach the age you chose: when the app starts, and every 15 minutes while it runs. While the app isn't running, nothing is deleted.
-- You can search, copy and delete entries in the *History* window. Turning the history off asks whether to delete what is there. What you keep still expires.
+- You can search, copy and delete entries in the *History* window. Turning the history off stops it at once, and asks whether to delete what is there. What you keep still expires.
 - Deleting removes the file or the entry from it. As with any file, special tools may still find traces on the disk, and copies that other software made are not affected.
 
 ## The cloud engine
@@ -46,9 +49,9 @@ Overgloss can translate with Claude, a cloud service of the company Anthropic, u
 - the glossary entries that are in that text;
 - the language of the text and the language you want.
 
-The key goes along, as proof that you may use the service. When you enter a key, the app sends one fixed sentence to try it: "Save your changes before closing."
+The key goes along, as proof that you may use the service. After an update, macOS may ask you whether the new version of Overgloss may read it from the keychain. When you enter a key, the app sends one fixed sentence to try it: "Save your changes before closing."
 
-**What is never sent:** pictures, the names of your apps and windows, the history, and anything from a [live area](docs/05-app-flow.md#live-mode-after-10).
+**What is never sent:** pictures, the names of your apps and windows, the history, and anything from a [live area](docs/05-app-flow.md#live-mode).
 
 **Who gets it:** only Anthropic, at `api.anthropic.com`, over an encrypted connection. We have no server and see nothing.
 

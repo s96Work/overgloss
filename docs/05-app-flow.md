@@ -100,12 +100,25 @@ The page says what to expect: Apple Translation uses an entry only when it is th
 
 Off until it is turned on in Settings, *Privacy*. Then the menu has *History…*, a window with every translation, newest first. It searches both languages, copies, and deletes one entry or all. Turning the history off asks *Delete All* or *Keep Until It Expires*. The menu entry stays for as long as there is something to show. Live areas are never saved.
 
-### Live mode (after 1.0)
+### Live mode
 
-1. Choose *Live area* in the menu, then drag over subtitles or a chat.
-2. A thin border marks the area. Clicks go through to the app below.
-3. New text is translated once it stops changing.
-4. The badge pauses and resumes; the close button stops it. Live mode also pauses when the display sleeps or the screen locks.
+1. Choose *Live Area…* in the menu, then drag over subtitles or a chat. `Space` and a click take a window's place instead, and `Return` without a selection the whole display. The area stays where it is when the window moves.
+2. A thin border marks the area. Clicks and keys go to the app below. The menu bar icon is filled.
+3. New text is translated once it stops changing. Until then the original shows, without a shimmer. Only finished translations appear, never half-written ones, because each new word would be a flicker.
+4. A translation stays exactly as it is until its text changes. When the text moves, as in a chat, the translation moves along. There is one exception: a long translation that had grown over a free place is laid out again when text appears there.
+5. The badge beside the area names the languages, or says that it waits for text, translates, or finds nothing to translate. Its buttons, and two items in the menu, pause and stop. Pausing ends the capture, removes the translations and forgets the text. Live mode also pauses while the display sleeps, the screen is locked or another user is active, and goes on by itself afterwards, unless the user had paused it.
+6. It stops when the display changes or goes away, when the user ends the capture in the menu bar, and with *Forget Now* in Settings.
+
+One area at a time. An area across two displays keeps the part on the display that has more of it. A one-shot translation can be made meanwhile; its overlay is on top.
+
+What differs from a one-shot translation:
+
+- There is no shortcut, and holding `⌥` does nothing: a panel that lets clicks through gets no keys.
+- Unread text brings no hint to add a language. A missing download for a ticked language is offered in the badge.
+- The glossary counts, and an entry changed meanwhile counts at once. Nothing goes into the history.
+- The cloud engine is never used, also while it is on.
+- *Never translate this app* and an app's source language count. *In a side panel* doesn't.
+- The badge shows a problem only when nothing can be translated, or when a language or the AI model is missing. An area without text is not a problem, and nor is a black one, because the bars beside a film are black too.
 
 ## States of one job
 
@@ -187,7 +200,7 @@ While it is on:
 - The menu bar icon has a small cloud, and the menu has *Send Text to Claude*, which switches to the Mac's own engines and back.
 - The toolbar shows a **cloud badge**: *Claude · Sent to Anthropic*.
 - When a window of a listed app is in the area, all of it is translated on the Mac, and the toolbar says why: "Messages is in this area, so nothing was sent to the cloud. This was done on your Mac." *Never Send to the Cloud* in the toolbar's app menu adds an app.
-- Live mode uses the Mac's own engines.
+- A live area is never sent. It uses the Mac's own engines, and Settings says so.
 - Settings, *Engines* shows the model, how much was sent this month with an estimate of the cost, and the list of apps. *Remove and Turn Off…* deletes the key.
 
 ## Settings

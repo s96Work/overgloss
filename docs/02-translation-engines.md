@@ -143,7 +143,7 @@ Anthropic publishes a [Swift package](https://github.com/anthropics/ClaudeForFou
 3. On failure, offer the on-device result, and wait for the user to choose it. Never retry with a different provider or model: we don't use Anthropic's server-side fallback either.
 4. Give the model no tools, and accept only a fixed JSON shape. Text on screen can contain instructions aimed at the AI; it can then only affect the translated text, though misleading text over another app is still a risk.
 5. Say what is sent, to whom, how long it is kept and what it costs, before the engine can be turned on.
-6. Live mode never uses it. It would send a stream of text and cost money.
+6. A live area never uses it. It would send a stream of text and cost money.
 
 ## Sources
 

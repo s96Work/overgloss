@@ -230,6 +230,42 @@ extension WindowTests {
             #expect(model.settings.cloud.usage.total().requests == 1 && model.settings.cloud.usage.total().inputTokens == 412)
         }
 
+        @Test("94: while captures go to Claude, a live area is translated on the Mac, and nothing about it is sent")
+        func liveArea() async throws {
+            let claude = CannedClaude(answers: Self.answers), here = FakeEngine()
+            let model = try await makeModel(claude, isOn: true, engine: here)
+            let session = model.makeLiveSession(), image = try sample()
+            let (frames, input) = AsyncThrowingStream.makeStream(of: LiveFrame.self)
+            let running = Task { try await session.run(frames) }
+            input.yield(try frame(image))
+            for await snapshot in session.snapshots where snapshot.blocks.contains(where: { $0.translation != nil }) { break }
+            // The settings change while it runs, as LiveController passes them on.
+            model.settings.cloud.model = .haiku
+            await session.use(model.captureRouter)
+            await session.use(model.settings.preferences)
+            await session.readAgain()
+            for await snapshot in session.snapshots where snapshot.blocks.contains(where: { $0.translation != nil }) { break }
+            input.finish()
+            try await running.value
+            #expect(claude.sent.isEmpty)
+            #expect(await !here.jobs.isEmpty)
+            // The same picture as a capture does go out, also after live mode has put its answers into the shared cache.
+            #expect(try await run(model, image).cloudProvider == "Anthropic")
+            #expect(claude.sent.count == 1)
+        }
+
+        private func frame(_ image: CapturedImage) throws -> LiveFrame {
+            let picture = try #require(image.source as? CGImagePixels).image, width = picture.width, height = picture.height
+            let context = try #require(
+                CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue))
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            let luma = LumaPlane(
+                bgra: UnsafeRawBufferPointer(start: try #require(context.data), count: width * 4 * height), width: width, height: height, bytesPerRow: width * 4)
+            return LiveFrame(luma: try #require(luma)) { image }
+        }
+
         @Test("87: Messages, a password manager or an unknown window keep it on the Mac", arguments: [
             ["com.apple.TextEdit", "com.apple.MobileSMS"], ["com.1password.1password"], [nil], [],
         ] as [[String?]])

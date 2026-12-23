@@ -314,7 +314,7 @@ public actor TranslationCoordinator {
     }
 
     /// One letter of no known language: most likely an icon that was misread.
-    private static func isStray(_ block: TextBlock) -> Bool {
+    static func isStray(_ block: TextBlock) -> Bool {
         block.source.language == nil && ScriptProfile(block.text).letters == 1
     }
 
@@ -322,7 +322,7 @@ public actor TranslationCoordinator {
 
     /// The engine's results, ending in a failure when none came for a long time. Closing the overlay
     /// always works, but nobody should have to guess that a silent engine is stuck.
-    private nonisolated static func results(
+    nonisolated static func results(
         of engine: any TranslationEngine, for job: TranslationJob, patience: Duration
     ) -> AsyncThrowingStream<TranslatedBlock, any Error> {
         AsyncThrowingStream { output in

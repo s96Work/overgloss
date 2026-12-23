@@ -16,23 +16,28 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     private let model: AppModel
     private let actions: Actions
+    private let live: LiveController
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
-    init(model: AppModel, actions: Actions) {
+    init(model: AppModel, live: LiveController, actions: Actions) {
         self.model = model
+        self.live = live
         self.actions = actions
         super.init()
         showIcon()
         model.engineChanged = { [weak self] in self?.showIcon() }
+        live.changed = { [weak self] in self?.showIcon() }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
     }
 
-    /// With a small cloud for as long as text goes there.
+    /// Filled while live mode follows an area, and with a small cloud for as long as text goes there.
     private func showIcon() {
-        let words = model.settings.usesCloud ? "Overgloss, text goes to Claude in the cloud" : "Overgloss"
-        let image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: words)
+        let area = !live.isRunning ? "" : live.isPaused ? ", live area paused" : ", live area on"
+        let words = "Overgloss\(area)" + (model.settings.usesCloud ? ", text goes to Claude in the cloud" : "")
+        let image = NSImage(
+            systemSymbolName: live.isRunning ? "character.bubble.fill" : "character.bubble", accessibilityDescription: words)
         image?.isTemplate = true
         if model.settings.usesCloud, let image {
             item.length = NSStatusItem.variableLength
@@ -53,6 +58,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if !model.isPermitted {
             menu.addItem(entry("Pick a Window…", #selector(pickContent), nil))
             menu.addItem(entry("Allow Screen Recording…", #selector(openSetup), nil))
+        }
+        menu.addItem(.separator())
+        if live.isRunning {
+            menu.addItem(entry(live.isPaused ? "Resume Live Area" : "Pause Live Area", #selector(pauseLive), nil))
+            menu.addItem(entry("Stop Live Area", #selector(stopLive), nil))
+        } else {
+            menu.addItem(entry("Live Area…", #selector(startLive), nil))
         }
         menu.addItem(.separator())
         menu.addItem(targetMenu())
@@ -119,6 +131,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func translateWindow() { actions.translateWindow() }
     @objc private func pickContent() { actions.pickContent() }
     @objc private func openHistory() { model.showHistory() }
+    @objc private func startLive() { live.start() }
+    @objc private func pauseLive() { live.togglePause() }
+    @objc private func stopLive() { live.stop() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openSetup() { actions.openSetup() }
     /// Back to the Mac's own engines with one click, and to the cloud again.

@@ -18,27 +18,26 @@ public final class HistoryStore: @unchecked Sendable {
     /// One reader or writer at a time.
     private let work = NSLock()
 
-    /// Deletes what is too old before anything else. `maxBytes` is a start value, about 5,000 dialogs.
-    public init(folder: URL, policy: HistoryPolicy, maxBytes: Int = 5_000_000, now: @escaping @Sendable () -> Date = { Date() }) {
+    /// Deletes what is too old before anything else, unless the caller does that itself: with a full file it takes
+    /// half a second. `maxBytes` is a start value, about 5,000 dialogs.
+    public init(
+        folder: URL, policy: HistoryPolicy, maxBytes: Int = 5_000_000, expiresNow: Bool = true,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.folder = folder
         self.maxBytes = maxBytes
         self.now = now
         file = folder.appendingPathComponent("history.jsonl")
         unfinished = folder.appendingPathComponent("history.new")
         currentPolicy = policy
-        expire()
+        if expiresNow { expire() }
     }
 
-    /// Counts at once, also for a translation that is just being finished.
+    /// Counts at once: after switching it off, not even an entry that is just being written arrives any more.
+    /// `expire` takes out what a shorter time makes too old.
     public var policy: HistoryPolicy {
         get { policyLock.withLock { currentPolicy } }
-        set {
-            let isShorter = policyLock.withLock {
-                defer { currentPolicy = newValue }
-                return newValue.days < currentPolicy.days
-            }
-            if isShorter { expire() }
-        }
+        set { policyLock.withLock { currentPolicy = newValue } }
     }
 
     /// An entry with the ID of an earlier one takes its place. False when it wasn't written.
@@ -47,11 +46,12 @@ public final class HistoryStore: @unchecked Sendable {
         locked {
             guard policy.isOn, var line = try? Self.encoder.encode(entry), line.count < maxBytes / 2 else { return false }
             line.append(0x0A)
-            guard prepareFolder(), append(line) else { return false }
-            if size() > maxBytes {
+            // Holding the lock, so that switching it off waits for this line or stops it.
+            guard policyLock.withLock({ currentPolicy.isOn && prepareFolder() && append(line) }) else { return false }
+            if size() > maxBytes, let all = read() {
                 // Makes room for a while, so that this doesn't happen with every entry.
                 var left = maxBytes * 4 / 5
-                replace(with: read().filter { entry in
+                replace(with: all.filter { entry in
                     left -= ((try? Self.encoder.encode(entry).count) ?? 0) + 1
                     return left >= 0
                 })
@@ -61,17 +61,18 @@ public final class HistoryStore: @unchecked Sendable {
     }
 
     /// Newest first, without the ones that are too old.
-    public func entries() -> [HistoryEntry] { locked { read() } }
+    public func entries() -> [HistoryEntry] { locked { read() ?? [] } }
 
     /// Without reading it. An empty history has no file.
-    public var hasEntries: Bool { exists(file) }
+    public var hasEntries: Bool { !isLink(folder) && exists(file) }
 
-    /// False when the file couldn't be changed, for example because the disk is full.
+    /// False when the file couldn't be read or changed, for example because the disk is full.
     @discardableResult
     public func delete(_ ids: Set<UUID>) -> Bool {
         locked {
             guard exists(file) else { return true }
-            return replace(with: read().filter { !ids.contains($0.id) })
+            guard let all = read() else { return false }
+            return replace(with: all.filter { !ids.contains($0.id) })
         }
     }
 
@@ -83,15 +84,20 @@ public final class HistoryStore: @unchecked Sendable {
         }
     }
 
-    /// Takes everything out of the file that is too old. Called at the start and every few minutes.
-    public func expire() {
+    /// Takes everything out of the file that is too old, and what no entry uses: damaged lines, which can hold
+    /// text too, and entries that were replaced. Called at the start and every few minutes.
+    @discardableResult
+    public func expire() -> Bool {
         locked {
             // Left by a crash.
             if exists(unfinished) { try? FileManager.default.removeItem(at: unfinished) }
-            guard exists(file) else { return }
-            let all = readAll(), today = now(), oldest = cutOff(today)
-            guard all.contains(where: { $0.date < oldest || $0.date > today }) || all.isEmpty else { return }
-            replace(with: read())
+            guard exists(file) else { return true }
+            // Not ours. Only the link goes, not what it leads to.
+            if isLink(file) { return replace(with: []) }
+            guard let (all, unused) = readAll() else { return false }
+            let today = now(), oldest = cutOff(today)
+            guard unused > 0 || all.isEmpty || all.contains(where: { $0.date < oldest || $0.date > today }) else { return true }
+            return replace(with: read() ?? [])
         }
     }
 
@@ -106,6 +112,8 @@ public final class HistoryStore: @unchecked Sendable {
     /// Also waits for a second copy of the app.
     private func locked<Result>(_ body: () -> Result) -> Result {
         work.withLock {
+            // Somebody else's folder is not the place for this, and nothing in it is ours.
+            if isLink(folder) { try? FileManager.default.removeItem(at: folder) }
             let descriptor = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
             if descriptor >= 0 { flock(descriptor, LOCK_EX) }
             defer { if descriptor >= 0 { close(descriptor) } }
@@ -115,37 +123,47 @@ public final class HistoryStore: @unchecked Sendable {
 
     private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
+    private func isLink(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.type]) as? FileAttributeType == .typeSymbolicLink
+    }
+
     private func cutOff(_ today: Date) -> Date { today - Double(max(1, policy.days)) * 86_400 }
 
+    /// Newest first. Nil when the file can't be read, which doesn't mean that it is empty.
     /// A date in the future comes from a clock that was wrong. It becomes today, so that it gets old too.
-    private func read() -> [HistoryEntry] {
+    private func read() -> [HistoryEntry]? {
         let today = now(), oldest = cutOff(today)
-        return readAll().compactMap { entry in
+        return readAll()?.entries.compactMap { entry in
             var entry = entry
             if entry.date > today { entry.date = today }
             return entry.date < oldest ? nil : entry
         }.reversed()
     }
 
-    /// In the order they were written. Of two with the same ID the later one counts, and damaged lines are skipped.
-    private func readAll() -> [HistoryEntry] {
+    /// In the order they were written. Of two with the same ID the later one counts, and damaged lines are skipped:
+    /// those are the unused ones.
+    private func readAll() -> (entries: [HistoryEntry], unused: Int)? {
         let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else { return [] }
+        guard descriptor >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        guard let data = try? handle.readToEnd() else { return [] }
-        let decoder = JSONDecoder()
+        // Nil at the end of an empty file.
+        guard let data = try? handle.readToEnd() ?? Data() else { return nil }
+        let decoder = JSONDecoder(), lines = data.split(separator: 0x0A)
         var seen: Set<UUID> = []
-        return data.split(separator: 0x0A).reversed().compactMap { line in
+        let entries: [HistoryEntry] = lines.reversed().compactMap { line in
             guard let entry = try? decoder.decode(HistoryEntry.self, from: Data(line)), seen.insert(entry.id).inserted else { return nil }
             return entry
         }.reversed()
+        return (entries, lines.count - entries.count)
     }
 
     private func prepareFolder() -> Bool {
-        let isNew = !exists(folder)
-        guard (try? FileManager.default.createDirectory(
-            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return false }
+        let isNew = !exists(folder), files = FileManager.default
+        guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil
+        else { return false }
         if isNew { leaveOutOfBackups(folder) }
+        let rights = (try? files.attributesOfItem(atPath: folder.path)[.posixPermissions]) as? NSNumber
+        if rights?.intValue != 0o700 { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
         return true
     }
 
@@ -180,6 +198,8 @@ public final class HistoryStore: @unchecked Sendable {
         let descriptor = open(file.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { return false }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        // Also when something else opened it up.
+        guard fchmod(descriptor, 0o600) == 0 else { return false }
         guard let end = try? handle.seekToEnd() else { return false }
         if end == 0 { leaveOutOfBackups(file) }
         do {
@@ -210,13 +230,19 @@ public final class HistoryStore: @unchecked Sendable {
             guard let line = try? Self.encoder.encode(entry) else { continue }
             text += line + [0x0A]
         }
+        leaveOutOfBackups(unfinished)
         guard Self.write(text, to: descriptor), (try? handle.synchronize()) != nil,
             rename(unfinished.path, file.path) == 0
         else {
             try? FileManager.default.removeItem(at: unfinished)
             return false
         }
-        leaveOutOfBackups(file)
+        // So that a power cut can't bring the old file back.
+        let place = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        if place >= 0 {
+            fsync(place)
+            close(place)
+        }
         return true
     }
 }

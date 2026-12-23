@@ -47,7 +47,10 @@ final class AppModel {
                 Task { await coordinator.use(router) }
                 engineChanged()
             }
-            if orderChanged || settings.preferences != oldValue.preferences { Task { await refresh() } }
+            if orderChanged || settings.preferences != oldValue.preferences {
+                Task { await refresh() }
+                languagesChanged()
+            }
         }
     }
 
@@ -77,6 +80,11 @@ final class AppModel {
     @ObservationIgnored var showHistory: () -> Void = {}
     /// For the menu bar icon, which shows whether text goes to the cloud.
     @ObservationIgnored var engineChanged: () -> Void = {}
+    /// For live mode, which goes on while settings change.
+    @ObservationIgnored var languagesChanged: () -> Void = {}
+    @ObservationIgnored var cleared: () async -> Void = {}
+    /// One for everything, so that live mode knows what was translated before.
+    @ObservationIgnored private let cache = TranslationCache()
     @ObservationIgnored private let engine: any TranslationEngine
     @ObservationIgnored private let checkPermission: () -> Bool
     @ObservationIgnored private let recognizer: any TextRecognizing
@@ -108,7 +116,7 @@ final class AppModel {
         let cloud = cloud ?? CloudAccount(log: log)
         self.cloud = cloud
         coordinator = Self.makeCoordinator(
-            router: Self.captureRouter(Self.order(engine, ai.engine, settings.engine), cloud, settings), recognizer: recognizer, log: log)
+            router: Self.captureRouter(Self.order(engine, ai.engine, settings.engine), cloud, settings), recognizer: recognizer, log: log, cache: cache)
         ai.onChange = { [weak self] in
             guard let self else { return }
             if self.settings.aiSpeeds != self.ai.speeds { self.settings.aiSpeeds = self.ai.speeds }
@@ -143,18 +151,28 @@ final class AppModel {
     }
 
     static func makeCoordinator(
-        engines: [any TranslationEngine], recognizer: any TextRecognizing, log: any DiagnosticLogging
+        engines: [any TranslationEngine], recognizer: any TextRecognizing, log: any DiagnosticLogging,
+        cache: TranslationCache = TranslationCache()
     ) -> TranslationCoordinator {
-        makeCoordinator(router: EngineRouter(order: engines), recognizer: recognizer, log: log)
+        makeCoordinator(router: EngineRouter(order: engines), recognizer: recognizer, log: log, cache: cache)
     }
 
     static func makeCoordinator(
-        router: EngineRouter, recognizer: any TextRecognizing, log: any DiagnosticLogging
+        router: EngineRouter, recognizer: any TextRecognizing, log: any DiagnosticLogging,
+        cache: TranslationCache = TranslationCache()
     ) -> TranslationCoordinator {
         TranslationCoordinator(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
             resolver: LanguageResolver(detector: SystemLanguageDetector()), router: router,
-            words: SystemWordSplitter(), log: log)
+            cache: cache, words: SystemWordSplitter(), log: log)
+    }
+
+    /// With the Mac's own engines only.
+    func makeLiveSession() -> LiveSession {
+        LiveSession(
+            recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
+            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: router, cache: cache,
+            preferences: settings.preferences, words: SystemWordSplitter(), log: log)
     }
 
     /// The pairs the ticked languages need.
@@ -285,6 +303,8 @@ final class AppModel {
 
     func clearEverything() {
         Task {
+            // Nothing may still be translating when the cache is emptied, or its answer would be remembered.
+            await cleared()
             await coordinator.cancel()
             await coordinator.clearCache()
         }

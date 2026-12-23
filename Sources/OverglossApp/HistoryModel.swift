@@ -6,12 +6,14 @@ import OverglossCore
 @MainActor
 @Observable
 final class HistoryModel {
-    private(set) var entries: [HistoryEntry] = []
+    private(set) var entries: [HistoryEntry] = [] { didSet { search() } }
+    /// The entries that the search finds. Kept, because a full history takes a while to search.
+    private(set) var visible: [HistoryEntry] = []
     /// There is something to show or to delete.
     private(set) var hasEntries: Bool
     /// The file couldn't be changed.
     private(set) var hasProblem = false
-    var query = ""
+    var query = "" { didSet { if query != oldValue { search() } } }
     var selection: Set<UUID> = []
 
     @ObservationIgnored private let store: HistoryStore
@@ -27,9 +29,10 @@ final class HistoryModel {
 
     /// Deletes what got too old while the app wasn't running, then looks every 15 minutes.
     init(folder: URL = HistoryModel.folder, policy: HistoryPolicy, log: any DiagnosticLogging = NoLog()) {
-        store = HistoryStore(folder: folder, policy: policy)
+        store = HistoryStore(folder: folder, policy: policy, expiresNow: false)
         self.log = log
         hasEntries = store.hasEntries
+        expire()
         cleaning = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15 * 60))
@@ -40,12 +43,12 @@ final class HistoryModel {
 
     deinit { cleaning?.cancel() }
 
-    var visible: [HistoryEntry] { entries.matching(query) }
     var chosen: [HistoryEntry] { visible.filter { selection.contains($0.id) } }
 
+    /// Off counts at once. A shorter time takes a moment.
     func use(_ policy: HistoryPolicy) {
         store.policy = policy
-        change { _ in true }
+        expire()
     }
 
     func record(_ entry: HistoryEntry) {
@@ -53,22 +56,17 @@ final class HistoryModel {
         change { [log] store in
             // Not worth a message in the middle of a translation.
             if !store.record(entry), store.policy.isOn { log.record(.problem(code: "history-not-written")) }
-            return true
+            return nil
         }
     }
 
     func delete(_ ids: Set<UUID>) { change { $0.delete(ids) } }
     func deleteAll() { change { $0.deleteAll() } }
-    func expire() {
-        change { store in
-            store.expire()
-            return true
-        }
-    }
+    func expire() { change { $0.expire() } }
 
     func open() {
         isOpen = true
-        change { _ in true }
+        change { _ in nil }
     }
 
     func close() {
@@ -79,7 +77,10 @@ final class HistoryModel {
     /// For tests.
     func settle() async { await work?.value }
 
-    private func change(_ body: @escaping @Sendable (HistoryStore) -> Bool) {
+    private func search() { visible = entries.matching(query) }
+
+    /// `body` says whether it worked, or nil when that is nothing to tell the user.
+    private func change(_ body: @escaping @Sendable (HistoryStore) -> Bool?) {
         let before = work, store = store
         work = Task {
             await before?.value
@@ -90,7 +91,7 @@ final class HistoryModel {
             }.value
             if self.isOpen { self.entries = entries }
             self.hasEntries = hasEntries
-            hasProblem = !isDone
+            if let isDone { hasProblem = !isDone }
             selection.formIntersection(self.entries.map(\.id))
         }
     }
