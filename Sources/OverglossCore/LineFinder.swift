@@ -319,11 +319,12 @@ public struct LineFinder: Sendable {
         let usual = heights[heights.count / 2]
         func isIcon(_ piece: Row, beside other: Row) -> Bool {
             let space = distance(piece, other) * 10, height = row.box.height
+            // Edges take up a larger part of a small gap.
             // One shape as wide as the whole, or the three bars of a menu icon. A short word has letters beside each other.
             guard space >= height * 3, piece.members.contains(where: { $0.width * 10 >= piece.box.width * 9 }), piece.box.width * 10 <= piece.box.height * 19,
                 piece.box.width * 10 >= piece.box.height * 6
             else { return false }
-            return piece.box.height * 10 >= usual * 13 || (space >= height * 4 && piece.box.height * 10 >= usual * 6)
+            return piece.box.height * 10 >= usual * 13 || (space >= height * 4 - (height < 24 ? height / 2 : 0) && piece.box.height * 10 >= usual * 6)
         }
         if isIcon(pieces[0], beside: pieces[1]) { pieces.removeFirst() }
         if pieces.count > 1, isIcon(pieces[pieces.count - 1], beside: pieces[pieces.count - 2]) { pieces.removeLast() }
@@ -343,7 +344,8 @@ public struct LineFinder: Sendable {
         if row.members.count == 1, box.width * 10 < box.height * 16 { return false }
         // Photos are edges all over, and the bars of a chart have all heights. Large letters are neither.
         let ink = row.members.reduce(0) { $0 + $1.count } * 100 / (box.width * box.height)
-        if ink > 80 || (box.height > 44 && ink > 50) { return false }
+        // Small letters are little more than edges.
+        if ink > (box.height < 20 ? 92 : 80) || (box.height > 44 && ink > 50) { return false }
         let heights = row.members.map(\.height).sorted()
         if box.height > 64, heights.count > 3, heights[heights.count / 4] * 10 < heights[heights.count * 3 / 4] * 6 { return false }
         // Text stands on something even.
