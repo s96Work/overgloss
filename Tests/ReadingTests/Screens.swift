@@ -1,0 +1,81 @@
+import Foundation
+import OverglossCore
+
+/// Screens drawn by tools/reading/draw_screens.py: a picture, and the place and text of every line on it.
+struct DrawnScreen {
+    struct Line {
+        let box: CGRect
+        let kind: String
+        let text: String
+    }
+
+    let language: String
+    /// Such as "2x-dark".
+    let look: String
+    let image: GrayImage
+    let lines: [Line]
+
+    /// Nothing without OVERGLOSS_SCREENS, the folder the script wrote to.
+    static let folder = ProcessInfo.processInfo.environment["OVERGLOSS_SCREENS"].map { URL(fileURLWithPath: $0) }
+
+    static func all() throws -> [DrawnScreen] {
+        guard let folder else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "pgm" }.sorted { $0.path < $1.path }.map(DrawnScreen.init)
+    }
+
+    private init(_ file: URL) throws {
+        let name = file.deletingPathExtension().lastPathComponent
+        language = String(name.prefix { $0 != "-" })
+        look = String(name.dropFirst(language.count + 1))
+        let data = try Data(contentsOf: file)
+        // "P5", width, height, 255, each followed by one white-space character.
+        var numbers: [Int] = [], position = 2
+        while numbers.count < 3 {
+            position += 1
+            var value = 0
+            while case let digit = Int(data[position]) - 48, (0...9).contains(digit) {
+                value = value * 10 + digit
+                position += 1
+            }
+            numbers.append(value)
+        }
+        image = GrayImage(width: numbers[0], height: numbers[1], pixels: Array(data[(position + 1)...]))
+        lines = try String(contentsOf: file.deletingPathExtension().appendingPathExtension("tsv"), encoding: .utf8)
+            .split(separator: "\n").map { row in
+                let cells = row.split(separator: "\t").map(String.init)
+                let n = cells[0..<4].map { Double($0) ?? 0 }
+                return Line(box: CGRect(x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1]), kind: cells[4], text: cells[5])
+            }
+    }
+}
+
+/// How well found boxes fit the lines that were drawn.
+struct FindingScore {
+    var expected = 0, found = 0, wrong = 0
+    /// Lines that weren't found, or not whole, or together with something else.
+    var missed: [String] = []
+    /// Boxes where there is no text.
+    var strays: [CGRect] = []
+
+    mutating func add(_ boxes: [CGRect], for lines: [DrawnScreen.Line]) -> [CGRect?] {
+        expected += lines.count
+        var matches: [CGRect?] = []
+        for line in lines {
+            let match = boxes.first { box in
+                let part = box.intersection(line.box)
+                guard !part.isNull else { return false }
+                return part.width >= line.box.width * 0.9 && part.height >= line.box.height * 0.7
+                    && box.width <= line.box.width + line.box.height * 1.2 && box.height <= line.box.height * 1.6
+            }
+            matches.append(match)
+            if match != nil { found += 1 } else { missed.append(line.text) }
+        }
+        let extra = boxes.filter { box in !lines.contains { $0.box.insetBy(dx: -2, dy: -2).intersects(box) } }
+        wrong += extra.count
+        strays += extra
+        return matches
+    }
+
+    var share: Double { Double(found) / Double(max(1, expected)) }
+}

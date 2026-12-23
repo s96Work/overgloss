@@ -25,6 +25,7 @@ var targets: [Target] = [
         dependencies: ["EngineLlama", "Egress", "OverglossTestSupport"] + (hasLlama ? ["LlamaRuntime"] : [])),
     .testTarget(name: "HelperTests", dependencies: ["HelperCore"] + (hasLlama ? ["LlamaRuntime"] : [])),
     .testTarget(name: "CoreTests", dependencies: ["OverglossCore", "OverglossTestSupport"]),
+    .testTarget(name: "ReadingTests", dependencies: ["OverglossCore"]),
     .testTarget(
         name: "EngineContractTests",
         dependencies: ["OverglossCore", "OverglossTestSupport"]
