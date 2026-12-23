@@ -148,17 +148,18 @@ Synthetic screens we render ourselves, so the exact text, position and language 
 
 ### Language levels
 
-From phase 2 on, results set each language's [level](09-language-support.md#support-levels-shown-to-users) instead of blocking a release.
+Results set each language's [level](09-language-support.md#support-levels-shown-to-users) instead of blocking a release. `WholeReport` measures the whole way from a screen to text: 4 drawn screens per language (light, dark, 1×, 2×) with 29 lines each, small and large, on buttons and beside icons, with a photo and a chart.
 
-| Gate for **Full** | Needed |
+| Gate for **Good** | Needed |
 |---|---|
-| Character error rate on `scripts`, at least 150 lines | 2% or less, with the upper end of the 95% interval under 3% |
-| Same, lines containing English | 5% or less |
-| Numbers read exactly | 100% |
-| A fluent speaker rates 30 translations | At least 24 usable (*start value*) |
-| Hard failures in those 30 translations | None |
+| Lines found by `LineFinder` | 95% or more |
+| Characters wrong, plain lines | 2% or less |
+| Characters wrong, lines with English, numbers or dates | 5% or less |
+| Numbers read exactly | All |
 
-Measured but missing any gate: **Beta**. Not measured: **Untested**.
+Missing one of them: **Beta**. More than 10% wrong on plain lines: **Not yet**, and not offered.
+
+Still to do for every language, whatever its level: a fluent speaker rates 30 translations (*start value*: at least 24 usable, no hard failure), and real windows.
 
 ### Translation quality
 

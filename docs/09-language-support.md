@@ -107,15 +107,16 @@ Things that are special about Korean:
 
 ## Reading a script Apple can't
 
-1. During setup the user ticks **languages I read**. Each one Vision doesn't support downloads its Tesseract model (about 0.4 to 15 MB), plus the English model once (4 MB). Hindi also brings the Marathi model, for its numbers.
-2. Vision reads the image first, and its results are shown straight away.
-3. These areas then go to Tesseract, one line at a time:
-   - text areas Vision could not read, or read only in part
-   - lines in a script that a ticked language shares with one Vision knows, such as Urdu with Arabic, because Vision may read them confidently and wrongly
-4. Each line is read by the models for the ticked languages. The most confident wins, if it passes a minimum. Its text **replaces** Vision's for that line, unless the user also reads the language Vision found; then the language detector picks between the two.
-5. If none passes, the original stays visible and the overlay offers *Choose language*.
+1. In setup or settings the user ticks **languages I read**. For each one Vision doesn't support, the app offers its language data (0.4 to 15 MB), plus the English data once (4 MB). Nothing is downloaded before the user presses *Download*.
+2. Vision reads the image, while our own line finder looks for lines of any script.
+3. Vision's text appears first. These lines then go to Tesseract, one by one:
+   - lines that Vision could not read, or read only in part
+   - lines in a script that a ticked language shares with one Vision knows, such as Urdu with Arabic, because Vision reads them confidently and wrongly
+   - every line, if Hebrew is ticked: Vision makes up text for it
+4. Each line is read with the ticked languages. The surest wins, if it passes a minimum, and **replaces** Vision's text for that line.
+5. If none passes, the original stays visible. If most of the picture is unread, the overlay says so and offers *Add a Language*, or the download if the language is ticked.
 
-If no extra language is ticked, Tesseract never runs. The cheap check for unread text still does, so step 5 works for someone who skipped setup.
+If no extra language is ticked, Tesseract never runs. The line finder still does, so step 5 works for someone who skipped setup.
 
 The exact rules are in the [technical design](06-technical-design.md#reading-text).
 
@@ -134,21 +135,23 @@ The toolbar names the engine used. One capture can use both, block by block.
 
 ## Support levels shown to users
 
-| Level | Meaning |
-|---|---|
-| **Full** | Passed every gate for reading and translation |
-| **Beta** | Measured, but a gate failed |
-| **Untested** | Should work; nobody has checked |
-| **Target only** | Can be translated into, not read from the screen |
+They are about **reading** languages Vision lacks. Nobody fluent has rated translations from them yet.
 
-The gates are in the [test plan](07-test-plan.md#language-levels). Every language starts at Untested.
+| Level | Meaning | In the app |
+|---|---|---|
+| **Good** | Passed every gate on drawn screens | No badge |
+| **Beta** | Useful, but a gate failed | "Beta: it works, but expect wrong letters." |
+| **Not yet** | Too many mistakes to be useful, or no language data | Not offered |
+
+The gates are in the [test plan](07-test-plan.md#language-levels), the levels in `ReadingCatalog.swift`. A tick for a language Vision reads has no badge either.
 
 ## Adding a language
 
 1. Confirm Hy-MT3 or Apple translates it, and that Vision or Tesseract reads it.
-2. Add its fixtures and run the reading gates.
-3. Have a fluent speaker rate 30 translations.
+2. Add 20 lines to `Tests/Fixtures/scripts.tsv`, and its data to `ReadingCatalog.swift`: pinned address, size, SHA-256.
+3. Run the *CI* workflow and read the `WHOLE` lines: the reading gates.
 4. Set its level.
+5. Have a fluent speaker rate 30 translations.
 
 ## Sources
 
