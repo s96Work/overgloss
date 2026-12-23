@@ -1,0 +1,463 @@
+import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// What live mode shows at one moment. Every block keeps its ID for as long as its text stays the same.
+public struct LiveSnapshot: Sendable {
+    public internal(set) var blocks: [BlockState] = []
+    /// Where the pictures are on the screen, and how large. Nil before the first one was read.
+    public internal(set) var placement: ImagePlacement?
+    public internal(set) var size = CGSize.zero
+    public let target: LanguageTag
+    /// Worth telling the user. A block that failed beside others that didn't is not.
+    public internal(set) var problem: OverglossError?
+
+    init(target: LanguageTag) { self.target = target }
+
+    /// The languages being translated, the one with the most text first.
+    public var sources: [LanguageTag] {
+        var weights: [LanguageTag: Int] = [:]
+        for state in blocks where state.translation != nil {
+            if let language = state.block.source.language { weights[language, default: 0] += state.block.text.count }
+        }
+        return weights.sorted { ($0.value, $1.key.bcp47) > ($1.value, $0.key.bcp47) }.map(\.key)
+    }
+}
+
+/// How much work live mode did. Counts only.
+public struct LiveWork: Sendable, Equatable {
+    /// Frames that looked different from the one before.
+    public internal(set) var changedFrames = 0
+    /// Times it had to read, and the share of the picture that took, 1 being all of it once.
+    public internal(set) var readings = 0
+    public internal(set) var areaRead = 0.0
+    public internal(set) var reading = Duration.zero
+    /// Texts sent to an engine. Ones it had translated before don't count.
+    public internal(set) var translations = 0
+    /// Our own translations found in the picture, which should never happen.
+    public internal(set) var echoes = 0
+}
+
+/// Follows the text in one area of the screen: waits until the picture settles, reads what changed, and
+/// translates what is new.
+///
+/// `run` does everything by the clock. Tests call `receive` and `work` with times of their own.
+public actor LiveSession {
+    private let recognizer: any TextRecognizing
+    private let grouper: BlockGrouper
+    private let resolver: LanguageResolver
+    private let router: EngineRouter
+    private let cache: TranslationCache
+    private let log: any DiagnosticLogging
+    private let patience: Duration
+    private let rules: LiveSettler.Rules
+    private var preferences: LanguagePreferences
+
+    /// The newest state. Older ones nobody looked at are dropped.
+    public nonisolated let snapshots: AsyncStream<LiveSnapshot>
+    private let output: AsyncStream<LiveSnapshot>.Continuation
+    public private(set) var snapshot: LiveSnapshot
+    public private(set) var done = LiveWork()
+
+    private var settler: LiveSettler
+    private var changes = ChangeDetector()
+    private var text = LiveText()
+    private var frame: LiveFrame?
+    private var windows: [AppArea] = []
+    private var doubtful: [CGRect] = []
+    /// Goes up when everything is forgotten, so that a reading under way knows that it is late.
+    private var age = 0
+    private var nextID = 0
+    private var jobs: [(ids: Set<Int>, task: Task<Void, Never>)] = []
+    private var timer: Task<Void, Never>?
+    private var isWorking = false
+    private let start = ContinuousClock.now
+
+    public init(
+        recognizer: any TextRecognizing, grouper: BlockGrouper, resolver: LanguageResolver, router: EngineRouter,
+        cache: TranslationCache, preferences: LanguagePreferences, log: any DiagnosticLogging = NoLog(),
+        rules: LiveSettler.Rules = .init(), patience: Duration = .seconds(60)
+    ) {
+        self.recognizer = recognizer
+        self.grouper = grouper
+        self.resolver = resolver
+        self.router = router
+        self.cache = cache
+        self.preferences = preferences
+        self.log = log
+        self.rules = rules
+        self.patience = patience
+        settler = LiveSettler(rules: rules)
+        snapshot = LiveSnapshot(target: preferences.target)
+        (snapshots, output) = AsyncStream.makeStream(of: LiveSnapshot.self, bufferingPolicy: .bufferingNewest(1))
+    }
+
+    // MARK: - By the clock
+
+    /// Follows the frames until they end or the task is cancelled, and forgets everything then.
+    /// It can run again afterwards.
+    public func run(_ frames: AsyncThrowingStream<LiveFrame, any Error>) async throws {
+        defer { forget() }
+        for try await frame in frames {
+            receive(frame, at: ContinuousClock.now - start)
+            schedule()
+        }
+    }
+
+    /// Sleeps until something is due. With nothing due, nothing runs at all.
+    private func schedule() {
+        guard !isWorking else { return }
+        timer?.cancel()
+        timer = nil
+        guard let due else { return }
+        let wait = due - (ContinuousClock.now - start)
+        timer = Task {
+            if wait > .zero { try? await Task.sleep(for: wait) }
+            guard !Task.isCancelled else { return }
+            await self.tick()
+        }
+    }
+
+    private func tick() async {
+        guard !isWorking else { return }
+        isWorking = true
+        await work(at: ContinuousClock.now - start)
+        isWorking = false
+        schedule()
+    }
+
+    /// Ends the snapshots too.
+    public func close() {
+        forget()
+        output.finish()
+    }
+
+    /// Drops the picture, its text and whatever is being translated. The cache stays.
+    public func forget() {
+        age += 1
+        timer?.cancel()
+        timer = nil
+        jobs.forEach { $0.task.cancel() }
+        jobs = []
+        settler = LiveSettler(rules: rules)
+        changes = ChangeDetector()
+        text = LiveText()
+        frame = nil
+        windows = []
+        doubtful = []
+        snapshot = LiveSnapshot(target: preferences.target)
+        output.yield(snapshot)
+    }
+
+    // MARK: - Step by step
+
+    /// When `work` has something to do. Nil until the picture changes again.
+    public var due: Duration? { settler.due }
+
+    /// Looks whether the picture changed. That takes no reading.
+    public func receive(_ frame: LiveFrame, at now: Duration) {
+        self.frame = frame
+        guard changes.add(frame.luma) else { return }
+        done.changedFrames += 1
+        settler.changed(at: now)
+    }
+
+    /// Reads what changed, if it is time, and starts translating what is new.
+    public func work(at now: Duration) async {
+        guard let due, due <= now, let frame else { return }
+        settler.began()
+        let plane = frame.luma, extra = doubtful
+        doubtful = []
+        let areas = ChangeDetector.areas(changes.unread(), in: plane, lines: text.lines.map(\.box), also: extra)
+        guard !areas.isEmpty else { return }
+        guard let image = frame.image() else { return report(.captureFailed, at: now) }
+        let started = ContinuousClock.now, before = age
+        var fresh: [(area: CGRect, lines: [TextLine])] = []
+        do {
+            for area in areas { fresh.append((area, try await read(area, of: image))) }
+        } catch {
+            guard age == before else { return }
+            doubtful = extra
+            return report(.wrapping(error, as: .readingFailed), at: now)
+        }
+        guard age == before else { return }
+        done.readings += 1
+        done.reading += ContinuousClock.now - started
+        done.areaRead += Double(areas.reduce(0) { $0 + $1.area } / max(1, plane.bounds.area))
+
+        let isExcluded = excluded(in: [windows, image.windows])
+        windows = image.windows
+        var hasChanged = text.remove(where: isExcluded), hasExcludedText = false
+        for (area, lines) in fresh {
+            let allowed = lines.filter { !isExcluded($0) }
+            if allowed.count < lines.count { hasExcludedText = true }
+            let outcome = text.merge(withoutEchoes(allowed), in: area, of: plane)
+            changes.markRead(area, of: plane, hadNewText: outcome.hasChanged)
+            doubtful += outcome.doubtful
+            if outcome.hasChanged { hasChanged = true }
+        }
+        if !doubtful.isEmpty { settler.lookAgain(after: now) }
+        if hasChanged || snapshot.placement == nil { await regroup(image, before) }
+        guard age == before else { return }
+        setProblem(hasExcludedText && text.lines.isEmpty ? .appExcluded : nil)
+    }
+
+    /// Waits for the engines, for tests.
+    func settleTranslations() async {
+        while let job = jobs.first { await job.task.value }
+    }
+
+    /// New settings: the text on the screen is translated again where they matter.
+    public func use(_ preferences: LanguagePreferences) {
+        guard preferences != self.preferences else { return }
+        self.preferences = preferences
+        let newest = frame
+        forget()
+        guard let newest else { return }
+        receive(newest, at: ContinuousClock.now - start)
+        schedule()
+    }
+
+    /// Tries again what failed, after a download for example.
+    public func retry() {
+        for index in snapshot.blocks.indices where snapshot.blocks[index].error != nil {
+            snapshot.blocks[index].status = .waiting
+        }
+        translateWaiting()
+        setProblem(nil)
+    }
+
+    // MARK: - Reading
+
+    private func read(_ area: CGRect, of image: CapturedImage) async throws -> [TextLine] {
+        let isAll = area.contains(CGRect(origin: .zero, size: image.size))
+        guard let piece = isAll ? image : image.cropped(to: area) else { throw OverglossError.readingFailed }
+        var lines: [TextLine] = []
+        // All of a reader's batches count as one: a line that is replaced a moment later would flicker.
+        for try await batch in recognizer.recognize(piece, hint: preferences.reads) {
+            lines.removeAll { line in batch.replacedBoxes.contains { $0.overlaps(line.box) } }
+            lines += TranslationCoordinator.withColors(batch, from: piece).added
+        }
+        return isAll ? lines : lines.map { $0.shifted(by: area.origin) }
+    }
+
+    /// Text of an app with the rule "never". Both the windows of now and those of the last reading count,
+    /// because a window can move between the picture and the look at the windows.
+    private func excluded(in lists: [[AppArea]]) -> (TextLine) -> Bool {
+        let rules = preferences.appRules
+        guard rules.contains(where: \.isNeverTranslated) else { return { _ in false } }
+        return { line in
+            lists.contains { areas in rules.rule(for: AppArea.app(at: line.box, in: areas))?.isNeverTranslated == true }
+        }
+    }
+
+    /// The capture leaves our own windows out. Should that ever fail, our translations must still not be taken
+    /// for new text: they would be read, vanish, and come back for ever.
+    private func withoutEchoes(_ lines: [TextLine]) -> [TextLine] {
+        var covered: [TextLine] = []
+        let genuine = lines.filter { line in
+            let source = snapshot.blocks.first { state in
+                guard let translation = state.translation else { return false }
+                let height = state.block.lineHeight
+                return line.box.overlaps(state.block.box.insetBy(dx: -height, dy: -height))
+                    && Self.isPart(line.text, of: translation) && !Self.isPart(line.text, of: state.block.text)
+            }
+            if let source {
+                done.echoes += 1
+                covered += source.block.lines.filter { !covered.contains($0) }
+            }
+            return source == nil
+        }
+        // Whatever is below the translation can't be seen, so it counts as unchanged.
+        return genuine + covered
+    }
+
+    private static func isPart(_ line: String, of text: String) -> Bool {
+        let part = line.lowercased().filter { $0.isLetter || $0.isNumber }
+        return part.count >= 3 && text.lowercased().filter { $0.isLetter || $0.isNumber }.contains(part)
+    }
+
+    // MARK: - Blocks
+
+    /// Groups the lines again. A block whose text is still there keeps its ID, language and translation.
+    private func regroup(_ image: CapturedImage, _ before: Int) async {
+        let grouped = await grouper.group(text.lines)
+        guard age == before else { return }
+        var old = snapshot.blocks
+        let states = grouped.map { block -> BlockState in
+            var block = block
+            let match = old.indices.filter { old[$0].block.text == block.text }
+                .min { Self.distance(old[$0].block, block) < Self.distance(old[$1].block, block) }
+            if let match {
+                let known = old.remove(at: match)
+                block.id = known.id
+                block.source = known.block.source
+                return BlockState(block: block, status: known.status)
+            }
+            nextID += 1
+            block.id = nextID
+            return BlockState(block: block, status: .waiting)
+        }
+        snapshot.blocks = resolved(states, image)
+        snapshot.placement = image.placement
+        snapshot.size = image.size
+        let wanted = Set(snapshot.blocks.map(\.id))
+        jobs.removeAll { job in
+            guard job.ids.isDisjoint(with: wanted) else { return false }
+            job.task.cancel()
+            return true
+        }
+        output.yield(snapshot)
+        translateWaiting()
+    }
+
+    private static func distance(_ a: TextBlock, _ b: TextBlock) -> CGFloat {
+        hypot(a.box.minX - b.box.minX, a.box.minY - b.box.minY)
+    }
+
+    private func resolved(_ states: [BlockState], _ image: CapturedImage) -> [BlockState] {
+        let blocks = resolver.resolve(states.map(\.block), preferences: preferences) { block in
+            preferences.appRules.rule(for: image.app(at: block.box))?.source
+        }
+        let hasKnownText = blocks.contains { $0.source.language != nil }
+        return zip(states, blocks).map { state, block in
+            // New neighbours can change the guess for a short text. What is on the screen stays.
+            if case .translated = state.status { return state }
+            let isOpen = state.status == .waiting && jobs.contains { $0.ids.contains(state.id) }
+            if isOpen, state.block.source.language == block.source.language { return state }
+            let staysOriginal =
+                !Translatable.isWorthTranslating(block.text)
+                || (hasKnownText && TranslationCoordinator.isStray(block))
+                || block.source.language?.isSameLanguage(as: preferences.target) == true
+            if staysOriginal { return BlockState(block: block, status: .original) }
+            if state.error != nil, state.block.source.language == block.source.language {
+                return BlockState(block: block, status: state.status)
+            }
+            var block = block
+            if isOpen {
+                // A late result for the other language must not land here.
+                nextID += 1
+                block.id = nextID
+            }
+            return BlockState(block: block, status: .waiting)
+        }
+    }
+
+    // MARK: - Translating
+
+    /// Hands every block that nobody works on to an engine, grouped by language.
+    private func translateWaiting() {
+        let busy = jobs.reduce(into: Set<Int>()) { $0.formUnion($1.ids) }
+        var order: [LanguageTag?] = [], bySource: [LanguageTag?: [TextBlock]] = [:]
+        for state in snapshot.blocks where state.status == .waiting && !busy.contains(state.id) {
+            let source = state.block.source.language
+            if bySource[source] == nil { order.append(source) }
+            bySource[source, default: []].append(state.block)
+        }
+        for source in order {
+            let blocks = bySource[source] ?? [], ids = Set(blocks.map(\.id))
+            jobs.append((ids, Task {
+                await self.translate(blocks, from: source)
+                self.ended(ids)
+            }))
+        }
+    }
+
+    private func ended(_ ids: Set<Int>) { jobs.removeAll { $0.ids == ids } }
+
+    private func translate(_ blocks: [TextBlock], from source: LanguageTag?) async {
+        let target = preferences.target, ids = blocks.map(\.id)
+        let route = await router.route(from: source, to: target)
+        guard !Task.isCancelled else { return }
+        guard case .engine(let id) = route, let engine = router.engine(id) else {
+            var error = source.map { OverglossError.unsupportedPair(from: $0, to: target) } ?? .unknownSource
+            if case .offerDownload(let missing, _) = route, source != nil, let engine = router.engine(missing) {
+                error = await engine.missing(from: source, to: target)
+            }
+            return fail(ids, with: error)
+        }
+        let version = engine.version, all = snapshot.blocks.map(\.block), frames = windows.map(\.frame)
+        let segments = blocks.map { block in
+            TranslationSegment(
+                id: block.id, text: block.text,
+                context: engine.usesContext(for: block.text) ? NearbyText.around(block, in: all, windows: frames) : [])
+        }
+        func key(_ segment: TranslationSegment) -> TranslationCache.Key {
+            TranslationCache.Key(
+                text: segment.text, source: source, target: target, engine: id, engineVersion: version, context: segment.context)
+        }
+        var open: [Int: TranslationSegment] = [:]
+        for segment in segments {
+            if let known = await cache.value(for: key(segment)) {
+                accept(segment.id, known, id)
+            } else {
+                open[segment.id] = segment
+            }
+        }
+        let remaining = segments.filter { open[$0.id] != nil }
+        guard !remaining.isEmpty, !Task.isCancelled else { return }
+        done.translations += remaining.count
+        var failure = OverglossError.engineFailed
+        do {
+            let job = TranslationJob(source: source, target: target, segments: remaining)
+            for try await result in TranslationCoordinator.results(of: engine, for: job, patience: patience) {
+                // Words that are still being written would be drawn again and again. Live mode waits for the end.
+                guard !Task.isCancelled else { return }
+                guard result.isFinal, let original = open.removeValue(forKey: result.id) else { continue }
+                guard !result.text.allSatisfy(\.isWhitespace), Placeholders.survive(from: original.text, in: result.text) else {
+                    fail([result.id], with: .badResponse)
+                    continue
+                }
+                await cache.store(result.text, for: key(original))
+                accept(result.id, result.text, id)
+            }
+        } catch {
+            failure = .wrapping(error, as: .engineFailed)
+            if failure == .cancelled { failure = .engineFailed }
+        }
+        guard !Task.isCancelled else { return }
+        fail(remaining.map(\.id).filter { open[$0] != nil }, with: failure)
+    }
+
+    private func accept(_ id: Int, _ text: String, _ engine: EngineID) {
+        guard !Task.isCancelled, let index = snapshot.blocks.firstIndex(where: { $0.id == id }) else { return }
+        snapshot.blocks[index].status = .translated(text, engine)
+        setProblem(snapshot.problem)
+    }
+
+    private func fail(_ ids: [Int], with error: OverglossError) {
+        let failed = snapshot.blocks.indices.filter { ids.contains(snapshot.blocks[$0].id) }
+        guard !Task.isCancelled, !failed.isEmpty else { return }
+        log.record(.problem(code: error.logCode))
+        for index in failed { snapshot.blocks[index].status = .failed(error) }
+        setProblem(nil)
+    }
+
+    // MARK: - Problems
+
+    private func report(_ error: OverglossError, at now: Duration) {
+        guard error != .cancelled else { return }
+        log.record(.problem(code: error.logCode))
+        // The next frame may be fine, so try again, but not in a tight loop.
+        settler.lookAgain(after: now + rules.longest)
+        setProblem(error)
+    }
+
+    /// What is wrong with the blocks comes first: a missing download concerns everything that is still to come.
+    /// Other failures matter only when nothing at all could be translated.
+    private func setProblem(_ general: OverglossError?) {
+        let errors = snapshot.blocks.compactMap(\.error)
+        let isTranslating = snapshot.blocks.contains { $0.translation != nil }
+        snapshot.problem =
+            errors.first { $0.isAboutDownload } ?? (isTranslating ? nil : errors.first { $0 != .unknownSource } ?? general)
+        output.yield(snapshot)
+    }
+}
+
+extension AppArea {
+    static func app(at box: CGRect, in areas: [AppArea]) -> String? {
+        areas.first { $0.frame.contains(CGPoint(x: box.midX, y: box.midY)) }?.app
+    }
+}

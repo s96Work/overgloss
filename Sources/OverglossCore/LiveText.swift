@@ -1,0 +1,196 @@
+import Foundation
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// The lines that are on the picture now, kept steady from one reading to the next.
+///
+/// A reader sees the same line a little differently every time: a letter, the box, sometimes not at all.
+/// What is drawn must not follow that. So a line keeps the words of its first reading for as long as its
+/// letters stay where they are, and a small doubt is looked at twice before anything changes.
+struct LiveText {
+    private struct Entry {
+        var line: TextLine
+        var mask: InkMask?
+        var doubt: Doubt?
+    }
+
+    private enum Doubt: Equatable {
+        case missing
+        case other(String)
+    }
+
+    struct Outcome: Equatable {
+        /// Lines came, went or moved.
+        var hasChanged = false
+        /// Where something is doubtful and has to be read once more.
+        var doubtful: [CGRect] = []
+    }
+
+    private var entries: [Entry] = []
+    /// Lines that were here a while ago. A subtitle can fade out and in again.
+    private var recent: [String] = []
+    /// Start value.
+    private static let remembered = 200
+
+    var lines: [TextLine] { entries.map(\.line) }
+
+    /// Forgets lines, for example because their app is on top of the picture now.
+    mutating func remove(where isUnwanted: (TextLine) -> Bool) -> Bool {
+        let count = entries.count
+        entries.removeAll { isUnwanted($0.line) }
+        return entries.count < count
+    }
+
+    /// `fresh` is everything that was read inside `area` of `plane`. Lines outside stay as they are.
+    mutating func merge(_ fresh: [TextLine], in area: CGRect, of plane: LumaPlane) -> Outcome {
+        let inside = entries.filter { $0.line.box.overlaps(area) }
+        let outside = entries.filter { !$0.line.box.overlaps(area) }
+        var kept: [Entry] = [], old = inside, open = Self.withoutCutLines(fresh, in: plane.bounds)
+        var outcome = Outcome()
+
+        // 1. Lines whose letters didn't change, whatever was read there now.
+        let unmoved = old.filter { $0.mask?.matches(plane) == true }
+        let steady = unmoved.filter { entry in
+            let here = open.filter { Self.isOver($0.box, entry.line.box) }
+            return here.isEmpty || Self.isExplained(here, by: unmoved.map(\.line))
+        }
+        old.removeAll { entry in steady.contains { $0.line.box == entry.line.box } }
+        open.removeAll { line in steady.contains { Self.isOver($0.line.box, line.box) } }
+        kept += steady.map { Entry(line: $0.line, mask: $0.mask) }
+
+        // 2. The same words, in the same place or somewhere else. The nearest pair first.
+        var pairs: [(old: Int, new: Int, distance: CGFloat)] = []
+        for (i, entry) in old.enumerated() {
+            for (j, line) in open.enumerated() where Self.isSame(entry, line, plane) {
+                pairs.append((i, j, hypot(line.box.minX - entry.line.box.minX, line.box.minY - entry.line.box.minY)))
+            }
+        }
+        var usedOld: Set<Int> = [], usedNew: Set<Int> = []
+        for pair in pairs.sorted(by: { $0.distance < $1.distance })
+        where !usedOld.contains(pair.old) && !usedNew.contains(pair.new) {
+            usedOld.insert(pair.old)
+            usedNew.insert(pair.new)
+            let before = old[pair.old].line, now = open[pair.new]
+            if Self.isInPlace(before.box, now.box) {
+                kept.append(Entry(line: before, mask: InkMask(of: before.box, colors: before.colors, in: plane) ?? old[pair.old].mask))
+            } else {
+                let moved = now.with(text: before.text)
+                kept.append(Entry(line: moved, mask: InkMask(of: moved.box, colors: moved.colors, in: plane)))
+                outcome.hasChanged = true
+            }
+        }
+        old = old.enumerated().filter { !usedOld.contains($0.offset) }.map(\.element)
+        open = open.enumerated().filter { !usedNew.contains($0.offset) }.map(\.element)
+
+        // 3. One letter differs, and the picture doesn't say whether the text or the reading changed.
+        for (index, entry) in old.enumerated().reversed() {
+            guard let match = open.firstIndex(where: {
+                Self.isInPlace(entry.line.box, $0.box) && TextLikeness.of(entry.line.text, $0.text) == .close(1)
+            }) else { continue }
+            let line = open[match]
+            if case .other(let before)? = entry.doubt, TextLikeness.of(before, line.text) == .same { continue }
+            open.remove(at: match)
+            old.remove(at: index)
+            kept.append(Entry(line: entry.line, mask: entry.mask, doubt: .other(line.text)))
+            outcome.doubtful.append(entry.line.box)
+        }
+
+        // 4. New lines.
+        let added = open.map { line -> Entry in
+            let known = recent.last { TextLikeness.of($0, line.text) == .same }
+            let line = known.map(line.with(text:)) ?? line
+            return Entry(line: line, mask: InkMask(of: line.box, colors: line.colors, in: plane))
+        }
+
+        // 5. Lines that weren't read. They are gone when something else is in their place or nothing at all.
+        for entry in old {
+            let box = entry.line.box
+            let isReplaced = (kept + added).contains { $0.line.box.intersection(box).area > box.area * 0.3 }
+            if isReplaced || entry.doubt == .missing || plane.isFlat(in: box) {
+                outcome.hasChanged = true
+                remember(entry.line.text)
+            } else {
+                kept.append(Entry(line: entry.line, mask: entry.mask, doubt: .missing))
+                outcome.doubtful.append(box)
+            }
+        }
+        if !added.isEmpty { outcome.hasChanged = true }
+        entries = outside + kept + added
+        return outcome
+    }
+
+    private mutating func remember(_ text: String) {
+        recent.removeAll { $0 == text }
+        recent.append(text)
+        if recent.count > Self.remembered { recent.removeFirst() }
+    }
+
+    // MARK: - Comparing
+
+    /// Both readings hold the same line, although a letter may have come out differently.
+    private static func isSame(_ entry: Entry, _ line: TextLine, _ plane: LumaPlane) -> Bool {
+        guard entry.line.isVertical == line.isVertical else { return false }
+        switch TextLikeness.of(entry.line.text, line.text) {
+        case .same: return true
+        // It moved, so its letters can't be compared in place. Boxes are off by a few pixels.
+        case .close: return entry.mask?.matches(plane, at: line.box.origin, reach: 3) == true
+        case .otherNumbers, .different: return false
+        }
+    }
+
+    /// More than the few pixels that the boxes of two lines below each other can share.
+    private static func isOver(_ a: CGRect, _ b: CGRect) -> Bool { a.intersection(b).area > 0.25 * min(a.area, b.area) }
+
+    /// The same place for a reader whose boxes are never quite the same.
+    private static func isInPlace(_ old: CGRect, _ new: CGRect) -> Bool {
+        let height = min(old.height, old.width)
+        return abs(old.midY - new.midY) < height * 0.35 && abs(old.minX - new.minX) < height * 0.6
+            && abs(old.maxX - new.maxX) < height * 0.9
+    }
+
+    /// True when `fresh`, all read over lines whose letters are still there, holds nothing new: no other number,
+    /// and no text beyond those lines.
+    private static func isExplained(_ fresh: [TextLine], by steady: [TextLine]) -> Bool {
+        fresh.allSatisfy { line in
+            let under = steady.filter { isOver($0.box, line.box) }.sorted { $0.box.minX < $1.box.minX }
+            guard let first = under.first else { return false }
+            let height = min(first.box.width, first.box.height)
+            let covered = under.dropFirst().reduce(first.box) { $0.union($1.box) }.insetBy(dx: -height * 0.6, dy: -height * 0.6)
+            guard covered.contains(line.box) else { return false }
+            // Part of a line has part of its numbers.
+            let known = under.flatMap { TextLikeness.numbers(in: $0.text) }
+            return TextLikeness.numbers(in: line.text).allSatisfy(known.contains)
+        }
+    }
+
+    /// A line half above the edge of the area, as in a chat that scrolls, is read as nonsense.
+    private static func withoutCutLines(_ lines: [TextLine], in bounds: CGRect) -> [TextLine] {
+        let heights = lines.map(\.box.height).sorted()
+        guard lines.count > 1 else { return lines }
+        let usual = heights[heights.count / 2]
+        return lines.filter { line in
+            line.isVertical || line.box.height >= usual * 0.8 || (line.box.minY > 1.5 && line.box.maxY < bounds.maxY - 1.5)
+        }
+    }
+}
+
+extension TextLine {
+    func with(text: String) -> TextLine {
+        TextLine(
+            text: text, box: box, confidence: confidence, languageHint: languageHint, isVertical: isVertical,
+            continuesOnNextLine: continuesOnNextLine, colors: colors, appearance: appearance)
+    }
+
+    /// The same line in a picture that this one's picture was cut out of.
+    func shifted(by offset: CGPoint) -> TextLine {
+        TextLine(
+            text: text, box: box.offsetBy(dx: offset.x, dy: offset.y), confidence: confidence, languageHint: languageHint,
+            isVertical: isVertical, continuesOnNextLine: continuesOnNextLine, colors: colors,
+            appearance: appearance.map {
+                TextAppearance(
+                    strokeWidth: $0.strokeWidth, plain: $0.plain.offsetBy(dx: offset.x, dy: offset.y), isOnPlate: $0.isOnPlate)
+            })
+    }
+}

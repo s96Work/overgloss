@@ -1,0 +1,430 @@
+import Foundation
+import Testing
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+@testable import OverglossCore
+import OverglossTestSupport
+
+/// Live mode in small steps. The long clip is in `LiveClipTests`.
+@Suite("Live mode")
+struct LiveModeTests {
+    private func plane(_ texts: [ClipText] = [], shade: UInt8 = 20, _ width: CGFloat = 480, _ height: CGFloat = 160) -> LumaPlane {
+        ClipPixels(size: CGSize(width: width, height: height), texts: texts, background: { _, _ in shade }).plane
+    }
+
+    private func text(_ id: Int, _ text: String, x: CGFloat = 40, y: CGFloat, strength: Double = 1) -> ClipText {
+        ClipText(id: id, text: text, box: CGRect(x: x, y: y, width: CGFloat(text.count) * 10, height: 20), strength: strength)
+    }
+
+    // MARK: - When to read
+
+    @Test("31. reads when the picture is quiet, and after 1.5 seconds when it never is")
+    func settling() {
+        var settler = LiveSettler()
+        #expect(settler.due == nil)
+        settler.changed(at: .seconds(10))
+        settler.changed(at: .milliseconds(10_250))
+        #expect(settler.due == .milliseconds(10_550))
+        for step in 2...20 { settler.changed(at: .seconds(10) + .milliseconds(250) * step) }
+        #expect(settler.due == .milliseconds(11_500))
+        settler.began()
+        #expect(settler.due == nil)
+        settler.lookAgain(after: .seconds(20))
+        #expect(settler.due == .milliseconds(20_400))
+    }
+
+    // MARK: - What to read
+
+    @Test("32. only the changed part is read again, and never half a line")
+    func changedAreas() throws {
+        var changes = ChangeDetector()
+        let first = plane([text(1, "one line that stays here", y: 20)])
+        var hasMoved = changes.add(first)
+        #expect(hasMoved)
+        #expect(ChangeDetector.areas(changes.unread(), in: first, lines: []) == [first.bounds])
+        changes.markRead(first.bounds, of: first, hadNewText: true)
+        hasMoved = changes.add(first)
+        #expect(!hasMoved)
+        #expect(!changes.unread().contains(true))
+
+        let second = plane([text(1, "one line that stays here", y: 20), text(2, "new", y: 120)])
+        hasMoved = changes.add(second)
+        #expect(hasMoved)
+        let known = [CGRect(x: 40, y: 20, width: 240, height: 20), CGRect(x: 60, y: 95, width: 300, height: 20)]
+        let areas = ChangeDetector.areas(changes.unread(), in: second, lines: known)
+        let area = try #require(areas.first)
+        #expect(areas.count == 1 && area.contains(CGRect(x: 40, y: 120, width: 30, height: 20)))
+        #expect(area.contains(known[1]) && !area.overlaps(known[0]))
+    }
+
+    @Test("32. a blinking cursor is read once for each of its two looks")
+    func blinking() {
+        var changes = ChangeDetector()
+        let on = plane([text(1, "|", y: 40)]), off = plane()
+        for (index, frame) in [on, off, on, off, on, off].enumerated() {
+            let hasMoved = changes.add(frame)
+            #expect(hasMoved)
+            #expect(changes.unread().contains(true) == (index < 2), "look \(index)")
+            changes.markRead(frame.bounds, of: frame, hadNewText: index == 0)
+        }
+        // New text means that nothing is known about the other look any more.
+        let word = plane([text(2, "word", y: 40)])
+        _ = changes.add(word)
+        changes.markRead(word.bounds, of: word, hadNewText: true)
+        _ = changes.add(on)
+        #expect(changes.unread().contains(true))
+    }
+
+    @Test("a frame's bytes become brightness, whatever the length of its rows")
+    func luma() throws {
+        // Two pixels a row, and four bytes that belong to no pixel.
+        let bytes: [UInt8] = [255, 255, 255, 255, 0, 0, 0, 255, 9, 9, 9, 9, 0, 0, 255, 255, 0, 255, 0, 255, 9, 9, 9, 9]
+        let plane = try #require(bytes.withUnsafeBytes { LumaPlane(bgra: $0, width: 2, height: 2, bytesPerRow: 12) })
+        #expect(plane.bytes == [255, 0, 53, 182])
+        #expect(bytes.withUnsafeBytes { LumaPlane(bgra: $0, width: 2, height: 3, bytesPerRow: 12) } == nil)
+        #expect(LumaPlane.luma(.white) == 255 && LumaPlane.luma(.black) == 0)
+    }
+
+    // MARK: - The same text or not
+
+    @Test("33. look-alike letters, marks and spaces are a misreading; a digit never is", arguments: [
+        ("Where are you going?", "Where are you goinq?", TextLikeness.close(1)),
+        ("I will call you", "l wilI call you", .close(2)),
+        ("Hello, world.", "Hello world", .same),
+        ("I’ll be there", "I'll be there", .same),
+        ("Il est arrivé", "Il est arrive", .same),
+        ("어디로 가고 있어요", "어디로가고 있어요.", .same),
+        ("어디로 가고 있어요", "어디로 가고 있이요", .close(1)),
+        ("Room 12", "Room 13", .otherNumbers),
+        ("Room 12", "Room l2", .otherNumbers),
+        ("It costs 1.5", "It costs 15", .otherNumbers),
+        ("It is -5 outside", "It is 5 outside", .otherNumbers),
+        ("Meet at 12:30", "Meet at 12:30.", .same),
+        ("1,000 people", "1.000 people", .same),
+        ("us", "US", .close(2)),
+        ("cat", "car", .different),
+        ("Are you coming?", "Are you coming", .close(1)),
+        ("Where are you going", "I have no idea", .different),
+        ("", "x", .different),
+    ])
+    func likeness(_ a: String, _ b: String, _ expected: TextLikeness) {
+        #expect(TextLikeness.of(a, b) == expected)
+        #expect(TextLikeness.of(b, a) == expected)
+    }
+
+    @Test("34. the letters' shapes are recognised over another background, and one other letter is noticed")
+    func inkMask() throws {
+        func frame(_ words: String, _ seed: UInt64, x: CGFloat = 40) -> ClipPixels {
+            ClipPixels(size: CGSize(width: 480, height: 80), texts: [text(1, words, x: x, y: 30)]) { column, row in
+                var numbers = SeededNumbers(seed: seed &+ UInt64(column * 31 + row))
+                return UInt8(20 + numbers.next() % 90)
+            }
+        }
+        let box = CGRect(x: 40, y: 30, width: 180, height: 20)
+        let colors = TextColors(text: PixelColor(red: 0.94, green: 0.94, blue: 0.94), background: PixelColor(red: 0.2, green: 0.2, blue: 0.2))
+        let mask = try #require(InkMask(of: box, colors: colors, in: frame("Is it now or later", 1).plane))
+        #expect(mask.matches(frame("Is it now or later", 2).plane))
+        #expect(!mask.matches(frame("Is it not or later", 1).plane))
+        #expect(!mask.matches(frame("Is it now or later", 2, x: 43).plane))
+        #expect(mask.matches(frame("Is it now or later", 2, x: 43).plane, reach: 3))
+        #expect(InkMask(of: box, colors: TextColors(text: .white, background: .white), in: plane()) == nil)
+    }
+
+    // MARK: - One session
+
+    @Test("35. on a picture that stays the same, no misreading draws or translates anything again")
+    func misreadings() async throws {
+        let stage = LiveStage(reader: ClipReader(.many, seed: 7))
+        let lines = (0..<4).map { text($0, "This line number stays the same", y: 20 + CGFloat($0) * 40) }
+        // Something at their end changes all the time, so all four are read again and again.
+        var numbers = SeededNumbers(seed: 3), settled = 0
+        for step in 0..<240 {
+            await stage.show(lines, size: CGSize(width: 480, height: 200)) { column, _ in column > 42 ? UInt8(numbers.next() % 200) : 20 }
+            if step == 20 { settled = stage.draws.count }
+        }
+        #expect(await stage.session.done.readings > 30)
+        #expect(stage.reader.counts.wrong > 30)
+        #expect(settled >= 4 && stage.draws.count == settled, "\(stage.draws.count) instead of \(settled)")
+        #expect(await stage.engine.jobs.flatMap(\.segments).count == settled)
+    }
+
+    @Test("36. a doubtful letter over a moving picture is looked at twice; a changed digit counts at once")
+    func doubt() {
+        let box = CGRect(x: 40, y: 40, width: 200, height: 20), all = CGRect(x: 0, y: 0, width: 480, height: 160)
+        func moving(_ seed: UInt64) -> LumaPlane {
+            ClipPixels(size: all.size, texts: []) { column, row in
+                var numbers = SeededNumbers(seed: seed &+ UInt64(column * 31 + row))
+                return UInt8(numbers.next() % 250)
+            }.plane
+        }
+        func line(_ words: String) -> TextLine { TextLine(text: words, box: box) }
+        var live = LiveText()
+        func merge(_ lines: [TextLine], _ plane: LumaPlane) -> LiveText.Outcome { live.merge(lines, in: all, of: plane) }
+        #expect(merge([line("Do it now, please")], moving(1)).hasChanged)
+        // Once is a misreading.
+        #expect(merge([line("Do it not, please")], moving(2)) == .init(hasChanged: false, doubtful: [box]))
+        #expect(merge([line("Do it now, please")], moving(3)) == .init())
+        // Twice in a row is not.
+        #expect(!merge([line("Do it not, please")], moving(4)).hasChanged)
+        #expect(merge([line("Do it not, please")], moving(5)).hasChanged)
+        #expect(live.lines.map(\.text) == ["Do it not, please"])
+        // Not read at all: the same.
+        #expect(merge([], moving(6)) == .init(hasChanged: false, doubtful: [box]))
+        #expect(merge([line("Do it not, please")], moving(7)) == .init())
+        _ = merge([], moving(8))
+        #expect(merge([], moving(9)).hasChanged)
+        #expect(live.lines.isEmpty)
+        // On a plain background there is no doubt that a line is gone.
+        _ = merge([line("Room 12 is free")], moving(10))
+        #expect(merge([line("Room 13 is free")], moving(11)).hasChanged)
+        #expect(merge([], plane()).hasChanged)
+        #expect(live.lines.isEmpty)
+    }
+
+    @Test("36. text that comes back is the text it was, so the cache knows it")
+    func comesBack() {
+        let all = CGRect(x: 0, y: 0, width: 480, height: 160)
+        var live = LiveText()
+        _ = live.merge([TextLine(text: "I will wait", box: CGRect(x: 40, y: 40, width: 110, height: 20))], in: all, of: plane())
+        _ = live.merge([], in: all, of: plane())
+        #expect(live.lines.isEmpty)
+        _ = live.merge([TextLine(text: "l will wait.", box: CGRect(x: 40, y: 40, width: 110, height: 20))], in: all, of: plane())
+        #expect(live.lines.map(\.text) == ["I will wait"])
+    }
+
+    @Test("37. a chat that scrolls takes its translations along; only the new line is translated")
+    func scrolling() async throws {
+        let stage = LiveStage(size: CGSize(width: 480, height: 200))
+        let words = ["Are you coming tonight", "Yes but a little later", "Bring something to drink", "Of course I will", "See you there"]
+        func chat(_ count: Int, _ offset: CGFloat = 0) -> [ClipText] {
+            (0..<count).map { text($0, words[$0], x: 24, y: 150 - CGFloat(count - 1 - $0) * 45 + offset) }
+        }
+        for _ in 0..<4 { await stage.show(chat(3)) }
+        #expect(stage.draws.count == 3)
+        // The new line pushes the others up in a few steps.
+        for step in [30, 15, 0, 0, 0, 0] { await stage.show(chat(4, CGFloat(step))) }
+        #expect(stage.draws.count == 4 && stage.moves.count == 3)
+        #expect(stage.layout.plan.count == 4)
+        for _ in 0..<4 { await stage.show(chat(5)) }
+        #expect(stage.draws.count == 5)
+        #expect(await stage.engine.jobs.flatMap(\.segments).map(\.text) == words)
+        // Each translation stands where its original is now.
+        for block in stage.layout.plan {
+            let original = try #require(chat(5).first { block.fullText.hasSuffix($0.text) })
+            #expect(abs(block.frame.minY * 2 - original.box.minY) < 8, "\(block.fullText)")
+        }
+    }
+
+    @Test("38. text of an app that is never translated reaches no engine, also when its window moves in")
+    func excludedApp() async throws {
+        let preferences = LanguagePreferences(target: tag("ko"), appRules: [AppRule(app: "bank", isNeverTranslated: true)])
+        let stage = LiveStage(preferences: preferences)
+        let chat = AppArea(frame: CGRect(x: 0, y: 0, width: 480, height: 160), app: "chat")
+        let bank = AppArea(frame: CGRect(x: 0, y: 80, width: 480, height: 80), app: "bank")
+        for _ in 0..<4 { await stage.show([text(1, "Nothing secret here", y: 20)], windows: [chat]) }
+        #expect(stage.layout.plan.count == 1)
+        for _ in 0..<4 {
+            await stage.show([text(1, "Nothing secret here", y: 20), text(2, "Your balance is low", y: 110)], windows: [bank, chat])
+        }
+        #expect(await stage.engine.jobs.flatMap(\.segments).map(\.text) == ["Nothing secret here"])
+        let covering = AppArea(frame: chat.frame, app: "bank")
+        for _ in 0..<4 { await stage.show([text(3, "Your balance is low", y: 20)], windows: [covering, chat]) }
+        #expect(await stage.engine.jobs.count == 1)
+        #expect(stage.layout.plan.isEmpty)
+        #expect(await stage.session.snapshot.problem == .appExcluded)
+    }
+
+    @Test("39. a capture that shows our own overlay by mistake translates none of it")
+    func echo() async throws {
+        let stage = LiveStage(isOverlayCaptured: true)
+        for round in 0..<3 {
+            for _ in 0..<12 { await stage.show([text(round, "Subtitle of round \(["one", "two", "three"][round])", y: 60)]) }
+        }
+        let sent = await stage.engine.jobs.flatMap(\.segments).map(\.text)
+        #expect(sent.first == "Subtitle of round one")
+        #expect(!sent.contains { $0.contains("[ko]") || $0.contains("ko") })
+        #expect(await stage.session.done.echoes > 0)
+        #expect(stage.draws.count == 1)
+    }
+
+    @Test("40. words still being written aren't drawn, and work for text that is gone is stopped")
+    func slowEngine() async throws {
+        let started = Gate(), ended = Gate()
+        let engine = FakeEngine { job, output in
+            for segment in job.segments {
+                output.yield(TranslatedBlock(id: segment.id, text: "half", isFinal: false))
+                if segment.text.contains("slow") {
+                    await started.open()
+                    do { try await Task.sleep(for: .seconds(60)) } catch {
+                        await ended.open()
+                        throw error
+                    }
+                }
+                output.yield(TranslatedBlock(id: segment.id, text: "whole \(segment.id)"))
+            }
+        }
+        let stage = LiveStage(engine: engine, waitsForEngine: false)
+        let slow = text(1, "A slow line", y: 20)
+        for _ in 0..<4 { await stage.show([slow]) }
+        await started.wait()
+        // A counter beside it changes all the time and must not start the slow one over.
+        for step in 0..<20 { await stage.show([slow, text(step + 2, "Step \(step) of many", y: 100)]) }
+        await stage.update { $0.contains { $0.translation?.hasPrefix("whole") == true } }
+        #expect(await engine.jobs.flatMap(\.segments).count { $0.text.contains("slow") } == 1)
+        #expect(!stage.draws.contains { $0.fullText == "half" })
+        for _ in 0..<4 { await stage.show([]) }
+        await ended.wait()
+        #expect(await stage.session.snapshot.blocks.isEmpty)
+    }
+
+    @Test("41. with nothing changing, nothing is due; after a pause nothing is left")
+    func pause() async throws {
+        let stage = LiveStage()
+        for _ in 0..<4 { await stage.show([text(1, "Something to read", y: 40)]) }
+        #expect(await stage.session.due == nil)
+        let before = await stage.session.done
+        for _ in 0..<100 { await stage.show([text(1, "Something to read", y: 40)]) }
+        #expect(await stage.session.done == before)
+        await stage.session.forget()
+        await stage.update()
+        #expect(stage.layout.plan.isEmpty)
+        #expect(await stage.session.snapshot.blocks.isEmpty)
+        for _ in 0..<4 { await stage.show([text(1, "Something to read", y: 40)]) }
+        #expect(stage.layout.plan.count == 1)
+        #expect(await stage.engine.jobs.count == 1, "the cache still knows it")
+    }
+
+    @Test("a missing download is reported, and what failed is tried again afterwards")
+    func missingDownload() async throws {
+        let isThere = Switch()
+        let engine = FakeEngine(support: { _, _ in isThere.isOn ? .ready : .needsDownload })
+        let stage = LiveStage(engine: engine)
+        for _ in 0..<4 { await stage.show([text(1, "Something to read", y: 40)]) }
+        #expect(await stage.session.snapshot.problem == .pairNotDownloaded(from: .english, to: tag("ko")))
+        #expect(await engine.jobs.isEmpty)
+        isThere.isOn = true
+        await stage.session.retry()
+        await stage.session.settleTranslations()
+        await stage.update()
+        #expect(stage.layout.plan.count == 1)
+        #expect(await stage.session.snapshot.problem == nil)
+    }
+
+    @Test("follows a stream of frames by the real clock, and forgets everything when it ends")
+    func byTheClock() async throws {
+        var rules = LiveSettler.Rules()
+        rules.quiet = .milliseconds(20)
+        let engine = FakeEngine()
+        let session = LiveStage.session(ClipReader(), engine, LanguagePreferences(target: tag("ko")), rules: rules)
+        let (frames, input) = AsyncThrowingStream.makeStream(of: LiveFrame.self)
+        let running = Task { try await session.run(frames) }
+        input.yield(LiveStage.frame([text(1, "Something to read", y: 40)], CGSize(width: 480, height: 160)))
+        for await snapshot in session.snapshots where snapshot.blocks.first?.translation != nil { break }
+        input.finish()
+        try await running.value
+        #expect(await session.snapshot.blocks.isEmpty)
+    }
+}
+
+private final class Switch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isOn: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+}
+
+/// A session, its layout and a clock that a test moves: four frames a second.
+final class LiveStage {
+    let session: LiveSession
+    let engine: FakeEngine
+    let reader: ClipReader
+    private(set) var layout = LiveLayout(measurer: FakeMeasurer())
+    private(set) var now = Duration.zero
+    private(set) var draws: [PlannedBlock] = []
+    private(set) var moves: [PlannedBlock] = []
+    /// Everything that happened, with the time.
+    private(set) var history: [(time: Duration, change: LiveLayout.Change)] = []
+    /// Time from a reading being due to the end of the reading, as Vision would take.
+    var readingTime = Duration.zero
+    private let size: CGSize
+    private let isOverlayCaptured: Bool
+    private let waitsForEngine: Bool
+
+    init(
+        size: CGSize = CGSize(width: 480, height: 160), reader: ClipReader = ClipReader(), engine: FakeEngine = FakeEngine(),
+        preferences: LanguagePreferences = LanguagePreferences(target: LanguageTag(bcp47: "ko")),
+        isOverlayCaptured: Bool = false, waitsForEngine: Bool = true
+    ) {
+        self.size = size
+        self.reader = reader
+        self.engine = engine
+        self.isOverlayCaptured = isOverlayCaptured
+        self.waitsForEngine = waitsForEngine
+        session = Self.session(reader, engine, preferences)
+    }
+
+    static func session(
+        _ reader: ClipReader, _ engine: FakeEngine, _ preferences: LanguagePreferences, rules: LiveSettler.Rules = .init()
+    ) -> LiveSession {
+        LiveSession(
+            recognizer: reader, grouper: BlockGrouper(),
+            resolver: LanguageResolver(detector: FakeDetector(answers: [("e", "en", 0.95), ("i", "en", 0.95), ("o", "en", 0.95)])),
+            router: EngineRouter(order: [engine]), cache: TranslationCache(), preferences: preferences, rules: rules)
+    }
+
+    static func frame(
+        _ texts: [ClipText], _ size: CGSize, windows: [AppArea] = [], shade: (Int, Int) -> UInt8 = { _, _ in 20 }
+    ) -> LiveFrame {
+        let pixels = ClipPixels(size: size, texts: texts, background: shade)
+        let placement = ImagePlacement(display: DisplayGeometry(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 800), scale: 2))
+        return LiveFrame(luma: pixels.plane) { CapturedImage(source: pixels, placement: placement, windows: windows) }
+    }
+
+    /// One frame, a quarter of a second after the one before.
+    func show(
+        _ texts: [ClipText], size: CGSize? = nil, windows: [AppArea] = [], shade: (Int, Int) -> UInt8 = { _, _ in 20 }
+    ) async {
+        let next = now + .milliseconds(250)
+        // What is due before this frame comes first.
+        while let due = await session.due, due < next {
+            await session.work(at: max(due, now))
+            if waitsForEngine { await session.settleTranslations() }
+            now = max(due, now)
+            await update()
+        }
+        now = next
+        var texts = texts
+        if isOverlayCaptured {
+            let covers = layout.plan.map { block in
+                let box = CGRect(x: block.frame.minX * 2, y: block.frame.minY * 2, width: block.frame.width * 2, height: block.frame.height * 2)
+                return ClipText(id: -block.id, text: block.fullText, box: box)
+            }
+            texts = texts.filter { text in !covers.contains { $0.box.intersection(text.box).width > text.box.width * 0.5 } } + covers
+        }
+        await session.receive(Self.frame(texts, size ?? self.size, windows: windows, shade: shade), at: now)
+    }
+
+    func update() async {
+        for change in layout.update(await session.snapshot, canvas: CGRect(x: 0, y: 0, width: 1000, height: 800)) {
+            history.append((now, change))
+            switch change {
+            case .draw(let block): draws.append(block)
+            case .move(let block): moves.append(block)
+            case .remove: break
+            }
+        }
+    }
+
+    /// Waits, in real time, until the engine is as far as `isDone` wants.
+    func update(until isDone: ([BlockState]) -> Bool) async {
+        for _ in 0..<500 {
+            if isDone(await session.snapshot.blocks) { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        await update()
+    }
+}
