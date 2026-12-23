@@ -246,13 +246,13 @@ Feature F18. It adds no language, and a free app already does it, so it waits un
 
 - Better reading for scripts still at Beta.
 - Automatic updates with Sparkle, once there is a Developer ID.
-- Cloud engines with the user's own key, blocklist and redaction (F15, F17). Only if users ask.
+- A cloud engine with the user's own key, blocklist and redaction (F15, F17): written, see below. Azure, DeepL and others are not in this release.
 - Glossary (F16), local history (F20), read aloud (F21): written, see below.
 - Windows, reusing the core's rules, prompts and fixtures.
 
 ### Status of phase 6
 
-The code for F16, F20 and F21 is written. The cloud engines are not started.
+The code for F15, F16, F17, F20 and F21 is written.
 
 **Checked:**
 
@@ -267,6 +267,19 @@ The code for F16, F20 and F21 is written. The cloud engines are not started.
 - [ ] Time Machine and Spotlight on a real Mac. The file is marked and its folder has the ending both leave alone
 - [ ] Importing and exporting through Apple's file panels in the sandboxed app
 - [ ] VoiceOver in the glossary and the history window
+
+**The cloud engine (F15, F17), checked with stand-ins only:** the request, the answers, every failure we know of, redaction, the list of apps, the gateway over a connection on the same computer, and on the hosted Mac the Keychain (also from the sandboxed app) and the pages in light and dark.
+
+**Not checked by anyone yet, for the cloud engine:**
+
+- [ ] **Anything with a real key.** No request was ever sent to Anthropic. Quality, speed, real cost, and whether effort `low` is enough are unknown
+- [ ] What an organisation with zero data retention really gets back
+- [ ] The Keychain across an update, with the self-signed certificate and with an ad hoc signature
+- [ ] Which windows macOS lists on a normal desktop with many menu bar apps. A window of an unknown app keeps every capture it touches on the Mac
+- [ ] A notification banner of Messages over another app. macOS draws it for Messages, so it may not count as a window of Messages
+- [ ] VoiceOver through the consent step
+
+**Known limits of the cloud engine:** areas chosen in Apple's picker as a whole display stay on the Mac, because it doesn't say whose windows are in them. A page with several languages takes several requests. It doesn't work behind a proxy, or with a key for a whole organisation. The cost shown is an estimate.
 
 **Known limits:** a glossary entry inside a sentence does nothing with Apple Translation. Korean endings other than particles, and plurals in any language, don't match. The history doesn't encrypt its file, and can't recognise passwords. While the app isn't running, nothing expires.
 
@@ -285,6 +298,7 @@ The code for F16, F20 and F21 is written. The cloud engines are not started.
 | People abandon setup at the Gatekeeper warning | High for the public | High | Clear guide; notarize before a wide launch |
 | A macOS update changes capture prompts | Medium | High | Test each beta; keep the system-picker fallback |
 | Translated text does not fit | High | Medium | Fitting rules, side panel |
+| A change at Anthropic (prices, models, how long text is kept) makes our words wrong | Medium | High | The app links to their page; check all three before each release |
 | Free rivals already do most of this | High | Medium | Lead with language coverage |
 
 ## Definition of done for any task

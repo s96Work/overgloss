@@ -117,6 +117,40 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 60. An answer that repeats the prompt or is only the term is asked again without terms. A missing term is no reason to throw an answer away.
 61. A key reads and stops, `Esc` stops before it closes, and closing stops.
 
+**The cloud engine** (Linux: a stand-in for the service, and a small server on this computer)
+
+62. Emails, card numbers that pass the Luhn test, keys and passwords after a word are replaced and put back. Other numbers stay.
+63. A block whose marker got lost, or came twice, isn't used. The others are.
+64. A capture with a window of a listed app stays on the Mac, also when it is covered. Password managers always.
+65. So does one with an unknown window, or without a list of windows.
+66. The month's count adds up for each model, starts again with a new month, and gives the cost from the price list.
+67. Off by default. Damaged or old settings never turn it on.
+68. It is used only when turned on and selected, and the result says who got the text.
+69. After a failure no other engine is asked. What was already shown goes back to the original.
+70. Every failure has a message, a next step and a code, and no text of the service in it.
+71. The request is exactly what the technical design says.
+72. No secret and no app or window name is in the request, the log or an error.
+73. Blocks are shown as they arrive. Unknown and repeated ids are dropped, missing ones fail, and `AnswerCheck` looks at each.
+74. Only `end_turn` counts. A refusal, a cut-off, a broken answer or one that stops half way does not.
+75. 400, 401, 402, 403, 404, 429, 5xx, 529, offline, too slow and no key each give their own failure.
+76. One repeat at most, only when the service is busy, and only for a short wait.
+77. Too much text is refused before anything is sent. A cancelled request still counts.
+78. Trying a key sends the fixed test sentence and nothing else.
+79. The key never shows: printed, dumped, mirrored or in an error. Other keys and admin keys are refused.
+80. The policy for Claude allows one host, one path, one method, and only TLS.
+81. The headers are the documented ones. No cookies, cache or system proxy.
+82. A redirect is refused, so the key goes nowhere else.
+83. Answers arrive in parts. Too slow, too large and cancelled ones end.
+84. From a text block to its translation over a real connection on this computer.
+
+**The cloud engine on a Mac** (with a stand-in for the service)
+
+85. The key is in the login keychain under its own name, and gone when removed. The signed, sandboxed app can do the same (`--self-test`).
+86. Only a key that works is stored. Removing it, also in Keychain Access, turns the engine off.
+87. A capture goes to Claude; the router for live mode never does. Messages, a password manager or an unknown window keep it on the Mac.
+88. The menu bar doesn't count as an unknown window.
+89. Pictures of consent, settings, badge and failures.
+
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
     let apple = FakeEngine(id: .apple, privacy: .onDevice, support: .needsDownload)
@@ -148,7 +182,7 @@ One suite, run against every engine including the fake:
 - After a cancelled job, the next job on the same pair works.
 - Errors map to the right `OverglossError`.
 
-Cloud engines, if added, run against a local fake server with recorded responses: success, 401, 429 with `retry-after`, 500, timeout, malformed JSON, missing block, unknown ID, refusal, cut-off output.
+The cloud engine runs against stand-ins that answer with the shapes in Anthropic's documentation: success, 401, 429 with `retry-after`, 500, timeout, malformed JSON, missing block, unknown ID, refusal, cut-off output. **No answer was recorded from the real service, and no test calls it. A real key was never used**, so how good, fast and expensive it really is, nobody has measured. Every fake key is put together in code, so that no scanner takes it for a real one.
 
 ## Fixtures
 
@@ -221,8 +255,8 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 ## Privacy checks
 
-- CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. A search can always be fooled, so the real guard is the sandbox: the helper, which runs the AI, has no network right. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-sandbox.sh` signs a tiny program that tries to connect with the helper's rights (must be blocked) and with the app's (must be allowed). It also asks the helper from another program (must be refused), and `scripts/test-local-ai.sh` checks that the running helper is in a sandbox and has no socket.
-- Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. This can't show what macOS itself sends.
+- CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. `api.anthropic.com` may appear only in `CloudGateway.swift`, and `CloudGateway` be used only in `CloudAccess.swift`. A search can always be fooled, so the real guard is the sandbox: the helper, which runs the AI, has no network right. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-sandbox.sh` signs a tiny program that tries to connect with the helper's rights (must be blocked) and with the app's (must be allowed). It also asks the helper from another program (must be refused), and `scripts/test-local-ai.sh` checks that the running helper is in a sandbox and has no socket.
+- Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. Then turn the cloud engine on: only `api.anthropic.com`, and only while an area is translated. This can't show what macOS itself sends.
 - After a test run with the history off, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
 - Copied text is marked for this Mac only.
 
@@ -241,5 +275,9 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 - [ ] Protected video shows the right message
 - [ ] Turn the history on, translate, quit, reopen: the entry is there. `ls -le@` shows mode 0600; `tmutil isexcluded` says excluded; Spotlight doesn't find its text. Turn it off and choose *Delete All*: the folder is gone
 - [ ] Read a Korean and an English block aloud, stop with `⌘R` and with `Esc`; try a language without a voice and follow the message
+- [ ] Cloud engine with a real key, made for this test and deleted after it, with a low spending limit: turn it on, translate a dialog, compare effort `low` with `medium`, look at the count, and compare it with the Claude Console
+- [ ] The same with a wrong key, with Wi-Fi off, and with an account that has zero data retention
+- [ ] A window of Messages or a password manager in the area, in front and covered; a notification of Messages over another app: does it stay on the Mac?
+- [ ] After an update the key can still be read; note whether macOS asks. Remove the key: gone from Keychain Access, and the engine is off
 - [ ] Import and export a glossary, and open the export in Excel or Numbers
 - [ ] Newest macOS release and the oldest supported one

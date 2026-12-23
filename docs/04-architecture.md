@@ -32,6 +32,7 @@ flowchart TB
     end
     subgraph Engines["Translation engines"]
         Apple[Apple Translation]
+        Claude[Claude, only if turned on]
     end
     subgraph Helper["Helper process: no network"]
         Llama[Hy-MT3 through llama.cpp]
@@ -55,13 +56,15 @@ flowchart TB
     Fit --> Overlay
     Route --> Apple
     Route --> Llama
+    Route -. selected by the user .-> Claude
+    Claude --> Gate
     OCR --> Tess
     Settings --> Down
     Down --> Gate
     Gate --> Net
 ```
 
-Cloud engines, if added after 1.0, would join the translation engines and use the same gateway. The coordinator depends on protocols; the arrows to adapters show who is called at run time, not an import.
+The cloud engine is one more translation engine behind the same gateway. The router doesn't know it until the user has turned it on and selected it. The coordinator depends on protocols; the arrows to adapters show who is called at run time, not an import.
 
 | Component | Responsibility | Must not |
 |---|---|---|
@@ -142,12 +145,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    subgraph Local["Stays on the Mac, always"]
+    subgraph Local["On the Mac"]
         Shot[Screenshot] --> Text[Recognised text]
         Text --> AppleT[Apple Translation]
         Text --> HyT[Hy-MT3]
     end
-    Text -. "only in cloud mode, after blocklist and redaction" .-> CloudT[Chosen provider]
+    Text -. "only if turned on, after blocklist and redaction" .-> CloudT[Anthropic]
 ```
 
 | Data | Where it lives | How long |
@@ -156,7 +159,9 @@ flowchart LR
 | Text and translations | Memory | Until the overlay closes; the cache is cleared on quit |
 | Copied text | Clipboard, marked for this Mac only so it is not sent to the user's other devices | Until something else is copied. Clipboard managers can see it |
 | Settings and glossary | App preferences | Until changed |
-| API keys (after 1.0) | Keychain | Until removed |
+| The user's Claude key | Login keychain; in memory after its first use | Until removed, which turns the engine off |
+| Text sent to Claude, only if turned on | At Anthropic | Opus 5.6: up to 30 days. Haiku 5.5: not kept by default. Longer by law or when flagged |
+| What was sent this month: requests, characters, tokens | App preferences, numbers only | Until the next month |
 | History | Nowhere by default. If switched on: text only, in `History.noindex/history.jsonl` in the app's container, mode 0600, left out of backups and Spotlight | 1, 7, 30 or 90 days, as the user sets |
 | Diagnostics | Local log: timings, counts and error codes, **never content** | 7 days |
 
@@ -168,7 +173,7 @@ macOS may move any memory to its swap file. We can't prevent that.
 |---|---|
 | Model download (AI models, and language data for reading) | User clicks Download or Resume; file verified by SHA-256 |
 | New-version check | Only if the user agrees during setup |
-| Chosen cloud provider (after 1.0) | Cloud mode is on and the user translates |
+| `api.anthropic.com`, `POST /v1/messages` | The cloud engine is on and selected, and the user translates an area or tries a key |
 
 Apple's language downloads are made by macOS, not by us. Apple may also collect our bundle ID and the language pair, never the text. [P]
 
@@ -178,10 +183,13 @@ Apple's language downloads are made by macOS, not by us. Apple may also collect 
 |---|---|
 | Screen text contains instructions for the local AI | No tools. Screen text can never become a control token. Background text comes only from the same window. Output length is limited and drawn as plain text. **What remains**: a hostile page could make its own translation misleading |
 | Crafted text or a bad model file exploits Tesseract or llama.cpp | Helper process with no network and no file access beyond its models; raw pixels only; pinned versions, updated when advisories appear. The model reaches it as a file the app has already opened |
-| Secrets on screen sent to the cloud (after 1.0) | Off by default, app blocklist, redaction of keys, card numbers and emails, clear cloud badge |
+| Secrets on screen sent to the cloud | Off by default; a list of apps whose windows keep a capture on the Mac; unknown windows do too; redaction of keys, card numbers and emails; a clear cloud badge. **What remains**: redaction can't find names, account numbers or most passwords, and a notification over another app may not count as a window of its app |
+| Text goes to the cloud without the user noticing | Consent before the engine can be turned on; never a fallback; a cloud in the menu bar and on the toolbar; live mode can't reach it |
+| Screen text gives orders to Claude | It has no tools, the text is data in the message and never in the instructions, the answer has a fixed shape, and it passes the same checks as the local AI's |
+| A large bill | At most 10,000 characters a request, one repeat at most, a count and an estimate in Settings, advice to set a limit at Anthropic |
 | Tampered model file | Pinned address and checksum |
 | Fake new version | Certificate kept offline, releases signed by hand. The app never installs anything itself |
-| API key leaks through logs (after 1.0) | A key type that prints as `<redacted>`, plus a test |
+| The key leaks through logs, errors or settings | A key type that prints as `<redacted>`, has no parts to look into and can't be encoded, plus tests. Error texts of the service are never shown or logged |
 | Somebody reads the history file | Off by default, a file only this user can read, inside the app's container, expiry, text only. The settings say that passwords can't be recognised. **What remains**: anyone who can use the account can read it; it is not encrypted, because the key would have to lie beside it |
 | A bug writes screen text while the history is off | One type writes, it checks the switch with every entry, and tests look for the file and for writing code anywhere else |
 | A voice sends the text somewhere | Only Apple's own voices. Apple allows speech extensions of other apps no network, but the text would still pass through somebody else's code |
@@ -225,9 +233,9 @@ overgloss/
     LlamaNative/          the C++ around llama.cpp
     LlamaRuntime/         the same as a Swift class
     Helper/               the no-network process; llama.cpp and Tesseract run here
-    Egress/               the only network code: downloads, later cloud
+    Egress/               the only network code: downloads, and requests to Claude
     OCRTesseract/         language data and the way to the helper's Tesseract
-    EngineCloud/          after 1.0
+    EngineCloud/          Claude: the request, its answer, errors. No network code
   Tests/
     CoreTests/            fast, run on Linux and macOS
     MacTests/             need a Mac; fixtures are drawn when the tests run
@@ -253,7 +261,7 @@ overgloss/
 | D6 | Hy-MT3 as the local AI | TranslateGemma, Hy-MT2 | Licence, 102 languages. [S4](spikes/S4.md): the 1.8B runs in our helper; quality is not rated yet | Speakers rate it badly |
 | D6a | 7B where measured speed allows, otherwise 1.8B | Choose by memory alone | The 7B is far better, but may be too slow on a base chip | S4 results |
 | D7 | llama.cpp, linked statically | Its ready-made XCFramework, Ollama, MLX | One install; a self-signed app can't rely on loading the XCFramework ([S5](spikes/S5.md#why-static-libraries)) | MLX gains support and is much faster |
-| D8 | No server. Cloud engines wait until after 1.0, with the user's own keys | Our own proxy; cloud in 1.0 | We never see user text; on-device meets the goal | Users ask for cloud quality |
+| D8 | No server. Cloud engines wait until after 1.0, with the user's own keys | Our own proxy; cloud in 1.0 | We never see user text; on-device meets the goal | Users ask for cloud quality. Phase 6 added one: D43 |
 | D8a | MIT licence | Apache 2.0, GPL-3.0 | Short, well known, compatible with our dependencies. Unlike Apache 2.0 it has no explicit patent grant; unlike GPL it allows closed copies | Closed copies become a problem |
 | D9 | Never fall back to a less private engine | Silent fallback | A surprise upload breaks trust | Never |
 
@@ -318,6 +326,13 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D40 | The history is a plain JSON text file, not a database | A few thousand entries need no index, and anyone can check what is in it |
 | D41 | The history has its own window, not a place in the overlay | The overlay goes away with a click, and holds one capture |
 | D42 | Only Apple's voices read aloud, and never the Personal Voice | The text stays with the system |
+| D43 | One cloud engine, Claude, with Opus 5.6 and Haiku 5.5. No Azure, DeepL or others in this release | The owner's choice. One service can be explained, checked and tested properly |
+| D44 | A window of a listed app keeps the capture on the Mac even when another window covers it | Nobody knows whether the one in front can be seen through. When in doubt, nothing is sent |
+| D45 | Password managers are recognised by words in their identifier and can't be taken off the list | Makers change identifiers with new versions, and there is no good reason to send one |
+| D46 | The key is in the login keychain, not the newer data protection one | The newer one refuses apps without a developer account. The login keychain isn't synced by iCloud either |
+| D47 | Live mode gets a router without the cloud engine, instead of a check | What it doesn't have, it can't use by mistake |
+| D48 | `EngineCloud` writes requests but can't send them; `CloudAccess` in the app hands them to the gateway | The rule stays: only `Egress` has network code, and only the app imports it |
+| D49 | No fallback to another Claude model when one declines | The user chose the model, its price and how long it keeps text |
 
 ### D1: why not Vue and Tauri, given your stack?
 

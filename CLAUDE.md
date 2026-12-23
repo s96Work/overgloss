@@ -1,6 +1,6 @@
 # Overgloss
 
-macOS 26+ (Apple silicon) menu bar app that translates text on the screen, on the device. Read `docs/README.md` first; `docs/04-architecture.md` and `docs/06-technical-design.md` are the source of truth for structure and rules.
+macOS 26+ (Apple silicon) menu bar app that translates text on the screen, on the device. An optional cloud engine is off until the user turns it on. Read `docs/README.md` first; `docs/04-architecture.md` and `docs/06-technical-design.md` are the source of truth for structure and rules.
 
 ## Commands
 
@@ -20,7 +20,8 @@ make test-mac              # on your own Mac: all tests, Apple Translation inclu
 - `Sources/OverglossCore` imports Foundation only, so it builds and tests on Linux. (`CGRect` and friends come from CoreGraphics on a Mac, behind `#if canImport`.) Put logic there, and keep the macOS targets thin.
 - Only `Sources/Egress` may use the network, and only `Sources/OverglossApp` may import it. The helper never gets a network right.
 - Never write screen text, translations or images to logs or disk, with one exception: the history, text only, written by `HistoryStore` alone and only while the user has it switched on. Log counts, timings and error codes.
-- Never fall back to a less private engine.
+- Never fall back to a less private engine. The cloud engine runs only when the user turned it on and selected it; live mode never uses it. Only recognised text is sent, after `CloudGuard` and `Redactor`.
+- The user's key is only ever a `CloudKey`, which prints as `<redacted>`. No string that looks like a real key in code, tests or docs: put fake ones together in code.
 - New behaviour in Core starts with a failing test. The numbered tests are in `docs/07-test-plan.md`; name the number in the test.
 - Fixtures: write our own strings or use CC0 text. Never commit strings from GTK, GNOME or other apps, or real screenshots.
 - No third-party package without an entry in the table in `docs/06-technical-design.md`.

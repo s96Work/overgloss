@@ -1,6 +1,6 @@
 # Privacy
 
-Overgloss reads and translates text on your Mac, with Apple's tools or a local AI model. It doesn't send your screen, your text or your translations anywhere. It keeps nothing you translate on the disk, unless you turn the history on.
+Overgloss reads and translates text on your Mac, with Apple's tools or a local AI model. It doesn't send your screen, your text or your translations anywhere, **unless you turn on the [cloud engine](#the-cloud-engine)**, which is off. Pictures of your screen never leave the Mac, whatever you turn on. It keeps nothing you translate on the disk, unless you turn the history on.
 
 ## What the app can see
 
@@ -17,6 +17,8 @@ macOS asks you to allow **Screen Recording**. Overgloss uses it only when you pr
 | Your settings: languages, shortcuts, engine, setup progress, how fast an AI model ran here | The app's preferences | Until you change them |
 | Your glossary, which you type or import yourself | The app's preferences | Until you remove the entries |
 | **History, only if you turn it on**: the text, its translation, both languages and the time | A file in the app's own folder | 1, 7, 30 or 90 days, as you choose, or until you delete it |
+| **Your Claude key, only if you add one** | The login keychain of this Mac. It isn't synced, but it is in backups of your Mac, encrypted | Until you remove it in Settings, *Engines*, which also turns the engine off |
+| How many requests and characters went to Claude this month | The app's preferences. Numbers only | Until the next month |
 | AI models you downloaded | The app's own folder, left out of backups | Until you remove them in Settings, *Engines* |
 | Reading languages you downloaded | The same | Until you remove them in Settings, *Languages* |
 | Diagnostics: times, counts and error codes | The macOS log, and memory | macOS decides, usually some days |
@@ -34,21 +36,53 @@ It is **off** until you turn it on in Settings, *Privacy*. Until then, no histor
 - You can search, copy and delete entries in the *History* window. Turning the history off asks whether to delete what is there. What you keep still expires.
 - Deleting removes the file or the entry from it. As with any file, special tools may still find traces on the disk, and copies that other software made are not affected.
 
+## The cloud engine
+
+Overgloss can translate with Claude, a cloud service of the company Anthropic, using **your own key and your own account there**. It is **off** until you read what it does, agree, and enter a key. The app is complete without it.
+
+**What is sent**, each time you translate an area while it is on:
+
+- the text that was read in the area, with secrets taken out as described below;
+- the glossary entries that are in that text;
+- the language of the text and the language you want.
+
+The key goes along, as proof that you may use the service. When you enter a key, the app sends one fixed sentence to try it: "Save your changes before closing."
+
+**What is never sent:** pictures, the names of your apps and windows, the history, and anything from a [live area](docs/05-app-flow.md#live-mode-after-10).
+
+**Who gets it:** only Anthropic, at `api.anthropic.com`, over an encrypted connection. We have no server and see nothing.
+
+**How long they keep it**, according to [Anthropic's documentation](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) of December 2026:
+
+- Claude Opus 5.6: up to 30 days. This can't be turned off for this model.
+- Claude Haiku 5.5: not kept by default.
+- With both, text can be kept longer where the law requires it, or when their checks flag it as misuse.
+- It isn't used to train models without your permission.
+
+**What stays on the Mac anyway.** An area is translated on the Mac when a window of one of these apps is in it, even behind another window: password managers (always), Messages, and the apps you add in Settings, *Engines*. The same happens when macOS doesn't tell us whose windows are there. The toolbar then says so.
+
+**Secrets in the text.** Email addresses, card numbers, private keys, common kinds of access keys, and passwords written after a word such as "password:" are replaced by a number before sending, and put back into the answer on your Mac. **This can't find everything**: names, addresses, account numbers and many passwords look like any other text. Don't translate confidential things with the cloud engine on.
+
+**You can always tell.** The menu bar icon has a small cloud for as long as the engine is on, and the toolbar says *Sent to Anthropic*. If Claude fails, nothing else happens until you choose *Translate on This Mac*. Overgloss never switches to the cloud by itself.
+
+It costs money, which Anthropic charges to your account. Settings shows an estimate for the month.
+
 ## Reading aloud
 
 Your Mac's own voices read the text, on the Mac. Overgloss uses only voices made by Apple. It never uses voices from other apps, although macOS offers them, and never asks for your Personal Voice. Anyone near you can hear what is read.
 
 ## Requests the app makes
 
-Translating makes none. There are two requests, and only you can start them:
+Translating makes none, unless the cloud engine is on. There are three requests, and only you can start them:
 
 | Request | When | To | What the other side sees |
 |---|---|---|---|
 | Download of an AI model | You press *Download* or *Resume* | `huggingface.co`, which passes it on to its file servers (`*.hf.co`, `*.huggingface.co`) | Your internet address, the time, the name "Overgloss", which file it is and, after a pause, where to go on |
 | Download of a reading language, such as Bengali | The same | `raw.githubusercontent.com`, the file server of GitHub | The same, so also which language you read |
+| Translation with Claude, **only if you turned the cloud engine on** | You translate an area, or try a key | `api.anthropic.com` | Your internet address, the time, your key, the name "Overgloss", and [the text](#the-cloud-engine) |
 
 - The addresses are fixed in the app. It accepts no others, sends no cookies, and keeps a file only if its checksum is the one built into the app.
-- The code for this is in one folder, `Sources/Egress`. Only the parts of the app that manage these downloads call it, and they never see your text. A test checks this on every change.
+- The code for this is in one folder, `Sources/Egress`. Three files of the app call it: two that manage downloads and never see your text, and one that hands over a finished request to Claude. A test checks this on every change.
 - The AI and the reader for these languages run in a **separate helper process that has no permission to use the network**. The app sends it the text, or a picture of one line, and gets the result back.
 
 macOS downloads Apple's translation languages when you ask for them. Apple says that it may collect the app's identifier and the language pair, but not the text.
@@ -60,8 +94,8 @@ A later version will be able to look for a new version, only after you agree. Th
 ## Check it yourself
 
 1. Turn Wi-Fi off. With the languages or the AI model downloaded, everything works.
-2. Look at the helper's permissions: `codesign -d --entitlements - /Applications/Overgloss.app/Contents/XPCServices/app.overgloss.mac.helper.xpc`. The sandbox is on, and there is no `com.apple.security.network` entry. The app itself has one, `network.client`, for the downloads.
+2. Look at the helper's permissions: `codesign -d --entitlements - /Applications/Overgloss.app/Contents/XPCServices/app.overgloss.mac.helper.xpc`. The sandbox is on, and there is no `com.apple.security.network` entry. The app itself has one, `network.client`, for the downloads and the cloud engine.
 3. Run `scripts/check-network.sh /Applications/Overgloss.app` from the source folder. It fails if there is network code outside `Sources/Egress`, or any in the helper. The same check runs on every change.
-4. Watch the app with a network monitor while you translate.
+4. Watch the app with a network monitor while you translate. With the cloud engine off there is nothing to see.
 5. If you never turned the history on, look for its folder: `ls ~/Library/Containers/app.overgloss.mac/Data/Library/Application\ Support/Overgloss/`. There is no `History.noindex`.
-6. Settings, *About*, *Diagnostics* shows everything the app has noted, each download request included.
+6. Settings, *About*, *Diagnostics* shows everything the app has noted, each request included, with its size but never its content.

@@ -52,7 +52,7 @@ public enum CloudProblem: Sendable, Equatable {
         case .declined: "Claude declined to translate this text."
         case .cutOff: "Claude’s answer was cut off. Choose a smaller area."
         case .badAnswer: "A part of Claude’s answer looked wrong, so the original is shown."
-        case .tooMuchText(let limit): "This is too much text for one request (more than \(limit) characters). Nothing was sent. Choose a smaller area."
+        case .tooMuchText(let limit): "This is too much text for one request (more than \(limit.formatted()) characters). Nothing was sent. Choose a smaller area."
         }
     }
 
