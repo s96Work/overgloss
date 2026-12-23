@@ -130,7 +130,7 @@ Example: 2,000 characters. For Claude we assume 1,000 input and 1,000 output tok
 
 ### Cloud recommendation
 
-- **Claude Opus 5.5** as the quality choice: Opus-level, and not on the 30-day retention list.
+- **Claude Opus 5.6** as the quality choice, by the owner's decision. It costs the same as Opus 5.5 but requires 30-day data retention, which Opus 5.5 does not. The app must say so before the engine is turned on.
 - **Claude Haiku 5.5** as the fast, cheap choice. At these prices it costs less than the classic translation APIs.
 - **Azure Translator** for people who want text not stored, with no agreement to negotiate.
 - OpenAI and Gemini can follow behind the same interface.

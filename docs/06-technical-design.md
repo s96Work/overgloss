@@ -269,7 +269,7 @@ Model files come from a list built into the app (`ModelCatalog`): name, exact re
 
 ```json
 {
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "max_tokens": 16000,
   "output_config": {
     "effort": "low",
@@ -307,11 +307,12 @@ Headers: `x-api-key`, `anthropic-version: 2026-10-21`, `content-type: applicatio
 
 | Point | Detail |
 |---|---|
-| Thinking | Cannot be turned off on Opus 5.5, so effort is `low`. Do not send `temperature`: it is rejected |
-| Finish | Check `stop_reason` before using the text. `refusal` and `max_tokens` are failures |
+| Thinking | Cannot be turned off on Opus 5.6, so effort is `low` to keep the wait short. Compare it with `medium`, the default, before shipping. Do not send `temperature`: it is rejected |
+| Finish | Check `stop_reason` before using the text. `refusal`, `max_tokens` and `schema_enforcement_failed` are failures, even though the status is 200. Blocks already shown from such an answer go back to the original |
 | Streaming | Yes: parse complete `blocks` items as they arrive |
 | Validation | Drop unknown IDs; report missing ones as failed blocks |
-| Privacy | Only the schema is cached by Anthropic, for up to 24 hours. It holds no user text |
+| Schema privacy | Anthropic caches the schema, for up to 24 hours. It holds no user text |
+| Retention | Opus 5.6 requires 30-day data retention, so Anthropic keeps the screen text sent to it for up to 30 days. The app says this before the user turns the engine on. An account with zero data retention gets a 400 unless Anthropic has approved it: explain that, and offer Haiku 5.5 |
 
 ### Azure Translator (cloud, after 1.0)
 
