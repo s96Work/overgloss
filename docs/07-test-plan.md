@@ -100,7 +100,8 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 39. A capture that shows our own overlay by mistake translates none of it.
 40. Words still being written aren't drawn, and work for text that is gone is stopped.
 41. While nothing changes, nothing is due. After a pause nothing is left.
-42. Ten minutes of subtitles and ten of chat, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads one line in ten, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
+42. Ten minutes of subtitles and ten of chat, with a clock of our own: nothing is drawn twice while its text is the same, and nothing of ours is translated. The subtitles have one or two lines, fade, and stand on a still, a moving and a bright picture. The reader in this test misreads about one line in twelve, with two different series of mistakes, and in a third run one in four, which is far more than Vision.
+43. Of the next frame only the redrawn part is looked at, and the same picture drawn again is no change.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

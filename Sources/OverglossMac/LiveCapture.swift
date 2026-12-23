@@ -12,8 +12,9 @@ public struct LiveCapture: FrameStreaming {
         let hasPicture: Bool
         /// The share of the area that was redrawn, whether it looks different or not.
         let dirty: Double
-        /// Nothing was redrawn, so nobody looked at the picture.
-        var isSkipped = false
+        /// Only the redrawn part was looked at, and it was the same picture again.
+        var isSame = false
+        var redrawn: [CGRect] = []
     }
 
     private let observe: @Sendable (Report) -> Void
@@ -58,6 +59,8 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     /// Used on `queue` only.
     private var apps: [Int32: String?] = [:]
     private var lastLook: ContinuousClock.Instant?
+    /// The whole picture as it was last.
+    private var plane: LumaPlane?
     /// Should macOS ever forget to report a change, we see it after this time.
     private static let longestTrust = Duration.seconds(2)
 
@@ -132,21 +135,25 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen else { return }
-        let all = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]]
-        let info = all?.first, status = (info?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:))
+        let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]]
+        let info = attachments?.first, status = (info?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:))
         guard status == .complete, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return observe(LiveCapture.Report(hasPicture: false, dirty: 0))
         }
         let rects = (info?[.dirtyRects] as? [NSDictionary])?.compactMap { CGRect(dictionaryRepresentation: $0) }
-        let size = region.pixels.size, redrawn = rects?.reduce(0) { $0 + $1.width * $1.height } ?? size.width * size.height
-        // Looking at every pixel is most of the work while nothing happens.
-        let now = ContinuousClock.now, isSkipped = redrawn == 0 && lastLook.map { now - $0 < Self.longestTrust } ?? false
-        observe(
-            LiveCapture.Report(
-                hasPicture: true, dirty: Double(redrawn / max(1, size.width * size.height)), isSkipped: isSkipped))
-        if isSkipped { return }
-        lastLook = now
-        guard let luma = Self.luma(buffer) else { return }
+        let size = region.pixels.size, all = max(1, size.width * size.height)
+        let redrawn = min(1, (rects?.reduce(0) { $0 + $1.width * $1.height } ?? all) / all)
+        // Reading every pixel is most of the work while nothing happens. macOS redraws small parts all the time.
+        let now = ContinuousClock.now, isRecent = lastLook.map { now - $0 < Self.longestTrust } ?? false
+        var isSame = false
+        if let rects, isRecent, redrawn < 0.5, plane != nil {
+            isSame = !refresh(rects, from: buffer)
+        } else {
+            lastLook = now
+            plane = Self.luma(buffer)
+        }
+        observe(LiveCapture.Report(hasPicture: true, dirty: Double(redrawn), isSame: isSame, redrawn: rects ?? []))
+        guard !isSame, let luma = plane else { return }
         // Looked up now, so that the picture and the windows show the same moment.
         let windows = ScreenWindowList.areas(ScreenWindowList.windows(knownApps: &apps), on: region.display)
             .map { AppArea(frame: $0.frame.offsetBy(dx: -region.pixels.minX, dy: -region.pixels.minY), app: $0.app) }
@@ -155,6 +162,18 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
             LiveFrame(luma: luma) {
                 Self.image(held.buffer).map { CapturedImage(source: CGImagePixels($0), placement: placement, windows: windows) }
             })
+    }
+
+    /// False when the picture is the same there.
+    private func refresh(_ rects: [CGRect], from buffer: CVPixelBuffer) -> Bool {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let start = CVPixelBufferGetBaseAddress(buffer) else { return false }
+        // Apple doesn't say whether these are points or pixels, so on a Retina display both are looked at.
+        let scale = region.display.scale
+        let points = scale == 1 ? [] : rects.map { $0.applying(CGAffineTransform(scaleX: scale, y: scale)) }
+        let row = CVPixelBufferGetBytesPerRow(buffer), count = row * CVPixelBufferGetHeight(buffer)
+        return plane?.refresh(rects + points, bgra: UnsafeRawBufferPointer(start: start, count: count), bytesPerRow: row) ?? false
     }
 
     private static func luma(_ buffer: CVPixelBuffer) -> LumaPlane? {

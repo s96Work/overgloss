@@ -96,6 +96,23 @@ struct LiveModeTests {
         #expect(LumaPlane.luma(.white) == 255 && LumaPlane.luma(.black) == 0)
     }
 
+    @Test("43. of the next frame only the redrawn part is looked at, and the same picture drawn again is no change")
+    func redrawn() throws {
+        var bytes = [UInt8](repeating: 40, count: 20 * 4 * 10)
+        func plane() throws -> LumaPlane {
+            try #require(bytes.withUnsafeBytes { LumaPlane(bgra: $0, width: 20, height: 10, bytesPerRow: 80) })
+        }
+        var known = try plane()
+        func refresh(_ rects: [CGRect]) -> Bool { bytes.withUnsafeBytes { known.refresh(rects, bgra: $0, bytesPerRow: 80) } }
+        #expect(!refresh([CGRect(x: 0, y: 0, width: 20, height: 10)]))
+        for channel in 0..<3 { bytes[3 * 80 + 5 * 4 + channel] = 200 }
+        #expect(!refresh([CGRect(x: 10, y: 0, width: 10, height: 10)]), "outside of what was redrawn")
+        #expect(refresh([CGRect(x: 10, y: 0, width: 10, height: 10), CGRect(x: 4.5, y: 2.5, width: 3, height: 90)]))
+        #expect(try known == plane())
+        #expect(!refresh([CGRect(x: 0, y: 0, width: 20, height: 10)]))
+        #expect(!refresh([CGRect(x: 30, y: 0, width: 5, height: 5)]))
+    }
+
     // MARK: - The same text or not
 
     @Test("33. look-alike letters, marks and spaces are a misreading; a digit never is", arguments: [

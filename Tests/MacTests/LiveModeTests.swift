@@ -62,10 +62,10 @@ private final class FrameCount: @unchecked Sendable {
             defer { reports = [] }
             return reports
         }
-        let real = taken.filter(\.hasPicture), looked = real.filter { !$0.isSkipped }.count
+        let real = taken.filter(\.hasPicture), looked = real.filter { !$0.isSame }.count
         let dirty = real.isEmpty ? 0 : real.map(\.dirty).reduce(0, +) / Double(real.count)
         return "\(taken.count) frames, \(real.count) with a picture, \(real.count { $0.dirty > 0 }) redrawn "
-            + "(\(Int((dirty * 100).rounded()))% on average), \(looked) looked at"
+            + "(\(Int((dirty * 100).rounded()))% on average), \(looked) passed on, last \((real.last?.redrawn.prefix(4)).map { "\($0)" } ?? "none")"
     }
 }
 
@@ -181,7 +181,7 @@ extension WindowTests.ScreenTests {
                     if !isThere { problems.append("\(name): not shown, \(canvas.plan.map(\.fullText))") }
                     if isMoving, round == 0, index == 4 || index == 10 { try photograph(around, "live-area-moving-\(index)") }
                     await pump(1.5)
-                    print("LIVEMODE \(name): \(drawn)")
+                    print("LIVEMODE \(name): \(drawn), after \(isThere ? waits.last ?? 0 : -1) s")
                     if Set(drawn).count < drawn.count { problems.append("\(name): drawn again, \(drawn)") }
                     if index == 4 && !isMoving { try photograph(around, "live-area-two-lines") }
                 }

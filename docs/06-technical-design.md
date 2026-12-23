@@ -371,7 +371,7 @@ stateDiagram-v2
 
 `LiveSession` does this, and not the coordinator, which cancels the old job when a new one starts. In a picture that keeps changing, a slow engine would never finish.
 
-**Frames.** At most 4 a second (*start value*). macOS sends pictures while nothing changes as well. A frame that reports nothing redrawn is dropped before anything is done with it, except one every 2 seconds. The quiet time has to be longer than the 250 ms between two frames.
+**Frames.** At most 4 a second (*start value*). macOS sends pictures while nothing changes as well. So only the part that macOS says was redrawn is compared with the frame before, and a frame that looks the same is dropped at once. One frame every 2 seconds is looked at as a whole, in case macOS forgets something. The quiet time has to be longer than the 250 ms between two frames.
 
 **When to read.** After 300 ms without a change. Over a moving picture that never comes. There the letters we know tell when a subtitle went, and the next one is read 300 ms later. If neither happens, the area is read after 1.5 s.
 

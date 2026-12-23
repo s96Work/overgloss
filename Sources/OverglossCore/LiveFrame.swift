@@ -30,13 +30,38 @@ public struct LumaPlane: Sendable, Equatable {
                 let row = start.advanced(by: y * bytesPerRow).assumingMemoryBound(to: UInt8.self)
                 let target = y &* width
                 for x in 0..<width {
-                    let pixel = x &* 4
-                    let sum = Int(row[pixel]) &* 19 &+ Int(row[pixel &+ 1]) &* 183 &+ Int(row[pixel &+ 2]) &* 54
-                    output[target &+ x] = UInt8(truncatingIfNeeded: sum >> 8)
+                    output[target &+ x] = Self.luma(row, x)
                 }
             }
             count = width * height
         }
+    }
+
+    private static func luma(_ row: UnsafePointer<UInt8>, _ x: Int) -> UInt8 {
+        let pixel = x &* 4
+        let sum = Int(row[pixel]) &* 19 &+ Int(row[pixel &+ 1]) &* 183 &+ Int(row[pixel &+ 2]) &* 54
+        return UInt8(truncatingIfNeeded: sum >> 8)
+    }
+
+    /// Reads only `rects` of the next frame, which has the same size. False when it looks the same there.
+    public mutating func refresh(_ rects: [CGRect], bgra: UnsafeRawBufferPointer, bytesPerRow: Int) -> Bool {
+        guard bytesPerRow >= width * 4, bgra.count >= bytesPerRow * (height - 1) + width * 4, let start = bgra.baseAddress
+        else { return false }
+        var hasChanged = false
+        for part in rects.compactMap(pixels) {
+            for y in part.y {
+                let row = start.advanced(by: y * bytesPerRow).assumingMemoryBound(to: UInt8.self)
+                for x in part.x {
+                    let new = Self.luma(row, x)
+                    // Writing the same value would copy the whole plane when a frame still holds it.
+                    if bytes[y * width + x] != new {
+                        bytes[y * width + x] = new
+                        hasChanged = true
+                    }
+                }
+            }
+        }
+        return hasChanged
     }
 
     static func luma(_ color: PixelColor) -> Int {
