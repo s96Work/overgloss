@@ -87,6 +87,36 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 29. The surest language wins; below the minimum, Vision's text stays, or nothing. A right line in German, Turkish, Vietnamese or unsure Korean is not replaced by a guess.
 30. A blank result is retried once in raw-line mode.
 
+**Glossary** (phase 6; numbers 31 to 43 belong to live mode)
+
+44. A term is found as a whole word, with care for capitals; the longest wins; entries for another target don't count.
+45. A Korean term is found with a particle behind it.
+46. In scripts without spaces a term has to begin and end at word borders.
+47. A block that is only the term is answered, or kept, without asking an engine.
+48. Any change of an entry changes the version, and an old translation is not taken from the cache.
+49. A file goes out and comes back the same: comma, semicolon and tab, quotes, UTF-8 and UTF-16, damaged rows.
+50. Terms inside a sentence reach only an engine that can use them.
+
+**History**
+
+51. Off to begin with. While it is off nothing is written, not even a folder. Only `HistoryStore` and the downloader have code that writes files.
+52. Mode 0600, folder 0700, no link followed.
+53. Entries expire at the start, while running and when the time gets shorter; a wrong clock changes nothing.
+54. Deleting takes the text out of the file. The same capture replaces its entry. Damaged lines cost nothing else. The file has a limit.
+55. Only finished translations, and never of an app that is left out.
+
+**Reading aloud**
+
+56. The best installed voice: region, quality, no Cantonese for Chinese.
+57. Only Apple's voices, no personal and no joke voice.
+58. What can be read is read, and what is missing gets named.
+
+**Glossary in the local AI, and the controls**
+
+59. The terms prompt is word for word the makers'; each piece of a long text gets only its own terms.
+60. An answer that repeats the prompt or is only the term is asked again without terms. A missing term is no reason to throw an answer away.
+61. A key reads and stops, `Esc` stops before it closes, and closing stops.
+
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
     let apple = FakeEngine(id: .apple, privacy: .onDevice, support: .needsDownload)
@@ -193,7 +223,7 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 - CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. A search can always be fooled, so the real guard is the sandbox: the helper, which runs the AI, has no network right. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-sandbox.sh` signs a tiny program that tries to connect with the helper's rights (must be blocked) and with the app's (must be allowed). It also asks the helper from another program (must be refused), and `scripts/test-local-ai.sh` checks that the running helper is in a sandbox and has no socket.
 - Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. This can't show what macOS itself sends.
-- After a test run, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
+- After a test run with the history off, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
 - Copied text is marked for this Mac only.
 
 ## Manual release checklist
@@ -209,4 +239,7 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 - [ ] Translate a window behind others, one half off the screen, and one across two displays
 - [ ] Wi-Fi off: on-device modes all work
 - [ ] Protected video shows the right message
+- [ ] Turn the history on, translate, quit, reopen: the entry is there. `ls -le@` shows mode 0600; `tmutil isexcluded` says excluded; Spotlight doesn't find its text. Turn it off and choose *Delete All*: the folder is gone
+- [ ] Read a Korean and an English block aloud, stop with `⌘R` and with `Esc`; try a language without a voice and follow the message
+- [ ] Import and export a glossary, and open the export in Excel or Numbers
 - [ ] Newest macOS release and the oldest supported one

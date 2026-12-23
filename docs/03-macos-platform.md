@@ -124,7 +124,7 @@ For the public: it costs trust. A screen-reading app that macOS warns about is a
 - **A helper process (XPC service) with no network right** runs llama.cpp and Tesseract. Both are C and C++ code reading whatever is on screen, so a bug there must not be able to send anything out. It receives raw pixels or text, never image files.
 - Both work with a self-signed certificate on GitHub's hosted Mac, macOS 26.7 ([S5](spikes/S5.md)): the app had network access, the helper was refused every connection and every file of the user. The app opens the model file and hands the open file to the helper.
 - **Hardened runtime on.**
-- We never write screenshots, recognised text or translations to disk or to logs. macOS itself may move memory to its swap file, and writes its own crash reports.
+- We never write screenshots, recognised text or translations to disk or to logs. The [history](06-technical-design.md#history) is the one exception, for text, and only when the user turns it on. macOS itself may move memory to its swap file, and writes its own crash reports.
 
 ## Future platforms
 

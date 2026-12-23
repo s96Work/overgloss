@@ -361,6 +361,56 @@ Before sending, replace card numbers (checked with Luhn), email addresses, priva
 - Key: normalised text, source, target, engine, engine version, glossary version, and the background if the engine used it. The local AI's version is the model with its revision, and the version of the prompts. Memory only, 2,000 entries, least recently used dropped (*start value*).
 - In live mode a near-identical match (one-character OCR flicker) counts as a hit, unless a digit changed.
 
+## Glossary
+
+`Glossary` holds up to 2,000 entries of up to 100 characters. `GlossaryIndex` finds them in a text, for one target language.
+
+**Finding a term**
+
+- Whole words only: "run" isn't found in "runner", "re-run" or "run.sh".
+- A term in small letters is also found with capitals. A term with a capital is found only as written, so "Apple" doesn't match an apple.
+- Korean: a term of two syllables or more may have a particle behind it (`보고서를`). Other endings don't match.
+- Chinese, Japanese, Thai and other scripts without spaces: both ends of the term must be word borders according to `NLTokenizer`, so 京都 isn't found in 東京都.
+- The longest term wins, then the first. A text takes at most 8.
+
+**What it does**
+
+| | A block that is only the term | A term inside a sentence |
+|---|---|---|
+| Apple Translation | The glossary answers | Nothing. There is no way to tell Apple |
+| Hy-MT3 | The glossary answers | GLOSSARY_RATE |
+| *Keep as it is* | The original stays | As above, with the term as its own translation |
+
+- A whole block may end with `:`, `…` or `...`; the sign is put back. Such an answer comes from the engine called *Your Glossary*.
+- Terms are never put into a finished translation, because a wrong word in a sentence is worse than none. Hiding terms from Apple behind markers such as `⟦1⟧` is not built: whether its sentences stay right around them has to be tried on a Mac with Apple's languages, which the hosted one lacks.
+- The glossary's version, a hash of its entries, is part of the cache key.
+
+GLOSSARY_PROMPT
+
+**Files**: UTF-8 (written with a byte order mark, so that Excel reads it) or UTF-16, separated by comma, semicolon or tab, with or without a first line of names: `term,translation,language`. The language is a code such as `ko`, or empty for every language. A translation equal to the term means *Keep as it is*. Rows without a term, a translation or a known kind of code are skipped and counted. An entry with the same term and language replaces the old one. The sandbox needs `files.user-selected.read-write` for this: it opens only files the user picks in Apple's own panel.
+
+## History
+
+`HistoryStore` is the only type that writes screen text to the disk.
+
+- **Off means nothing is written**, not even an empty folder. Every entry checks the switch again.
+- `Application Support/Overgloss/History.noindex/history.jsonl`: one line of JSON for each capture, with an ID, the time, the languages and pairs of original and translation. New entries are appended. Deleting writes a new file and renames it over the old one.
+- The file has mode 0600 from the moment it exists, the folder 0700. Both are left out of backups; Spotlight skips folders named `.noindex`. A link in place of the file is not followed.
+- An entry is written when a translation is finished, with only the blocks that were translated. Text of apps with the rule *never translate* or *keep out of history* is left out. Translating the same capture again, into the same language, replaces its entry. Live mode doesn't write.
+- **Expiry**: at the start, every 15 minutes, when the user shortens the time, and with every read, also while the history is off. A date in the future, from a clock that was wrong, becomes today.
+- At 5 MB (*start value*, about 5,000 dialogs) the oldest fifth goes.
+- A damaged line is skipped, and the next rewrite drops it.
+- The text is in memory only while the window is open. The window can't be restored by macOS, which would save a picture of it.
+
+## Reading aloud
+
+`SpeechPlan` decides what is read by which voice, and `SystemSpeaker` hands it to `AVSpeechSynthesizer`, block by block.
+
+- **Which voices**: identifiers that start with `com.apple.`, without joke voices (`isNoveltyVoice`) and personal ones. Voices of other apps come from extensions. Apple says that "network access isn't allowed in speech synthesizers" ([documentation](https://developer.apple.com/documentation/avfaudio/avspeechsynthesisprovideraudiounit)), but we leave them out all the same.
+- **The best one**: the exact region if the language has one, then quality (premium, enhanced, standard), then the user's own regions, then the usual region of the language, then natural before robotic voices.
+- `zh-HK` voices speak Cantonese, so they never read Chinese text, only Cantonese.
+- Without a voice, the message names the language and the way to System Settings. Text whose language isn't known is not read.
+
 ## Drawing the overlay
 
 For each block:

@@ -69,12 +69,19 @@ A list with every translation and its original, in reading order. It opens
 
 `⌘F` goes to the search field. It searches both languages and ignores case, accents and full-width forms. `↓` or `Tab` leads from there into the rows. Arrow keys move through them, `⇧` and `⌘` choose several, and the chosen blocks get a frame on the screen. `⌘C` copies the chosen rows, else the ones the search found, else everything; while text in the search field is marked, it copies that. The first `Esc` clears the search, the next closes the overlay. While an input method composes a word, `Esc` and `↓` belong to it.
 
+### Read aloud
+
+The speaker button in the toolbar and in the side panel reads the translation; its menu also offers the original. `⌘R` reads the translation and `⇧⌘R` the original. In the side panel, chosen or found rows are read, as with copying. A right click on one block, on the screen or in the list, reads only that one.
+
+While it reads, the button is a stop button. It, `⌘R` or the first `Esc` stops. So does closing the overlay, changing the language, or opening a download window.
+
 ### Always for this app
 
 The window button in the toolbar names the app under the translated area and remembers for it:
 
 - the **source language**. It counts only for text in a script that language uses, so a Korean name in a Japanese app stays Korean. A correction in the toolbar still wins.
 - **where translations are shown**
+- **keep out of history**: translated, but not saved. Shown while the history is on. It also takes the current translation out again.
 - **never translate this app**. Its text is dropped before grouping and never reaches an engine, also when it is part of a larger area. With the window shortcut nothing is captured at all.
 
 Only the app's bundle identifier and these choices are saved. Settings, Overlay lists the rules and removes them.
@@ -82,6 +89,16 @@ Only the app's bundle identifier and these choices are saved. Settings, Overlay 
 ### Wrong language detected
 
 Open the languages menu in the toolbar. *Translate from* sets one language for everything, or goes back to *Detect Automatically*. *Korean is wrong* changes only the blocks taken for Korean. Only the affected blocks are translated again. The choice lasts for this capture. For longer, use *Always for this app*.
+
+### Glossary
+
+Settings, *Glossary* lists the user's own translations. Each entry has a term, its translation or *Keep as it is*, and one target language or every language. *Import…* adds the rows of a CSV or TSV file; *Export* writes one. A toolbar that names *Your Glossary* shows that an entry was used for a whole block.
+
+The page says what to expect: Apple Translation uses an entry only when it is the whole text, such as a button. The local AI also uses it inside sentences, most of the time.
+
+### History
+
+Off until it is turned on in Settings, *Privacy*. Then the menu has *History…*, a window with every translation, newest first. It searches both languages, copies, and deletes one entry or all. Turning the history off asks *Delete All* or *Keep Until It Expires*. The menu entry stays for as long as there is something to show. Live areas are never saved.
 
 ### Live mode (after 1.0)
 
@@ -132,6 +149,9 @@ A new shortcut press in any state cancels the current job and starts again.
 | Apple lacks the language, AI model missing | "English to Bengali needs the AI model (1.9 GB)." | Download: a window with the progress. The translation follows by itself |
 | Reading language missing | "To read Bengali, Overgloss needs a small download (15 MB)." | Download |
 | Text in no language that is set up | "This text is in a language Overgloss isn’t set up to read." | Add a Language, which opens the settings |
+| No voice for the language | "This Mac has no voice for Tamil. To look for one, open System Settings, Accessibility, Read & Speak, and click ⓘ next to “System voice”." The rest is read | None |
+| The history file can't be changed | "The history couldn’t be changed. Check that the disk isn’t full, then try again.", in its window and in Settings | None |
+| Imported file isn't a list of terms | What is wrong with it, or how many rows were added, replaced and skipped | None |
 | Low memory, a smaller model exists | "Not enough free memory for this AI model." | Use the smaller model |
 | Low memory, already the smallest | "Not enough free memory. Close some apps and try again." | Try again |
 | Not enough disk space | "The AI model needs 5.6 GB of free space. You have 3.1 GB." That is what is missing, and 500 MB to spare | Try again |
@@ -161,9 +181,10 @@ Rows marked *Cloud* apply only if cloud engines are added after 1.0. Every cloud
 | General | Start at login, new-version check, app language |
 | Languages | Target, languages I read, support level of each, downloads, per-app choices |
 | Engines | Automatic (Apple, or local AI where Apple lacks the pair) or AI for everything. For each model: download, pause, resume, remove, size, speed on this Mac, and which one is used |
+| Glossary | The user's own translations: search, add, edit, remove, import, export |
 | Overlay | In place or side panel; the rules for single apps, each with *Remove* |
 | Shortcuts | Area, display, window |
-| Privacy | What stays on the Mac, clear everything; cloud controls after 1.0 |
+| Privacy | What stays on the Mac, forget what is in memory; history: on or off, days, show, delete all; cloud controls after 1.0 |
 | About | Version, licences, copy diagnostics (shown before copying) |
 
 ## Accessibility
