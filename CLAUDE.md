@@ -27,6 +27,8 @@ make test-mac              # on your own Mac: all tests, Apple Translation inclu
 - User-facing text: plain, short, and says what to do next.
 - If the code has to differ from the docs, change the docs in the same pull request.
 
-## Mac time is limited
+## CI
 
-The repository is private, so Mac CI minutes come from a small monthly allowance. Build and test on Linux first, batch Mac changes, and use `[no mac]` or `[skip ci]` on commits that don't need a Mac. The last commit of a pull request must not have it: it would also skip the Linux checks. A push that changes only docs never uses a Mac.
+The repository is public. Standard GitHub runners are free, Macs included, but everything in commits, CI logs, artifacts and test pictures can be read by anyone, so nothing personal may appear there.
+
+Build and test on Linux first: it is faster, and it runs on every pull request. The Mac job runs only on pushes to a phase branch that change more than docs. `[no mac]` or `[skip ci]` in a commit message skips it for work in progress. Before a merge, the branch needs a green Mac run of its latest code: a docs-only push after a `[no mac]` commit doesn't start one, so start CI by hand (`workflow_dispatch`). The last commit of a pull request must not have `[skip ci]`: it would skip the Linux checks too.
