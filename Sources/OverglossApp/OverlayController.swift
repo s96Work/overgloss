@@ -19,10 +19,10 @@ final class OverlayController {
         let openPermission: () -> Void
         let dismissed: () -> Void
         var pickContent: () -> Void = {}
-        var openAppRules: () -> Void = {}
         var translateOnThisMac: () -> Void = {}
         var openCloudSettings: () -> Void = {}
         var useCheaperCloudModel: () -> Void = {}
+        var openAppRules: () -> Void = {}
     }
 
     private struct Screenful {
