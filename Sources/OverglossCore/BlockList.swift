@@ -26,12 +26,8 @@ public struct BlockList: Sendable, Equatable {
     /// Rows that hold every word of `query` in the original or the translation. Case, accents and
     /// full-width forms don't matter.
     public func matching(_ query: String) -> [Row] {
-        let terms = Self.folded(query).split(whereSeparator: \.isWhitespace)
-        guard !terms.isEmpty else { return rows }
-        return rows.filter { row in
-            let text = Self.folded(row.original + "\n" + (row.translation ?? ""))
-            return terms.allSatisfy { text.contains($0) }
-        }
+        let search = TextSearch(query)
+        return rows.filter { search.matches($0.original + "\n" + ($0.translation ?? "")) }
     }
 
     /// What copying takes: the chosen rows, or all `visible` ones when none is chosen, in reading order.
@@ -40,10 +36,6 @@ public struct BlockList: Sendable, Equatable {
         let selected = visible.filter { chosen.contains($0.id) }
         return (selected.isEmpty ? visible : selected)
             .map { original ? $0.original : $0.translation ?? $0.original }.joined(separator: "\n")
-    }
-
-    private static func folded(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 }
 

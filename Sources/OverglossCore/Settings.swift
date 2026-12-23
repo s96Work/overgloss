@@ -58,6 +58,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var displayStyle: DisplayStyle = .inPlace
     public var appRules: [AppRule] = []
     public var glossary = Glossary()
+    public var history = HistoryPolicy()
     /// Where setup continues after a restart.
     public var setupStep: SetupStep = .welcome
     public var engine: EnginePreference = .automatic
@@ -83,6 +84,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
         displayStyle = (try? values.decode(DisplayStyle.self, forKey: .displayStyle)) ?? defaults.displayStyle
         appRules = ((try? values.decode([Tolerant<AppRule>].self, forKey: .appRules)) ?? []).compactMap(\.value)
         glossary = (try? values.decode(Glossary.self, forKey: .glossary)) ?? defaults.glossary
+        history = (try? values.decode(HistoryPolicy.self, forKey: .history)) ?? defaults.history
         setupStep = (try? values.decode(SetupStep.self, forKey: .setupStep)) ?? defaults.setupStep
         engine = (try? values.decode(EnginePreference.self, forKey: .engine)) ?? defaults.engine
         aiModel = try? values.decode(String.self, forKey: .aiModel)
@@ -100,6 +102,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
         try values.encode(displayStyle, forKey: .displayStyle)
         try values.encode(appRules, forKey: .appRules)
         try values.encode(glossary, forKey: .glossary)
+        try values.encode(history, forKey: .history)
         try values.encode(setupStep, forKey: .setupStep)
         try values.encode(engine, forKey: .engine)
         try values.encodeIfPresent(aiModel, forKey: .aiModel)
@@ -108,7 +111,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case target, reads, areaShortcut, displayShortcut, windowShortcut, displayStyle, appRules, setupStep
-        case engine, aiModel, aiSpeeds, glossary
+        case engine, aiModel, aiSpeeds, glossary, history
     }
 
     private static func shortcut(
