@@ -326,6 +326,7 @@ The helper with the local AI takes another 119% while subtitles change, because 
 - A line keeps the words of its first reading while its letters stay, so that nothing flickers. If that reading was wrong in a letter, it stays wrong, except over a moving picture, where it can be corrected once and is then drawn again. A wrong number is corrected by the next reading.
 - Two chat messages that come within 2 seconds of each other and stand close together can be taken for one. They then stay one.
 - Text that scrolls all the time, such as the credits of a film, is followed only every half to one and a half seconds, and what comes in at the edge may be drawn twice.
+- A subtitle that is read once more while it fades out can come back for a moment, with a wrong letter. In the runs on GitHub's Mac this happened to at most 1 of 36 subtitles.
 - When the reader misses one line of two at first, the sentence is drawn again once both are found. A long translation that had grown over a free place is laid out again when text appears there.
 - Over a video, a ticked language that needs Tesseract makes every reading slower. How much isn't measured.
 - The area stays where it is when its window moves. There is one area at a time.
