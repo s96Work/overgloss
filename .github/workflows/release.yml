@@ -112,7 +112,12 @@ jobs:
       - name: Is it published already?
         id: before
         run: |
-          state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          # Only "not found" means none. After any other error we don't know, so stop: a second draft would hide the release.
+          if ! state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> "$RUNNER_TEMP/problem")"; then
+            cat "$RUNNER_TEMP/problem"
+            grep -qxF 'release not found' "$RUNNER_TEMP/problem" || { echo "::error::GitHub didn't say whether $TAG is published"; exit 1; }
+            state=none
+          fi
           echo "state=$state" >> "$GITHUB_OUTPUT"
           case "$state" in
             false) echo "$TAG is published already. Nothing was changed." | tee -a "$GITHUB_STEP_SUMMARY" ;;
@@ -137,7 +142,12 @@ jobs:
         if: steps.before.outputs.state != 'false'
         run: |
           file="Overgloss-$VERSION.dmg"
-          gh attestation verify "dist/$file" --repo "$GH_REPO"
+          # The statement is seconds old, so GitHub may not know it yet.
+          for try in 1 2 3 4; do
+            gh attestation verify "dist/$file" --repo "$GH_REPO" && break
+            [ "$try" -lt 4 ] || { echo "::error::GitHub's statement about $file can't be verified"; exit 1; }
+            sleep 15
+          done
           gh release create "$TAG" --draft --verify-tag --title "Overgloss $VERSION" \
             --notes-file "docs/releases/$VERSION.md" "dist/$file" "dist/$file.sha256"
           mkdir uploaded
