@@ -24,12 +24,20 @@ private func lineWidths(_ picture: CGImage, scale: CGFloat, pitch: CGFloat? = ni
             parts.append((first, last, y, y))
         }
     }
-    let lines = Dictionary(grouping: parts) { part in
-        pitch.map { Int(((CGFloat(part.top + part.bottom + 1) / 2 / scale - top) / $0).rounded(.down)) } ?? 0
+    var edges: [Int: (left: Int, right: Int)] = [:]
+    for part in parts {
+        let middle = CGFloat(part.top + part.bottom + 1) / (2 * scale)
+        var line = 0
+        if let pitch { line = Int(((middle - top) / pitch).rounded(.down)) }
+        let known = edges[line] ?? (part.left, part.right)
+        edges[line] = (min(known.left, part.left), max(known.right, part.right))
     }
-    return lines.sorted { $0.key < $1.key }.map { line in
-        CGFloat((line.value.map(\.right).max() ?? 0) - (line.value.map(\.left).min() ?? 0) + 1) / scale
+    var widths: [CGFloat] = []
+    for line in edges.keys.sorted() {
+        guard let edge = edges[line] else { continue }
+        widths.append(CGFloat(edge.right - edge.left + 1) / scale)
     }
+    return widths
 }
 
 /// Black text on white, drawn by `draw` in a view that counts from the top.
