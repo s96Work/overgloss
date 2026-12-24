@@ -200,6 +200,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 122. A window that changes nothing in the picture hides a translation only until the text was read again.
 123. Text that was still being read when its window went away is never shown.
 124. Where the text of the window before was doesn't decide whether the next one is centred.
+128. A plain grey window, whose shade is between those of the letters and their background, holds none of the letters.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

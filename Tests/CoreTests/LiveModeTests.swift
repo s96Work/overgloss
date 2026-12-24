@@ -485,6 +485,21 @@ struct LiveModeTests {
         #expect(try plan(1).alignment == .left)
     }
 
+    @Test("128. a plain grey window over a text holds none of its letters")
+    func greyWindow() async throws {
+        let line = text(1, "Where are you going", y: 60), colors = TextColors(text: PixelColor(red: 0.94, green: 0.94, blue: 0.94), background: PixelColor(red: 0.08, green: 0.08, blue: 0.08))
+        let mask = try #require(InkMask(of: line.box, colors: colors, in: plane([line])))
+        for shade in UInt8(20)...220 { #expect(mask.verdict(plane(shade: shade)) != .same, "\(shade)") }
+        // Half faded it is still the same text.
+        #expect(mask.verdict(plane([text(1, line.text, y: 60, strength: 0.7)])) == .same)
+        let stage = LiveStage(), film = window(1), grey = window(2, app: "grey")
+        for _ in 0..<4 { await stage.show([line], windows: [film]) }
+        #expect(stage.layout.plan.count == 1)
+        await stage.show([], windows: [grey, film]) { _, _ in 130 }
+        await stage.update()
+        #expect(stage.layout.plan.isEmpty)
+    }
+
     @Test("39. a capture that shows our own overlay by mistake translates none of it")
     func echo() async throws {
         let stage = LiveStage(isOverlayCaptured: true)

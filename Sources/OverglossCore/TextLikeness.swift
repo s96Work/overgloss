@@ -195,24 +195,37 @@ struct InkMask: Sendable, Equatable {
         guard left >= 0, top >= 0, left + width <= plane.width, top + height <= plane.height else { return .gone }
         // Counted in strips half a line high wide, about one letter: a whole line could hide one other letter.
         let strip = max(6, height / 2), limit = max(2, strip * height * 15 / 1000)
-        var lost = [Int](repeating: 0, count: width / strip + 1), added = lost, inks = 0
+        var lost = [Int](repeating: 0, count: width / strip + 1), added = lost, inks = lost, clears = lost, inkSum = lost, clearSum = lost
         plane.bytes.withUnsafeBufferPointer { bytes in
             for y in 0..<height {
                 let row = (top + y) * plane.width + left
                 for x in 0..<width {
                     let old = kinds[y * width + x]
                     if old == Kind.between { continue }
-                    if old == Kind.ink { inks += 1 }
-                    let new = Self.kind(Int(bytes[row + x]), text, contrast)
+                    let value = Int(bytes[row + x])
+                    if old == Kind.ink {
+                        inks[x / strip] += 1
+                        inkSum[x / strip] += value
+                    } else {
+                        clears[x / strip] += 1
+                        clearSum[x / strip] += value
+                    }
+                    let new = Self.kind(value, text, contrast)
                     if new == Kind.between || new == old { continue }
                     if old == Kind.ink { lost[x / strip] += 1 } else { added[x / strip] += 1 }
                     if stopsEarly, lost[x / strip] > limit || added[x / strip] > limit { return }
                 }
             }
         }
+        // A plain grey between the two shades is like neither, but there are no letters in it.
+        for index in lost.indices where inks[index] > limit && clears[index] > limit
+            && abs(inkSum[index] / inks[index] - clearSum[index] / clears[index]) * 5 < contrast && added[index] <= limit
+        {
+            lost[index] = inks[index]
+        }
         let isLost = lost.contains { $0 > limit }, isMore = added.contains { $0 > limit }
         if !isLost { return isMore ? .covered : .same }
         // Another text in the same place hits about half of the old letters by chance.
-        return lost.reduce(0, +) * 4 > inks ? .gone : .unsure
+        return lost.reduce(0, +) * 4 > inks.reduce(0, +) ? .gone : .unsure
     }
 }
