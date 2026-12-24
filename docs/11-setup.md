@@ -146,13 +146,17 @@ The download needs 500 MB more free space than the model's size. It can be pause
 
 ## Claude, with your own key
 
-Optional. **It sends the text of what you translate to Anthropic and costs money.** It has never been tried with a real key.
+Optional. **It sends the text of what you translate to Anthropic and costs money.** Count on Anthropic keeping it for up to 30 days, with both models. It has never been tried with a real key.
 
 1. Make a key in the [Claude Console](https://platform.claude.com/keys/api-keys), and set a spending limit there.
 2. Settings, *Engines*, *Cloud engine*, **Set Up…**. Read the page, choose a model, paste the key, tick the box, and click **Test Key and Turn On**.
 3. If macOS asks later whether Overgloss may use the key in your keychain, choose **Always Allow**. After an update of an ad-hoc signed copy it can ask again. [T]
 
-To switch between Claude and the Mac's own engines, use *Send Text to Claude* in the menu. Turning it off counts at once. Areas with Messages, a password manager, a notification, a widget or an app on your list stay on the Mac. Emails, phone, card and many account numbers are replaced before sending, but [not every secret is found](../PRIVACY.md#the-cloud-engine). *Remove and Turn Off…* deletes the key from the Mac. Delete it in the Claude Console too.
+To switch between Claude and the Mac's own engines, use *Send Text to Claude* in the menu. Turning it off counts at once. Areas with Messages, a password manager, a notification, a widget or an app on your list stay on the Mac. Emails, phone, card and many account numbers are replaced before sending, but [about a third got through in our last test](07-test-plan.md#redaction-measured), and names and postal addresses are never found.
+
+The list knows apps, not what they show. Messages on a web page count as the browser, and messages in *iPhone Mirroring* as that app. Add those apps to the list if you use them for private things.
+
+*Remove and Turn Off…* deletes the key from the Mac. Delete it in the Claude Console too.
 
 ## Updating
 
