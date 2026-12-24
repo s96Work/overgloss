@@ -40,7 +40,7 @@ done
 echo "build $(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist"), $(codesign -d --verbose=2 "$app" 2>&1 | grep -E '^(Signature|Authority)' | head -1)"
 
 # Exactly these rights, no more and no less.
-rights() { codesign -d --entitlements - --xml "$1" 2>/dev/null | plutil -convert json -o - - | tr ',' '\n' | grep -oE '"com\.apple\.[^"]+":(true|false)' | sort | tr '\n' ' '; }
+rights() { codesign -d --entitlements - --xml "$1" 2>/dev/null | plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort | tr '\n' ' '; }
 expected='"com.apple.security.app-sandbox":true "com.apple.security.files.user-selected.read-write":true "com.apple.security.network.client":true '
 if [ "$(rights "$app")" = "$expected" ]; then fine "the app's rights"; else wrong "the app's rights are: $(rights "$app")"; fi
 if [ "$(rights "$helper")" = '"com.apple.security.app-sandbox":true ' ]; then
