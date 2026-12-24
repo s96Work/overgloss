@@ -6,8 +6,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    # Only for commits that say "[release dry run]", see the first job. A workflow can't be started by hand before it is on main.
-    branches: ["phase-4/release"]
   workflow_dispatch:
 # Every job asks for what it needs.
 permissions: {}
@@ -18,9 +16,6 @@ concurrency:
 jobs:
   check:
     name: May this be released?
-    if: >-
-      github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-      || contains(github.event.head_commit.message, '[release dry run]')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
