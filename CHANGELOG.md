@@ -2,6 +2,12 @@
 
 What changed for people who use Overgloss. Newest first. The numbers follow [semantic versioning](https://semver.org).
 
+## Not released yet
+
+- Live area: when you switch to another window, the translations of the one before no longer stay on top of it. Mission Control hides the live area.
+- Live area: when a window of an app that is never translated goes away, the text below it is translated. Before, it could stay as it was until something in it changed.
+- Live area: when a few letters are added to a line, its translation follows. Before, it could stay the one of the shorter line.
+
 ## 0.9.0
 
 The first release. Every feature planned for 1.0 is written, but nobody has used it on a real Mac yet. So far it ran only on GitHub's hosted Macs, driven by tests. That is why it is 0.9 and not 1.0. What has to happen before 1.0 is in [the plan](docs/08-implementation-plan.md#phase-4-release).

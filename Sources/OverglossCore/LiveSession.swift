@@ -13,6 +13,8 @@ public struct LiveSnapshot: Sendable {
     public let target: LanguageTag
     /// Worth telling the user. A block that failed beside others that didn't is not.
     public internal(set) var problem: OverglossError?
+    /// Goes up when all the text went because of another window. What comes then has nothing to do with it.
+    var scene = 0
 
     init(target: LanguageTag) { self.target = target }
 
@@ -70,6 +72,24 @@ public actor LiveSession {
     private var text = LiveText()
     private var frame: LiveFrame?
     private var windows: [AppArea] = []
+    /// Whose windows the newest frame shows, and when it came.
+    private var front: [AppArea]?
+    private var arrival = Duration.zero
+    /// The windows of the frame before, when they were others. The picture can be a moment older than the list.
+    private var former: [AppArea]?
+    /// Where windows changed and the letters stayed. They have to stay for a while longer to count as the same text.
+    private var watched: [Watch] = []
+    private struct Watch {
+        let box: CGRect
+        let until: Duration
+        let isInSight: Bool
+    }
+    /// Where text of an app that is never translated was read.
+    private var withheld: [CGRect] = []
+    /// Where the last text was.
+    private var place: CGRect?
+    /// Lines went without a reading, so the others have to be grouped again.
+    private var isUngrouped = false
     private var doubtful: [CGRect] = []
     /// A line we know wasn't there in the last frame.
     private var isTextLost = false
@@ -155,9 +175,17 @@ public actor LiveSession {
         text = LiveText()
         frame = nil
         windows = []
+        front = nil
+        former = nil
+        watched = []
+        withheld = []
+        place = nil
+        isUngrouped = false
         doubtful = []
         isTextLost = false
+        let scene = snapshot.scene + 1
         snapshot = LiveSnapshot(target: preferences.target)
+        snapshot.scene = scene
         output.yield(snapshot)
     }
 
@@ -169,6 +197,8 @@ public actor LiveSession {
     /// Looks whether the picture changed. That takes no reading.
     public func receive(_ frame: LiveFrame, at now: Duration) {
         self.frame = frame
+        arrival = now
+        if let windows = frame.windows { follow(windows, frame.luma, at: now) }
         guard changes.add(frame.luma) else { return }
         done.changedFrames += 1
         settler.changed(at: now)
@@ -178,6 +208,76 @@ public actor LiveSession {
         if isTextLost, !wasLost { settler.lostText(at: now) }
     }
 
+    /// Another window came to the front, or one moved or closed: the text that was there is gone or somewhere else, and
+    /// its translation would lie over a window it has nothing to do with. So it goes at once, without waiting for the
+    /// next reading. Text whose letters are all still there stays: the window got larger, or nobody sees the new one.
+    private func follow(_ windows: [AppArea], _ plane: LumaPlane, at now: Duration) {
+        let before = front ?? windows, hasOthers = before != windows
+        front = windows
+        former = hasOthers ? before : nil
+        watched.removeAll { $0.until < now }
+        guard hasOthers || !watched.isEmpty else { return }
+        // Text that was left out because of its app may be another app's now, even when it looks the same.
+        let freed = withheld.filter { AppArea.all(at: $0, in: before) != AppArea.all(at: $0, in: windows) }
+        if !freed.isEmpty {
+            withheld.removeAll(where: freed.contains)
+            readAgain(at: freed, after: now)
+        }
+        let isExcluded = excluded(in: [windows])
+        var gone: [CGRect] = []
+        let hasLost = text.forget { line, verdict in
+            if stays(line, from: [before], and: watched, verdict: { verdict(plane) }), !(hasOthers && isExcluded(line)) { return false }
+            gone.append(line.box)
+            return true
+        }
+        // Also between two subtitles, when there is no text to lose.
+        if text.lines.isEmpty, let place, AppArea.seen(at: place, in: before) != AppArea.seen(at: place, in: windows) {
+            snapshot.scene += 1
+            self.place = nil
+        }
+        guard hasLost else { return }
+        isUngrouped = true
+        readAgain(at: gone, after: now)
+        snapshot.blocks.removeAll { !isStillThere($0.block) }
+        stopUnwantedJobs()
+        setProblem(nil)
+    }
+
+    /// Also where the picture happens to look the same, or as it did before.
+    private func readAgain(at places: [CGRect], after now: Duration) {
+        doubtful += places
+        changes.forget(places)
+        settler.lookAgain(after: now)
+    }
+
+    /// Whether a line is still where it was when the windows were those of `lists`. When others are there now, its
+    /// letters have to be there too, and to stay for a while: the picture can be a moment older than the list, and
+    /// windows fade.
+    private func stays(
+        _ line: TextLine, from lists: [[AppArea]], and watched: [Watch] = [], verdict: () -> InkMask.Verdict?
+    ) -> Bool {
+        guard let front else { return true }
+        let box = line.box, seen = AppArea.seen(at: box, in: front), all = AppArea.all(at: box, in: front)
+        let isNew = lists.contains { AppArea.seen(at: box, in: $0) != seen }
+        // A window that covers all of it can be a sheet of glass, and then what changes below it counts as well.
+        let hasOthers = isNew || lists.contains { AppArea.all(at: box, in: $0) != all }
+        let earlier = watched.filter { $0.box.overlaps(box) }
+        guard hasOthers || !earlier.isEmpty else { return true }
+        let isInSight = isNew || earlier.contains(where: \.isInSight)
+        switch verdict() {
+        case .same: break
+        case .covered, nil: if isInSight { return false }
+        case .unsure, .gone: return false
+        }
+        if hasOthers { self.watched.append(Watch(box: box, until: arrival + Self.watching, isInSight: isNew)) }
+        return true
+    }
+
+    /// Longer than a window takes to fade in or out. Start value.
+    private static let watching = Duration.seconds(1)
+    /// A frame that is older than this shows what its list of windows says. Start value.
+    private static let lag = Duration.milliseconds(500)
+
     /// Reads what changed, if it is time, and starts translating what is new.
     public func work(at now: Duration) async {
         guard let due, due <= now, let frame else { return }
@@ -186,7 +286,12 @@ public actor LiveSession {
         doubtful = []
         let areas = ChangeDetector.areas(changes.unread(), in: plane, lines: text.lines.map(\.box), also: extra)
         guard !areas.isEmpty else { return }
-        guard let image = frame.image() else { return report(.captureFailed, at: now) }
+        guard let image = frame.image() else {
+            doubtful += extra
+            return report(.captureFailed, at: now)
+        }
+        // The very frame that came with other windows may still show the ones before.
+        let former = now - arrival < Self.lag ? former : nil
         let started = ContinuousClock.now, before = age
         var fresh: [(area: CGRect, lines: [TextLine])] = [], missing: OverglossError?
         do {
@@ -197,7 +302,7 @@ public actor LiveSession {
             }
         } catch {
             guard age == before else { return }
-            doubtful = extra
+            doubtful += extra
             return report(.wrapping(error, as: .readingFailed), at: now)
         }
         guard age == before else { return }
@@ -205,14 +310,29 @@ public actor LiveSession {
         done.reading += ContinuousClock.now - started
         done.areaRead += Double(areas.reduce(0) { $0 + $1.area } / max(1, plane.bounds.area))
 
-        let isExcluded = excluded(in: [windows, image.windows])
+        let newest = front ?? image.windows
+        let isExcluded = excluded(in: [windows, image.windows, former ?? [], newest]), isExcludedNow = excluded(in: [newest])
         windows = image.windows
         var hasChanged = text.remove(where: isExcluded), hasExcludedText = false
         for (area, lines) in fresh {
-            let allowed = lines.filter { !isExcluded($0) }
-            if allowed.count < lines.count { hasExcludedText = true }
+            // While this was read, another window may have come to the front.
+            let here = lines.filter { line in
+                stays(line, from: [image.windows, former ?? image.windows]) {
+                    self.frame.flatMap { InkMask(of: line.box, colors: line.colors, in: plane)?.verdict($0.luma) }
+                }
+            }
+            var late = lines.filter { !here.contains($0) }.map(\.box)
+            let allowed = here.filter { !isExcluded($0) }
+            withheld.removeAll { $0.overlaps(area) }
+            for line in here where isExcluded(line) {
+                withheld.append(line.box)
+                // An app that was here a moment ago may only have left this text behind. The next look tells.
+                if isExcludedNow(line) { hasExcludedText = true } else { late.append(line.box) }
+            }
             let outcome = text.merge(withoutEchoes(allowed), in: area, of: plane, at: now)
             changes.markRead(area, of: plane, hadNewText: outcome.hasChanged)
+            changes.forget(late)
+            doubtful += late
             doubtful += outcome.doubtful
             if outcome.hasChanged { hasChanged = true }
         }
@@ -223,7 +343,7 @@ public actor LiveSession {
             line.appearance = AppearanceReader.read(line.box, isVertical: line.isVertical, colors: colors, in: image.source)
         }
         if !doubtful.isEmpty { settler.lookAgain(after: now) }
-        if hasChanged || snapshot.placement == nil { await regroup(image, before, at: now) }
+        if hasChanged || isUngrouped || snapshot.placement == nil { await regroup(image, before, at: now) }
         guard age == before else { return }
         setProblem(text.lines.isEmpty ? (hasExcludedText ? .appExcluded : missing) : nil)
     }
@@ -301,14 +421,19 @@ public actor LiveSession {
         return (lines.map { isAll ? $0 : $0.shifted(by: area.origin) }.filter { !image.isOnDock($0.box) }, problem)
     }
 
-    /// Text of an app with the rule "never". Both the windows of now and those of the last reading count,
-    /// because a window can move between the picture and the look at the windows.
+    /// Text of an app with the rule "never". More lists than the one of now count, because a window can move between
+    /// the picture and the look at the windows.
     private func excluded(in lists: [[AppArea]]) -> (TextLine) -> Bool {
         let rules = preferences.appRules
         guard rules.contains(where: \.isNeverTranslated) else { return { _ in false } }
         return { line in
             lists.contains { areas in rules.rule(for: AppArea.app(at: line.box, in: areas))?.isNeverTranslated == true }
         }
+    }
+
+    /// Not compared as a whole: a line can get other colours meanwhile.
+    private func isStillThere(_ block: TextBlock) -> Bool {
+        block.lines.allSatisfy { line in text.lines.contains { $0.box == line.box && $0.text == line.text } }
     }
 
     /// The capture leaves our own windows out. Should that ever fail, our translations must still not be taken
@@ -341,8 +466,11 @@ public actor LiveSession {
 
     /// Groups the lines again. A block whose text is still there keeps its ID, language and translation.
     private func regroup(_ image: CapturedImage, _ before: Int, at now: Duration) async {
-        let grouped = await grouper.group(text.lines, known: text.known(at: now))
+        isUngrouped = false
+        let all = await grouper.group(text.lines, known: text.known(at: now))
         guard age == before else { return }
+        // Lines can go while this waits. `follow` has asked for another reading then.
+        let grouped = all.filter(isStillThere)
         text.note(grouped)
         // The nearest pair first: a chat can say the same thing twice.
         let old = snapshot.blocks
@@ -368,16 +496,22 @@ public actor LiveSession {
             return BlockState(block: block, status: .waiting)
         }
         snapshot.blocks = resolved(states, image)
+        if let first = grouped.first { place = grouped.dropFirst().reduce(first.box) { $0.union($1.box) } }
         snapshot.placement = image.placement
         snapshot.size = image.size
+        stopUnwantedJobs()
+        output.yield(snapshot)
+        translateWaiting()
+    }
+
+    /// Nobody waits any more for the translation of text that is gone.
+    private func stopUnwantedJobs() {
         let wanted = Set(snapshot.blocks.map(\.id))
         jobs.removeAll { job in
             guard job.ids.isDisjoint(with: wanted) else { return false }
             job.task.cancel()
             return true
         }
-        output.yield(snapshot)
-        translateWaiting()
     }
 
     private func resolved(_ states: [BlockState], _ image: CapturedImage) -> [BlockState] {

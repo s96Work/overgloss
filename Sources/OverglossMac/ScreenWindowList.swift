@@ -61,7 +61,7 @@ public enum ScreenWindowList {
     /// The parts of one display's picture that belong to these windows.
     static func areas(_ windows: [ScreenWindow], on display: DisplayGeometry) -> [AppArea] {
         windows.filter { $0.frame.intersects(display.frame) }
-            .map { AppArea(frame: display.pixels(fromGlobal: $0.frame), app: $0.app, isSystem: $0.isSystem) }
+            .map { AppArea(frame: display.pixels(fromGlobal: $0.frame), app: $0.app, isSystem: $0.isSystem, id: $0.id) }
     }
 
     /// `displays` and the windows count from the top left of the main display, as Quartz does.

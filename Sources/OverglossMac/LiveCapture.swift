@@ -156,10 +156,13 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         guard !isSame, let luma = plane else { return }
         // Looked up now, so that the picture and the windows show the same moment.
         let windows = ScreenWindowList.areas(ScreenWindowList.windows(knownApps: &apps), on: region.display)
-            .map { AppArea(frame: $0.frame.offsetBy(dx: -region.pixels.minX, dy: -region.pixels.minY), app: $0.app) }
+            .map {
+                AppArea(
+                    frame: $0.frame.offsetBy(dx: -region.pixels.minX, dy: -region.pixels.minY), app: $0.app, isSystem: $0.isSystem, id: $0.id)
+            }
         let held = Held(buffer: buffer), placement = ImagePlacement(display: region.display, origin: region.pixels.origin)
         output.yield(
-            LiveFrame(luma: luma) {
+            LiveFrame(luma: luma, windows: windows) {
                 Self.image(held.buffer).map { CapturedImage(source: CGImagePixels($0), placement: placement, windows: windows) }
             })
     }

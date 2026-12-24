@@ -11,7 +11,8 @@ final class LivePanel: NSPanel {
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         // Below the overlay of a one-shot translation, which covers the whole display. The badge is on top.
         level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - (takesClicks ? 2 : 3))
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // Transient: hidden while Mission Control moves the windows, whose translations would stay behind.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
         // A shadow would reach into the area, and macOS would draw that part again for every captured frame.

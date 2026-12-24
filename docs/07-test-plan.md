@@ -196,6 +196,16 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 95. Korean lines break at spaces. A word is broken only when it alone is wider than the line. What is measured is what is drawn. Other languages break as before (on a Mac, at many widths).
 96. The problem report holds versions, the Mac's chip and memory, and recorded events, and no text from the screen. The page shows all of it, and its link is always the same.
 120. The invisible marks in Korean text go between whole characters: emoji and letters of several parts stay as they were.
+121. When another window comes to the front of a live area, also one of the same app in the same place, the translations go with the next frame, before anything is read. Going back asks no engine again. A window over one text leaves the others as they are. On the Mac, with the windows of two real programs.
+122. While the letters of a text stay where they are, its translation stays and nothing is read: when the window gets larger, or when one that nobody can see comes and goes with every frame. What changes below such a window is seen.
+123. Text that was still being read when its window went away is never shown.
+124. Where the text of the window before was doesn't decide whether the next one is centred, also when the window changed between two subtitles.
+125. When the list of windows is a frame ahead of the picture, the translation goes with the first picture of the new window, also when the old picture was the one that was read.
+126. When the window of an app that is never translated goes, the text below it is translated, even if it looks the same. A last picture of such a window that comes with a newer list reaches no engine.
+127. Text comes back after a window without any text was over it, and after a picture that couldn't be made.
+128. A plain grey window, whose shade is between those of the letters and their background, holds none of the letters.
+129. Made-up windows open, close, move, change and cover each other in 12 random orders, half of them with readings that take several frames. No translation is ever over a window that didn't have that text, none blinks while its text can be seen, nothing of an app that is never translated is sent, and once all is quiet everything is translated and nothing is due. `LIVE_FIRST` and `LIVE_SEEDS` choose other orders.
+130. A line that got a few letters longer in the same place is another text, and is translated again.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

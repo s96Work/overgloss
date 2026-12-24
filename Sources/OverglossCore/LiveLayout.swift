@@ -20,6 +20,7 @@ public struct LiveLayout {
     private var homes: [Int: CGRect] = [:]
     /// Where the last blocks were, the ones before them too: one subtitle alone doesn't tell that it is centred.
     private var places: [Place] = []
+    private var scene = 0
 
     private struct Place {
         let id: Int
@@ -40,6 +41,8 @@ public struct LiveLayout {
             defer { (plan, homes, places) = ([], [:], []) }
             return plan.map { .remove($0.id) }
         }
+        // Where the text of another window was says nothing about this one.
+        if snapshot.scene != scene { (scene, places) = (snapshot.scene, []) }
         let states = snapshot.blocks, scale = placement.display.scale
         let boxes = Dictionary(states.map { ($0.id, placement.local($0.block.box)) }, uniquingKeysWith: { first, _ in first })
         // Everything goes along with its original, by whole pixels.

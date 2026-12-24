@@ -89,6 +89,14 @@ struct LiveText {
         return entries.count < count
     }
 
+    /// Forgets lines because of other windows, but knows their words when they come back. `isGone` can ask what
+    /// became of the letters in a picture.
+    mutating func forget(where isGone: (TextLine, (LumaPlane) -> InkMask.Verdict?) -> Bool) -> Bool {
+        let gone = entries.filter { entry in isGone(entry.line) { entry.mask?.verdict($0) } }.map(\.line)
+        gone.forEach { remember($0.text) }
+        return remove(where: gone.contains)
+    }
+
     /// `fresh` is everything that was read inside `area` of `plane`. Lines outside stay as they are.
     mutating func merge(_ fresh: [TextLine], in area: CGRect, of plane: LumaPlane, at now: Duration = .zero) -> Outcome {
         let inside = entries.filter { $0.line.box.overlaps(area) }
@@ -289,7 +297,10 @@ struct LiveText {
         switch TextLikeness.of(entry.line.text, line.text) {
         case .same: return true
         // It moved, so its letters can't be compared in place. Boxes are off by a few pixels.
-        case .close: return !entry.wasCut && entry.mask?.matches(plane, at: line.box.origin, reach: 5) == true
+        // A box that is longer holds more than those letters.
+        case .close:
+            let isLonger = max(line.box.width, line.box.height) - max(entry.line.box.width, entry.line.box.height) > min(line.box.width, line.box.height)
+            return !entry.wasCut && !isLonger && entry.mask?.matches(plane, at: line.box.origin, reach: 5) == true
         case .otherNumbers, .different: return false
         }
     }
