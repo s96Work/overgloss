@@ -413,6 +413,8 @@ extension WindowTests {
             let stayed = try show(try await run(model, sample(["com.apple.MobileSMS"])), "stayed")
             #expect(stayed.cloudProvider == nil && stayed.stayedHere?.contains("nothing was sent") == true)
             #expect(stayed.detail.hasSuffix("On-device"))
+            let noticed = try show(try await run(model, sample([CloudGuard.notifications, "com.apple.TextEdit"])), "notification")
+            #expect(noticed.cloudProvider == nil && noticed.stayedHere?.hasPrefix("A notification or a widget") == true)
 
             for (name, status) in [("offline", 0), ("key", 401), ("retention", 400), ("limit", 429)] {
                 let problem: CloudProblem =
