@@ -7,23 +7,29 @@ import Testing
 @testable import OverglossCore
 @testable import OverglossMac
 
-/// Rows of ink in a picture, from the top: how wide each drawn line is, in points.
-private func rowWidths(_ picture: CGImage, scale: CGFloat) throws -> [CGFloat] {
+/// The lines drawn in a picture, from the top: how wide the ink of each one is, in points. `pitch` is the height of
+/// a line. Without it all ink is one line.
+/// The empty rows between two lines don't show where a line ends: under a bracket there are as few as inside 을.
+private func lineWidths(_ picture: CGImage, scale: CGFloat, pitch: CGFloat? = nil, top: CGFloat = 0) throws -> [CGFloat] {
     let pixels = CGImagePixels(picture)
     let patch = try #require(
         pixels.patch(in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height), maxSide: max(picture.width, picture.height)))
-    var rows: [(left: Int, right: Int, bottom: Int)] = []
+    var parts: [(left: Int, right: Int, top: Int, bottom: Int)] = []
     for y in 0..<patch.height {
         let ink = (0..<patch.width).filter { patch[$0, y].luminance < 0.5 }
         guard let first = ink.first, let last = ink.last else { continue }
-        // Some letters have a gap inside, such as 을 and 를. Between two lines it is larger.
-        if let row = rows.last, CGFloat(y - row.bottom) <= 2 * scale + 1 {
-            rows[rows.count - 1] = (min(row.left, first), max(row.right, last), y)
+        if let part = parts.last, part.bottom == y - 1 {
+            parts[parts.count - 1] = (min(part.left, first), max(part.right, last), part.top, y)
         } else {
-            rows.append((first, last, y))
+            parts.append((first, last, y, y))
         }
     }
-    return rows.map { CGFloat($0.right - $0.left + 1) / scale }
+    let lines = Dictionary(grouping: parts) { part in
+        pitch.map { Int(((CGFloat(part.top + part.bottom + 1) / 2 / scale - top) / $0).rounded(.down)) } ?? 0
+    }
+    return lines.sorted { $0.key < $1.key }.map { line in
+        CGFloat((line.value.map(\.right).max() ?? 0) - (line.value.map(\.left).min() ?? 0) + 1) / scale
+    }
 }
 
 /// Black text on white, drawn by `draw` in a view that counts from the top.
@@ -70,7 +76,7 @@ extension WindowTests {
             let image = try picture(CGSize(width: 700, height: 60)) {
                 NSAttributedString(string: line, attributes: attributes).draw(at: CGPoint(x: 10, y: 10))
             }
-            return try rowWidths(image, scale: 2).max() ?? 0
+            return try lineWidths(image, scale: 2).first ?? 0
         }
 
         private func isSame(_ drawn: [CGFloat], _ expected: [CGFloat]) -> Bool {
@@ -98,17 +104,18 @@ extension WindowTests {
                     let measured = measurer.size(of: text, style: style, width: width)
                     // Drawn by the app's own code, which keeps 2 and 1 points free at the edges.
                     let size = CGSize(width: width + 4, height: measured.height + 2)
-                    let drawn = try rowWidths(picture(size) { OverlayText.draw(block(text, size, style), in: size) }, scale: 2)
-                    let lines = Int((measured.height / oneLine).rounded())
+                    let lines = Int((measured.height / oneLine).rounded()), pitch = measured.height / CGFloat(max(1, lines))
+                    let drawn = try lineWidths(
+                        picture(size) { OverlayText.draw(block(text, size, style), in: size) }, scale: 2, pitch: pitch, top: 1)
                     #expect(drawn.count == lines, "\(Int(width)): measured \(lines) lines, drew \(drawn.count)")
                     #expect(isSame(drawn, expected), "\(Int(width)): drew \(drawn), expected \(expected)")
                     // The controls: the same drawing without the marks, and then without the setting too, as it was before.
                     func rows(_ attributes: [NSAttributedString.Key: Any]) throws -> [CGFloat] {
-                        try rowWidths(
+                        try lineWidths(
                             picture(CGSize(width: width, height: 400)) {
                                 NSAttributedString(string: text, attributes: attributes).draw(
                                     with: CGRect(x: 0, y: 0, width: width, height: 400), options: OverlayText.drawingOptions, context: nil)
-                            }, scale: 2)
+                            }, scale: 2, pitch: pitch)
                     }
                     if !isSame(try rows(attributes), expected) { brokenBySettingAlone += 1 }
                     var plain = attributes
@@ -126,7 +133,9 @@ extension WindowTests {
         func exceptions() throws {
             let style = TextStyle(fontSize: 16), word = "개인정보보호정책위원회운영규정"
             let size = CGSize(width: 84, height: 200)
-            let drawn = try rowWidths(picture(size) { OverlayText.draw(block(word, size, style), in: size) }, scale: 2)
+            let pitch = SystemTextMeasurer().size(of: word, style: style, width: 2000).height
+            let drawn = try lineWidths(
+                picture(size) { OverlayText.draw(block(word, size, style), in: size) }, scale: 2, pitch: pitch, top: 1)
             #expect(drawn.count > 1 && drawn.allSatisfy { $0 <= 82 })
             // The planner hears that it doesn't fit, so it tries a wider box and smaller letters first.
             #expect(SystemTextMeasurer().size(of: word, style: style, width: 80).width > 150)
@@ -148,17 +157,22 @@ extension WindowTests {
             let font = NSFont.systemFont(ofSize: 13), attributes: [NSAttributedString.Key: Any] = [.font: font]
             var broken: [String: [Int]] = [:]
             for text in [Self.sentence, Self.mixed] {
+                let oneLine = CGFloat(try host(Text(text).font(.system(size: 13)), width: 900).height) / 2
+                func widths(_ view: some View, _ width: CGFloat) throws -> [CGFloat] {
+                    let image = try host(view, width: width), height = CGFloat(image.height) / 2
+                    return try lineWidths(image, scale: 2, pitch: height / max(1, (height / oneLine).rounded()))
+                }
                 for width in stride(from: CGFloat(110), to: 300, by: 7) {
                     let lines = wholeWords(text, width, attributes)
                     let expected = try lines.map { try inkWidth($0, attributes) }
                     let kind = text == Self.sentence ? "Korean" : "mixed"
-                    let ours = try rowWidths(host(DirectedText(text).font(.system(size: 13)), width: width), scale: 2)
+                    let ours = try widths(DirectedText(text).font(.system(size: 13)), width)
                     if !isSame(ours, expected) {
                         broken["ours, \(kind)", default: []].append(Int(width))
                         print("KOREAN list at \(Int(width)): \(ours), expected \(expected)")
                     }
-                    let plain = try rowWidths(
-                        host(Text(text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading), width: width), scale: 2)
+                    let plain = try widths(
+                        Text(text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading), width)
                     if !isSame(plain, expected) { broken["plain, \(kind)", default: []].append(Int(width)) }
                 }
             }
