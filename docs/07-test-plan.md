@@ -178,7 +178,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 110. Off, another model or a newly listed app holds for every request that hasn't left, down to the gateway; off and a listed app also end a running one, connection included. Without knowing whose text it is, the engine sends nothing.
 111. The repeat looks at the rules and the key again. When it can't be sent, the message is that of the first request, which did go out.
-112. A notification or a widget keeps the capture on the Mac, also inside a sheet over the whole display. Nothing but the guard looks at such a sheet.
+112. A notification or a widget keeps the capture on the Mac, also inside a sheet over the whole display. Nothing but the guard looks at such a sheet. Notification Center's bundle identifier is checked against the one macOS has. A real banner isn't tested: none appeared on GitHub's Mac when a test asked for one.
 113. A listed app is found with other capitals and with its helpers. An empty name counts as unknown.
 114. Turning the cloud off, in the menu or for good, brings back the engine from before, also after a restart. Live mode keeps that order all the time.
 115. Redaction is [measured](#redaction-measured) on four sets of made-up secrets, and is quick with awkward text.

@@ -367,29 +367,17 @@ extension WindowTests {
             #expect(ScreenWindowList.Moment(windows: [notes], others: []).until(ScreenWindowList.Moment(windows: [notes], others: [])).others.isEmpty)
         }
 
-        @Test("88: what the windows of this machine look like to the guard, also with a notification on the screen")
-        func realWindows() async throws {
-            // Whose they are, where and how high. Never a title.
-            func show(_ when: String) {
-                let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-                for window in info {
-                    let pid = window[kCGWindowOwnerPID as String] as? Int32 ?? 0, app = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "?"
-                    let place = (window[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } ?? .zero
-                    print("WINDOW \(when) \(app) layer \(window[kCGWindowLayer as String] as? Int ?? 0) alpha \(window[kCGWindowAlpha as String] as? Double ?? 1) \(place)")
-                }
-                let moment = ScreenWindowList.moment()
-                print("WINDOWS \(when) \(moment.windows.count), of macOS \(moment.windows.count(where: \.isSystem)), others \(moment.others.map { $0.app ?? "?" })")
-            }
-            show("quiet")
-            let script = Process()
-            script.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            script.arguments = ["-e", "display notification \"Test text\" with title \"Overgloss test\""]
-            try script.run()
-            for step in 1...4 {
-                try await Task.sleep(for: .seconds(1))
-                show("notification+\(step)s")
-            }
-            if script.isRunning { script.terminate() }
+        @Test("88: what the windows of this machine look like to the guard")
+        func realWindows() {
+            let windows = ScreenWindowList.windows()
+            // Counts and layers only.
+            print("WINDOWS \(windows.count), of macOS \(windows.count(where: \.isSystem)), of unknown apps \(windows.count { $0.app == nil && !$0.isSystem })")
+        }
+
+        @Test("112: the name we know Notification Center by is the one it has on this macOS")
+        func notificationCenter() throws {
+            let app = try #require(Bundle(path: "/System/Library/CoreServices/NotificationCenter.app"))
+            #expect(app.bundleIdentifier == CloudGuard.notifications)
         }
 
         // MARK: - Pictures
