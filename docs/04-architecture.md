@@ -555,7 +555,7 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 
 | # | Decision | Why |
 |---|---|---|
-| D50 | The first release is 0.9.0, not 1.0 | Nobody has used it on a real Mac yet. 1.0 needs 10 to 20 testers over 14 days ([plan](08-implementation-plan.md#phase-4-release)) |
+| D50 | The first release is 0.9.0, not 1.0 | Nobody had used it on a real Mac when it was made. 1.0 needs 10 to 20 testers over 14 days ([plan](08-implementation-plan.md#phase-4-release)) |
 | D51 | Releases are built on GitHub from a tag, with an ad-hoc signature and a build attestation | Anyone can check which commit a file came from, and no secret is kept anywhere. The price: macOS forgets the Screen Recording permission with every update. A certificate would fix that, but whoever has it can make an app that inherits the permission, so it never goes to GitHub ([ways out](03-macos-platform.md#release-steps)) |
 | D52 | No check for new versions | The app makes no request that nobody asked for. GitHub can tell people about releases |
 | D53 | No Homebrew tap for now | It needs a repository of its own, and an update of it with every release. The official Homebrew refuses apps that aren't notarized |

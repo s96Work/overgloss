@@ -230,7 +230,7 @@ The code for F10 to F12 is written. The "done when" line holds for all 20 made-u
 3. Setup guide, UI guide, and all docs checked against the code.
 4. Korean lines that break between words.
 
-**The first release is 0.9.0, not 1.0**, because nobody has used it on a real Mac yet.
+**The first release is 0.9.0, not 1.0**, because nobody had used it on a real Mac when it was made.
 
 **1.0 needs:**
 
@@ -259,12 +259,13 @@ The four points are written.
 - The page for reporting a problem, in light and dark mode.
 - What the app leaves on a Mac, for the list in the [setup guide](11-setup.md#remove-everything).
 
+**Published on 24 December 2026:** [0.9.0](https://github.com/s96Work/overgloss/releases/tag/v0.9.0), by its tag. The two files were downloaded again afterwards: the checksum is right, and GitHub's statement names this file, `release.yml` and the tagged commit.
+
 **Checked on Linux:** the steps that publish, with a stand-in for GitHub: a first run, a second run after a broken one, a run for a release that is out already, a damaged upload, and an error at each step. The commands also ran once with the real `gh` against a made-up GitHub.
 
 **Not checked by anyone yet:**
 
-- [ ] Publishing itself. It happens for the first time with the first tag
-- [ ] Everything in the [checklist for your Mac](12-check-on-your-mac.md)
+- [ ] The [checklist for your Mac](12-check-on-your-mac.md), item by item. The owner had a first look at the app on a real Mac on 24 December 2026, and it was fine. No single item is recorded yet
 
 **Known limits:** the disk image is signed ad hoc, so an update loses the Screen Recording permission. Hyphenated Latin words beside Korean, such as Wi-Fi, can still break at the hyphen.
 
@@ -376,7 +377,7 @@ The code for F15, F16, F17, F20 and F21 is written.
 
 | Risk | Likelihood | Impact | Response |
 |---|---|---|---|
-| Nobody has used it on a real Mac | Certain today | High | 0.9.0 instead of 1.0; the [checklist](12-check-on-your-mac.md) first, then a few testers |
+| Hardly anybody has used it on a real Mac | Certain today | High | 0.9.0 instead of 1.0; the [checklist](12-check-on-your-mac.md) first, then a few testers |
 | Hy-MT3 is weak on less common languages | Medium | High | S4 and per-language checks; support levels; engines are swappable |
 | The 7B is too slow on a base 16 GB Mac | High | High | S4; choose the model by measured speed; show partial text |
 | Tesseract does much worse on real screens | Medium | High | 6 of 22 languages pass on drawn screens, and 7 more miss only on one or two numbers or on English in the line ([S7](spikes/S7.md)); real windows are still to be tried; PaddleOCR-VL as backup |

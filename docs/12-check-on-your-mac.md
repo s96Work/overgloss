@@ -4,7 +4,7 @@ Overgloss 0.9.0 was built and tested on GitHub's hosted Macs. They have no real 
 
 **How to use it.** Go from top to bottom. Part 1 is the most important: it takes the first evening. The others can wait, and you can stop after any item. For each one, write down *works*, or what happened instead.
 
-**What to send back.** The number of the item and one sentence. If something fails, add the text from *Report a Problem…*, which never holds text from your screen. If you add a picture, make it of a page without anything private. [Install it](11-setup.md) first, preferably with way B.
+**What to send back.** The number of the item and one sentence, in a new [*Test result*](https://github.com/s96Work/overgloss/issues/new?template=test-result.md) on GitHub. Issues are public. If something fails, add the text from *Report a Problem…*, which never holds text from your screen. If you add a picture, make it of a page without anything private. [Install it](11-setup.md) first, preferably with way B.
 
 ## Part 1: does it work at all?
 
