@@ -119,9 +119,10 @@ For the public: it costs trust. A screen-reading app that macOS warns about is a
 
 1. On `main`: set the number in `VERSION`, add it to `CHANGELOG.md`, and write `docs/releases/<version>.md`, which becomes the text of the release.
 2. Try it without publishing: *Actions*, *Release*, *Run workflow*. The disk image is attached to the run for 7 days.
-3. Push the tag: `git tag v0.9.0 && git push origin v0.9.0`.
-4. `.github/workflows/release.yml` checks that the tag, the number and the branch fit together, builds the app, tests it, makes the disk image with `scripts/make-dmg.sh`, and runs `scripts/check-dmg.sh` on the copy inside. Then it publishes the disk image, its SHA-256 checksum, and GitHub's signed statement of which commit it was made from.
-5. Download the disk image **in a browser** and open it. A local copy skips Gatekeeper and hides problems.
+3. Before the first release: turn on *Private vulnerability reporting* in the settings of the repository on GitHub. [SECURITY.md](../SECURITY.md) sends people to that button, and without the setting it isn't there.
+4. Push the tag, from an up-to-date `main`: `git tag v0.9.0 && git push origin v0.9.0`. Don't make the release on GitHub's web page: the workflow would take it for a published one and add no files.
+5. `.github/workflows/release.yml` checks that the tag, the number and the branch fit together, builds the app, tests it, makes the disk image with `scripts/make-dmg.sh`, and runs `scripts/check-dmg.sh` on the copy inside. Then it publishes the disk image, its SHA-256 checksum, and GitHub's signed statement of which commit it was made from.
+6. Download the disk image **in a browser** and open it. A local copy skips Gatekeeper and hides problems.
 
 If a run fails, start it again. A draft from the earlier run is replaced; a published release is never changed. For a fix, use a new number.
 

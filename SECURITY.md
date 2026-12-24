@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-Please report security and privacy problems **privately**: on GitHub, open the *Security* tab of this repository and choose *Report a vulnerability*. Don't open a public issue for them.
+Please report security and privacy problems **privately**: on GitHub, open the *Security* tab of this repository and choose *Report a vulnerability*. Don't open a public issue for them. If that button isn't there, open an issue that says only that you found a problem, without any details, and we answer with a private way.
 
 Say what you did, what happened, and which version of Overgloss and macOS you use. **Don't include screenshots or text from your own screen**; make up an example that shows the same problem.
 

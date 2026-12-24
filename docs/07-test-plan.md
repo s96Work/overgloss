@@ -195,6 +195,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 95. Korean lines break at spaces. A word is broken only when it alone is wider than the line. What is measured is what is drawn. Other languages break as before (on a Mac, at many widths).
 96. The problem report holds versions, the Mac's chip and memory, and recorded events, and no text from the screen. The page shows all of it, and its link is always the same.
+120. The invisible marks in Korean text go between whole characters: emoji and letters of several parts stay as they were.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

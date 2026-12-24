@@ -209,7 +209,7 @@ A new shortcut press in any state cancels the current job and starts again.
 
 ## When something goes wrong
 
-A problem never opens a window of its own. It is a row in the toolbar, or in the badge of a live area, with at most one suggested action. Some rows add a second way, such as *Pick a Window…*. The wording comes from `OverglossError.swift` and `CloudProblem.swift`.
+A problem never opens a window of its own. It is a row in the toolbar, or in the badge of a live area, with at most one suggested action. Some rows add a second way, such as *Pick a Window…*. The wording comes from `OverglossError.swift`, `CloudProblem.swift` and, for downloads, `Downloads.swift`. A job that the user cancels shows nothing.
 
 | Situation | Message | Action offered |
 |---|---|---|
@@ -235,6 +235,8 @@ A problem never opens a window of its own. It is a row in the toolbar, or in the
 | Low memory, already the smallest | "Not enough free memory. Close some apps and try again." | Try Again |
 | Not enough disk space | "The AI model needs 5.6 GB of free space. You have 3.1 GB." That is what is missing, and 500 MB to spare | Try Again |
 | Download interrupted | "Download paused at 40%", and "The download was interrupted. Check your connection, then resume." | Resume, or delete |
+| The server doesn't send the file | "The download server didn’t send the file. Try again later." | Try Again |
+| The file can't be saved | "The file couldn’t be saved on this Mac." | Try Again |
 | Two copies of the app download the same model | "Another copy of Overgloss is downloading this file." | Try Again |
 | Downloaded file is wrong | "The downloaded file was damaged and has been deleted. Try again." | Try Again |
 | The AI crashed, or its answer failed the checks twice | "The translation failed." for those blocks; the rest is shown | Try Again |
@@ -247,9 +249,10 @@ A problem never opens a window of its own. It is a row in the toolbar, or in the
 | Cloud: key without the right (403) | "Your Claude key isn’t allowed to do this. Check its rights in the Claude Console." | Open Settings |
 | Cloud: key without the model (404) | "Your Claude key can’t use Claude Opus 5.6." | Open Settings |
 | Cloud: refused request with Opus 5.6 (400) | "Anthropic didn’t accept this. With zero data retention, Claude Opus 5.6 isn’t available, but Claude Haiku 5.5 is. …" | Use Haiku 5.5 |
+| Cloud: refused request with Haiku 5.5 (400) | "Anthropic didn’t accept this. Use a key made for one workspace, and check the spending limits in the Claude Console." | Open Settings |
 | Cloud: no credit | "Your Claude account has no credit left, or a payment failed. Check Billing in the Claude Console." | Translate on This Mac |
 | Cloud: a spending limit | "Your Claude account has reached its spending limit. You can change it in the Claude Console." | Translate on This Mac |
-| Cloud: rate limit (429) | "Too many requests to Claude. Try again in 20 s." | Try Again |
+| Cloud: rate limit (429) | "Too many requests to Claude. Try again in 20 s.", or "in a minute" if Claude names no time | Try Again |
 | Cloud: busy (529) | "Claude is very busy right now. Try again in a minute." | Try Again |
 | Cloud: broken (5xx) | "Claude has a problem right now. Try again in a minute." | Try Again |
 | Cloud: too slow | "Claude took too long to answer." | Try Again |

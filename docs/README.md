@@ -25,7 +25,7 @@
 | How we read the screen | ScreenCaptureKit, then Apple Vision OCR, on the device | No screenshot ever leaves the Mac. |
 | Default translation | **Apple Translation**, on the device | Free, fast, private, no key. 25 languages on macOS 27, 20 on 26.7. Bengali is not one of them. |
 | More languages: translating | **Hy-MT3** running locally through llama.cpp, used when Apple lacks the language. The 7B where the Mac is fast enough, otherwise the 1.8B | Apache 2.0, 102 languages including Bengali. In its maker's tests the 7B scores close to Claude Opus 5.5. |
-| More languages: reading | **Tesseract**, for scripts Apple can't read | Apache 2.0, small models. 13 languages that Apple can’t read pass all our gates on drawn Mac screens, 8 more are usable ([S7](spikes/S7.md)). |
+| More languages: reading | **Tesseract**, for scripts Apple can't read | Apache 2.0, small models. 6 languages that Apple can’t read pass all our gates on drawn Mac screens, 15 more are usable and marked Beta ([S7](spikes/S7.md)). |
 | Cloud translation | Claude, with the user's own key. Off by default, text only, never a fallback | The on-device engines cover the goal, so the app is complete without it. Azure, DeepL and others are not in this release. |
 | Live mode | One area at a time, only with the Mac's own engines | Subtitles and chats change faster than anyone can press a shortcut. |
 | Backend server | None | Nothing for us to store, leak or pay for. |

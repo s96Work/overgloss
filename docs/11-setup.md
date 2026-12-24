@@ -48,13 +48,13 @@ The reason is the signature. We have no paid Apple developer account, so the dis
    shasum -a 256 -c Overgloss-0.9.0.dmg.sha256
    ```
 
-   It should print `Overgloss-0.9.0.dmg: OK`. This shows that the download is complete. To check where it comes from, use GitHub's own tool, [gh](https://cli.github.com):
+   It should print `Overgloss-0.9.0.dmg: OK`. This shows that the download is complete. To check where it comes from, use GitHub's own tool, [gh](https://cli.github.com). It wants you to sign in to GitHub first (`gh auth login`):
 
    ```bash
    gh attestation verify Overgloss-0.9.0.dmg -R s96Work/overgloss
    ```
 
-   It succeeds only if our release workflow on GitHub made exactly this file.
+   It succeeds only if a workflow of our repository made exactly this file on GitHub, and it names that workflow. It should be `.github/workflows/release.yml@refs/tags/v0.9.0`.
 3. Open the disk image and drag **Overgloss** onto **Applications**. Eject the disk image.
 4. Open Overgloss from Applications. macOS says that it couldn't check the app. Close the message, and don't move the app to the Trash.
 5. Open **System Settings**, **Privacy & Security**, scroll down to the message about Overgloss, and click **Open Anyway**. Confirm with your password or Touch ID, then click **Open**. ([Apple's page about this](https://support.apple.com/en-us/102445)) [T]
