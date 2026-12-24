@@ -449,7 +449,7 @@ struct LiveModeTests {
         }
         #expect(shown.count == 1 && stage.draws.count == 1)
         // What changes below a sheet of glass is seen all the same.
-        await stage.show(words, windows: [ghost, film])
+        for _ in 0..<6 { await stage.show(words, windows: [ghost, film]) }
         await stage.update()
         #expect(stage.layout.plan == shown)
         await stage.show([text(2, "Notes for tomorrow", y: 64)], windows: [ghost, window(3, app: "notes"), film])
