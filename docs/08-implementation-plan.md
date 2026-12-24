@@ -259,7 +259,7 @@ The four points are written.
 - The page for reporting a problem, in light and dark mode.
 - What the app leaves on a Mac, for the list in the [setup guide](11-setup.md#remove-everything).
 
-**Checked on Linux:** the steps that publish, with a stand-in for GitHub: a first run, a second run after a broken one, a run for a release that is out already, and a damaged upload.
+**Checked on Linux:** the steps that publish, with a stand-in for GitHub: a first run, a second run after a broken one, a run for a release that is out already, a damaged upload, and an error at each step. The commands also ran once with the real `gh` against a made-up GitHub.
 
 **Not checked by anyone yet:**
 
