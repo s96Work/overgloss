@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import OverglossCore
@@ -20,5 +21,17 @@ struct KoreanWordsTests {
         let text = "누군가 길을 잃었을 때만 울린다.\n가서 확인해 봐야겠어."
         #expect(KoreanWords.glued(text).replacing("\u{2060}", with: "") == text)
         #expect(KoreanWords.glued(text).split(separator: " ").count == text.split(separator: " ").count)
+    }
+
+    /// Emoji and letters made of several parts would fall apart with a mark inside.
+    @Test("120: the marks go between whole characters only", arguments: [
+        "가족👨‍👩‍👧‍👦사진", "👍🏽좋아요🇰🇷", "가".decomposedStringWithCanonicalMapping + "나", "e\u{301}가", "한\u{A0}글 ❤️요",
+    ])
+    func wholeCharacters(text: String) {
+        let glued = KoreanWords.glued(text)
+        #expect(glued != text)
+        #expect(Array(glued.unicodeScalars.filter { $0 != "\u{2060}" }) == Array(text.unicodeScalars))
+        #expect(glued.split(separator: "\u{2060}").joined().map { String($0) } == text.map { String($0) })
+        #expect(!glued.contains("\u{2060}\u{A0}") && !glued.contains("\u{A0}\u{2060}"))
     }
 }
