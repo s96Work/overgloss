@@ -191,6 +191,12 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 94. A live area is translated on the Mac and nothing of it is sent, even when its session is given a router with the cloud engine selected. Turning the cloud engine on or off, or changing its list of apps, leaves the area as it is.
 
+**Release**
+
+95. Korean lines break at spaces. A word is broken only when it alone is wider than the line. What is measured is what is drawn. Other languages break as before (on a Mac, at many widths).
+96. The problem report holds versions, the Mac's chip and memory, and recorded events, and no text from the screen. The page shows all of it, and its link is always the same.
+120. The invisible marks in Korean text go between whole characters: emoji and letters of several parts stay as they were.
+
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
     let apple = FakeEngine(id: .apple, privacy: .onDevice, support: .needsDownload)
@@ -315,10 +321,13 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 ## Manual release checklist
 
+The list for the owner's Mac, with what to expect and what to send back, is the [checklist for your Mac](12-check-on-your-mac.md). This one is for each later release.
+
 - [ ] Download the DMG in a browser on a clean Mac; Open Anyway works as documented
 - [ ] Grant permission; the app works after a restart
-- [ ] **Install over the previous version, downloaded in a browser; permission is still granted**
-- [ ] `codesign -d -r -` shows the same requirement as the last release; the certificate has over a year left
+- [ ] Signed with the certificate: install over the previous version; **the permission is still granted**, and `codesign -d -r -` shows the same requirement as before
+- [ ] Ad hoc, from GitHub: install over the previous version; the steps in the [setup guide](11-setup.md#updating) bring the permission back
+- [ ] `gh attestation verify` accepts the downloaded disk image
 - [ ] Two displays with different scales, one placed to the left
 - [ ] Full-screen app, Stage Manager, several Spaces
 - [ ] Dark and light mode, Increase Contrast, Reduce Transparency, VoiceOver through the overlay and the side panel

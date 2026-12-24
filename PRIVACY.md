@@ -51,7 +51,7 @@ Overgloss can translate with Claude, a cloud service of the company Anthropic, u
 
 The key goes along, as proof that you may use the service. After an update, macOS may ask you whether the new version of Overgloss may read it from the keychain. When you enter a key, the app sends one fixed sentence to try it: "Save your changes before closing."
 
-**What is never sent:** pictures, the history, and anything from a [live area](docs/05-app-flow.md#live-mode). Overgloss doesn't say which app or window the text is from. The text itself can show it, when a name is written in the area.
+**What is never sent:** pictures, the history, and anything from a [live area](docs/05-app-flow.md#live-area). Overgloss doesn't say which app or window the text is from. The text itself can show it, when a name is written in the area.
 
 **Who gets it:** only Anthropic, at `api.anthropic.com`, over an encrypted connection. We have no server and see nothing.
 
@@ -94,7 +94,11 @@ macOS downloads Apple's translation languages when you ask for them. Apple says 
 
 There are no analytics, accounts or automatic crash reports.
 
-A later version will be able to look for a new version, only after you agree. This page will list that request first.
+Overgloss doesn't look for new versions. A few links, such as *New Issue on GitHub* and *Get a key*, open a page in your browser when you click them. Their addresses are fixed and hold nothing about you or your screen.
+
+## When you report a problem
+
+*Report a Problem…* shows a text to copy: the versions of Overgloss and macOS, your Mac's chip and memory, and times, counts and codes of what the app did since it was opened. There is no text from your screen in it. The app doesn't send it. If you paste it into an issue on GitHub, everyone can read it there.
 
 ## Check it yourself
 
@@ -103,4 +107,4 @@ A later version will be able to look for a new version, only after you agree. Th
 3. Run `scripts/check-network.sh /Applications/Overgloss.app` from the source folder. It fails if there is network code outside `Sources/Egress`, or any in the helper. The same check runs on every change.
 4. Watch the app with a network monitor while you translate. With the cloud engine off there is nothing to see.
 5. If you never turned the history on, look for its folder: `ls ~/Library/Containers/app.overgloss.mac/Data/Library/Application\ Support/Overgloss/`. There is no `History.noindex`.
-6. Settings, *About*, *Diagnostics* shows everything the app has noted, each request included, with its size but never its content.
+6. Settings, *About*, *Show Report…* shows everything the app has noted, each request included, with its size but never its content.

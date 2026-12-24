@@ -62,12 +62,6 @@ struct CloudGatewayTests {
         #expect(!EgressPolicy.models.allowsPost(url("https://huggingface.co/v1/messages")))
     }
 
-    @Test("80: the downloader and the small gateway refuse the cloud's address")
-    func others() async {
-        await #expect(throws: EgressError.hostNotAllowed) { try await Gateway(policy: .models).fetch(url("https://api.anthropic.com/v1/messages")) }
-        await #expect(throws: EgressError.hostNotAllowed) { try await Gateway(policy: .anthropic).fetch(url("https://api.anthropic.com/v1/messages")) }
-    }
-
     @Test("81: a POST with these headers and no others that say something")
     func headers() async throws {
         let server = try LocalServer { _ in LocalServer.ok(Data("{}".utf8), headers: ["Set-Cookie: a=1; Path=/"]) }

@@ -172,7 +172,8 @@ extension WindowTests.ScreenTests {
         let menu = StatusMenu(
             model: model, live: live,
             actions: StatusMenu.Actions(
-                translateArea: {}, translateDisplay: {}, translateWindow: {}, pickContent: {}, openSettings: {}, openSetup: {}))
+                translateArea: {}, translateDisplay: {}, translateWindow: {}, pickContent: {}, openSettings: {}, openSetup: {},
+                reportProblem: {}))
         func titles() -> [String] {
             let items = NSMenu()
             menu.menuNeedsUpdate(items)
@@ -247,8 +248,8 @@ extension WindowTests.ScreenTests {
                     await pump(1.5)
                     print("LIVEMODE \(name): \(drawn), after \(isThere ? waits.last ?? 0 : -1) s")
                     if Set(drawn).count < drawn.count { problems.append("\(name): drawn again, \(drawn)") }
-                    // Parts of the subtitle before, misread while it faded out.
-                    leftovers += drawn.count { text in !expected.contains { text.contains($0) } }
+                    // Parts of the subtitle before, misread while it faded out. One with two lines can come back as two blocks.
+                    if drawn.contains(where: { text in !expected.contains { text.contains($0) } }) { leftovers += 1 }
                     let middle = area.midX
                     for block in canvas.plan where block.alignment != .center || abs(block.frame.midX - middle) > 8 {
                         problems.append("\(name): not in the middle, \(block.alignment) at \(block.frame)")
@@ -266,7 +267,7 @@ extension WindowTests.ScreenTests {
         waits.sort()
         print("LIVEMODE wait: \(waits.map { String(format: "%.2f", $0) })")
         #expect(problems.isEmpty, "\(problems)")
-        print("LIVEMODE \(leftovers) leftovers of an earlier subtitle drawn")
+        print("LIVEMODE \(leftovers) of \(waits.count) subtitles began with a leftover of the one before")
         #expect(leftovers <= 1)
         #expect(waits.count > 30)
         let sent = await engine.jobs.flatMap(\.segments).map(\.text)

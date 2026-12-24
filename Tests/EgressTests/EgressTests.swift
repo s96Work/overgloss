@@ -31,14 +31,6 @@ struct EgressPolicyTests {
             #expect(!policy.allowsDownloadRedirect(to: url(bad)), "\(bad)")
         }
     }
-
-    @Test("other requests stay on their host")
-    func others() {
-        let two = EgressPolicy(hosts: ["a.example", "b.example"], downloadSuffixes: [])
-        #expect(two.allowsRedirect(from: url("https://a.example/1"), to: url("https://a.example/2")))
-        #expect(!two.allowsRedirect(from: url("https://a.example/1"), to: url("https://b.example/2")))
-        #expect(!two.allowsRedirect(from: url("https://a.example/1"), to: url("http://a.example/2")))
-    }
 }
 
 @Suite("Egress: checksum")
@@ -399,73 +391,5 @@ struct DownloaderTests {
         let server = try LocalServer { _ in LocalServer.ok(Data("no".utf8), status: "404 Not Found") }
         await #expect(throws: EgressError.badStatus(404)) { try await run(bench.downloader(), try bench.item(server)) }
         #expect(bench.downloader().partialBytes(of: try bench.item(server)) == 0)
-    }
-}
-
-@Suite("Egress: small requests", .timeLimit(.minutes(1)))
-struct GatewayTests {
-    private func gateway(firstByte: Duration = .seconds(2), total: Duration = .seconds(4)) -> Gateway {
-        var gateway = Gateway(policy: EgressPolicy(hosts: ["127.0.0.1"], downloadSuffixes: ["localhost"], scheme: "http"))
-        gateway.firstByte = firstByte
-        gateway.total = total
-        return gateway
-    }
-
-    @Test("returns the body, and refuses unlisted hosts, large answers and other hosts' redirects")
-    func rules() async throws {
-        let server = try LocalServer { request in
-            switch request.path {
-            case "/away": LocalServer.redirect("http://localhost:1/x")
-            case "/here": LocalServer.redirect("/ok")
-            default: LocalServer.ok(Data("1.0.1".utf8))
-            }
-        }
-        #expect(try await gateway().fetch(server.url("/ok")) == Data("1.0.1".utf8))
-        #expect(try await gateway().fetch(server.url("/here")) == Data("1.0.1".utf8))
-        await #expect(throws: EgressError.tooLarge) { try await gateway().fetch(server.url("/ok"), maxBytes: 4) }
-        // Allowed for downloads, not here.
-        await #expect(throws: EgressError.hostNotAllowed) { try await gateway().fetch(server.url("/away")) }
-        await #expect(throws: EgressError.hostNotAllowed) {
-            try await gateway().fetch(URL(string: "http://localhost:\(server.port)/ok")!)
-        }
-    }
-
-    @Test("a busy server gets one more try, after the time it asked for")
-    func retry() async throws {
-        let counter = Counter()
-        let server = try LocalServer { _ in
-            counter.next() == 1
-                ? LocalServer.ok(Data(), status: "429 Too Many Requests", headers: ["Retry-After: 1"])
-                : LocalServer.ok(Data("yes".utf8))
-        }
-        let start = ContinuousClock.now
-        #expect(try await gateway().fetch(server.url("/")) == Data("yes".utf8))
-        #expect(ContinuousClock.now - start >= .seconds(1))
-        let broken = try LocalServer { _ in LocalServer.ok(Data(), status: "500 Oops", headers: ["Retry-After: 0"]) }
-        await #expect(throws: EgressError.badStatus(500)) { try await gateway().fetch(broken.url("/")) }
-        #expect(broken.requests.count == 2)
-        let busy = try LocalServer { _ in LocalServer.ok(Data(), status: "503 Busy", headers: ["Retry-After: 900"]) }
-        await #expect(throws: EgressError.badStatus(503)) { try await gateway().fetch(busy.url("/")) }
-        #expect(busy.requests.count == 1)
-    }
-
-    @Test("a late first byte and a long answer both end the request")
-    func timeouts() async throws {
-        let late = try LocalServer { _ in [.wait(.seconds(3))] }
-        await #expect(throws: EgressError.timedOut) {
-            try await gateway(firstByte: .milliseconds(200)).fetch(late.url("/"))
-        }
-        let endless = try LocalServer { _ in
-            [.text("HTTP/1.1 200 OK\r\n\r\n")] + (0..<40).flatMap { _ in [.text("x"), .wait(.milliseconds(100))] }
-        }
-        await #expect(throws: EgressError.timedOut) {
-            try await gateway(total: .milliseconds(600)).fetch(endless.url("/"))
-        }
-    }
-
-    private final class Counter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var count = 0
-        func next() -> Int { lock.withLock { count += 1; return count } }
     }
 }

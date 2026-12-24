@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-Please report security and privacy problems **privately**: on GitHub, open the *Security* tab of this repository and choose *Report a vulnerability*. Don't open a public issue for them.
+Please report security and privacy problems **privately**: on GitHub, open the *Security* tab of this repository and choose *Report a vulnerability*. Don't open a public issue for them. If that button isn't there, open an issue that says only that you found a problem, without any details, and we answer with a private way.
 
 Say what you did, what happened, and which version of Overgloss and macOS you use. **Don't include screenshots or text from your own screen**; make up an example that shows the same problem.
 
@@ -21,5 +21,5 @@ Only the newest release.
 
 ## Known limits
 
-- Overgloss is signed with our own certificate and is not notarized by Apple, so macOS warns before the first start. Building it from source avoids that.
+- The disk image has only an ad-hoc signature and is not notarized by Apple, so macOS warns before the first start and forgets the Screen Recording permission with every update. Its checksum and `gh attestation verify` show that it is the file our workflow built ([setup guide](docs/11-setup.md#way-a-download-it)). Building and signing it yourself avoids both.
 - Any app with the Screen Recording permission can see the translations, as it can see everything else on the screen.
