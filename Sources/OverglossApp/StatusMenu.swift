@@ -140,7 +140,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func openSetup() { actions.openSetup() }
     @objc private func reportProblem() { actions.reportProblem() }
     /// Back to the Mac's own engines with one click, and to the cloud again.
-    @objc private func toggleCloud() { model.settings.engine = model.settings.usesCloud ? .automatic : .cloud }
+    @objc private func toggleCloud() { model.settings.toggleCloud() }
     @objc private func chooseTarget(_ sender: NSMenuItem) {
         guard let code = sender.representedObject as? String else { return }
         model.settings.target = LanguageTag(bcp47: code)

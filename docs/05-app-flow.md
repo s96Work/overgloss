@@ -147,9 +147,10 @@ What differs from a one-shot translation:
 
 While it is on:
 
-- The menu bar icon has a small cloud, and the menu has *Send Text to Claude*, which switches to the Mac's own engines and back.
+- The menu bar icon has a small cloud, and the menu has *Send Text to Claude*, which switches to the Mac's own engines and back. They are used in the order chosen before: *Local AI for everything* stays that, also for live areas while the cloud is on.
 - The toolbar shows a **cloud badge**: *Claude · Sent to Anthropic*.
-- When a window of a listed app is in the area, all of it is translated on the Mac, and the toolbar says why: "Messages is in this area, so nothing was sent to the cloud. This was done on your Mac." *Never Send to the Cloud* in the toolbar's app menu adds an app.
+- When a window of a listed app is in the area, all of it is translated on the Mac, and the toolbar says why: "Messages is in this area, so nothing was sent to the cloud. This was done on your Mac." *Never Send to the Cloud* in the toolbar's app menu adds an app. A notification or a widget in the area does the same: "A notification or a widget is in this area, …"
+- Turning it off, choosing another model or adding an app counts at once, also for a capture that is just being read. What Claude is answering at that moment is ended; only a change of model lets it finish.
 - A live area is never sent. It uses the Mac's own engines, and Settings says so.
 - Settings, *Engines* shows the model, how much was sent this month with an estimate of the cost, and the list of apps. *Remove and Turn Off…* deletes the key.
 
@@ -245,7 +246,7 @@ A problem never opens a window of its own. It is a row in the toolbar, or in the
 | Cloud: key rejected (401) | "Your Claude key was rejected. It may have been deleted or have expired." | Open Settings |
 | Cloud: key without the right (403) | "Your Claude key isn’t allowed to do this. Check its rights in the Claude Console." | Open Settings |
 | Cloud: key without the model (404) | "Your Claude key can’t use Claude Opus 5.6." | Open Settings |
-| Cloud: refused request with Opus 5.6 (400) | "Anthropic didn’t accept this. If your organisation has zero data retention, Claude Opus 5.6 isn’t available to it, but Claude Haiku 5.5 is. …" | Use Haiku 5.5 |
+| Cloud: refused request with Opus 5.6 (400) | "Anthropic didn’t accept this. With zero data retention, Claude Opus 5.6 isn’t available, but Claude Haiku 5.5 is. …" | Use Haiku 5.5 |
 | Cloud: no credit | "Your Claude account has no credit left, or a payment failed. Check Billing in the Claude Console." | Translate on This Mac |
 | Cloud: a spending limit | "Your Claude account has reached its spending limit. You can change it in the Claude Console." | Translate on This Mac |
 | Cloud: rate limit (429) | "Too many requests to Claude. Try again in 20 s." | Try Again |
@@ -257,3 +258,5 @@ A problem never opens a window of its own. It is a row in the toolbar, or in the
 | Cloud: an answer that fails our checks | "A part of Claude’s answer looked wrong, so the original is shown." | Try Again |
 | Cloud: more than 10,000 characters | "This is too much text for one request (more than 10,000 characters). Nothing was sent. Choose a smaller area." | Translate on This Mac |
 | Cloud: macOS doesn't give us the key | "macOS didn’t let Overgloss read your Claude key. Try again and choose Allow, or enter the key again." | Try Again |
+| Cloud: turned off, another model, or the app put on the list before the text left | "The cloud settings changed, so this wasn’t sent." | Try Again |
+| Cloud: the same while Claude was answering | "The cloud settings changed, so this was stopped. Text that was already sent can’t be called back." | Try Again |

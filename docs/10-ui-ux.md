@@ -41,7 +41,7 @@ The icon is a speech bubble with a letter. It is filled while a live area is on,
 | Live Area… | When none is on |
 | Pause or Resume Live Area, Stop Live Area | While one is on |
 | Translate into (language) | Always. A submenu with Apple's targets, and *More with Local AI* |
-| Send Text to Claude | While the cloud engine is set up. A tick shows whether it is used |
+| Send Text to Claude | While the cloud engine is set up. A tick shows whether it is used. Without the tick, the engine chosen before is used again |
 | History… | While the history is on or has entries |
 | Settings… `⌘,`, Setup Guide…, Report a Problem…, Quit Overgloss `⌘Q` | Always |
 
@@ -164,7 +164,7 @@ A list on the left, newest first, and the chosen entry on the right. The search 
 
 ![The sheet that asks before the cloud engine can be used](images/cloud-consent.jpg)
 
-One sheet says what is sent, to whom, how long it is kept, what it costs and what stays here. *Test Key and Turn On* works only with a key and a tick. The tick is never set in advance.
+One sheet says what is sent, to whom, how long it is kept, what it costs and what stays here. *Test Key and Turn On* works only with a key and a tick. The tick is never set in advance. Turning the engine off counts at once, also for a request that is on its way; the toolbar then says so.
 
 While it is on, three things show it: the cloud in the menu bar icon, the blue badge in each toolbar, and the first words of the privacy page ("What leaves this Mac").
 

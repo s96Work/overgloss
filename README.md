@@ -63,7 +63,7 @@ The [setup guide](docs/11-setup.md) has every step: checking the download, the p
 
 **History.** Off until you turn it on in Settings, *Privacy*. It keeps the text of what you translate, never pictures, in a file on your Mac, for as many days as you choose. It can't tell a password from other text: read [what is stored](PRIVACY.md#the-history) first.
 
-**Claude, with your own key.** Off, and the app is complete without it. Settings, *Engines*, *Cloud engine* turns it on after showing what is sent, to whom, how long it is kept and what it costs. Then the recognised text of each area you translate goes to Anthropic, never the picture. Areas with Messages, a password manager or an app on your list stay on the Mac. A cloud in the menu bar and on the toolbar shows when text goes out. This was built from Anthropic's documentation and tested against a stand-in; nobody has tried it with a real key yet.
+**Claude, with your own key.** Off, and the app is complete without it. Settings, *Engines*, *Cloud engine* turns it on after showing what is sent, to whom, how long it is kept and what it costs. Then the recognised text of each area you translate goes to Anthropic, never the picture. Areas with Messages, a password manager, a notification or an app on your list stay on the Mac. A cloud in the menu bar and on the toolbar shows when text goes out. This was built from Anthropic's documentation and tested against a stand-in; nobody has tried it with a real key yet.
 
 ![Live area over subtitles](docs/images/live.jpg)
 

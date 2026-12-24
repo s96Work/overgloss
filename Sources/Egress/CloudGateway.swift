@@ -38,7 +38,10 @@ public struct CloudGateway: Sendable {
     }
 
     /// Throws `EgressError`. An answer that isn't 200 comes as parts too, because its body says why.
-    public func send(_ body: Data, key: String) -> AsyncThrowingStream<Part, any Error> {
+    ///
+    /// `mayLeave` is asked right before the request starts, when everything else is ready. With a no, no connection is
+    /// opened and nothing is logged.
+    public func send(_ body: Data, key: String, mayLeave: @escaping @Sendable () -> Bool) -> AsyncThrowingStream<Part, any Error> {
         AsyncThrowingStream { output in
             guard let address, policy.allowsPost(address) else { return output.finish(throwing: EgressError.hostNotAllowed) }
             var request = Transfer.request(address)
@@ -50,7 +53,7 @@ public struct CloudGateway: Sendable {
             request.setValue(key, forHTTPHeaderField: "x-api-key")
             let counter = Counter(), maxBytes = maxBytes
             let transfer = Transfer(
-                request, limits: limits, usesProxies: false, mayRedirect: { _ in false },
+                request, limits: limits, usesProxies: false, mayStart: mayLeave, mayRedirect: { _ in false },
                 handler: Transfer.Handler(
                     response: { response in
                         output.yield(

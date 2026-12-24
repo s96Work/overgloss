@@ -154,7 +154,8 @@ flowchart LR
 | `HistoryStore` | The only type that writes screen text to the disk, and only while the history is on | Keep text in memory, or see pictures |
 | `OCRRouter` | Reads with Vision, then with Tesseract where Vision failed or can't be trusted | Run models that no ticked language needs |
 | `EngineRouter` | The first engine, in the user's order, that supports the pair | Move to a less private engine |
-| `CloudGuard` | Keeps a whole capture on the Mac when a listed or unknown window is in it | Guess in favour of sending |
+| `CloudGuard` | Keeps a whole capture on the Mac when a listed app, a notification, a widget or an unknown window is in it | Guess in favour of sending |
+| `CloudRules` | Holds what the user allows at this moment. Every request looks at it right before it leaves, and a running one ends when it forbids it | Keep the settings a capture started with |
 | `LayoutPlanner` | Works out font size, weight, alignment, colour and box for each translation | Draw |
 | `LlamaEngine` | Writes the prompts, checks the answers, tries again once | Know how the model runs, or use the network |
 | `CloudAccess` | Hands a finished request to the gateway. The only user of `CloudGateway` | See text before secrets were taken out |
@@ -248,7 +249,7 @@ The first results of Tesseract are sent after 2 seconds, and what isn't read aft
 flowchart TD
     B["Blocks of one language pair"] --> C0{"Cloud engine on<br/>and selected?"}
     C0 -- No --> L["The Mac's engines"]
-    C0 -- Yes --> C1{"CloudGuard: a listed or<br/>unknown window in the picture,<br/>or Translate on This Mac?"}
+    C0 -- Yes --> C1{"CloudGuard: a listed app, a notification,<br/>a widget or an unknown window in the<br/>picture, or Translate on This Mac?"}
     C1 -- Yes --> L
     C1 -- No --> CL["Claude"]
     L --> O{"Order"}
@@ -296,9 +297,10 @@ flowchart LR
         Text --> AppleT[Apple Translation]
         Text --> HyT[Hy-MT3 in the helper]
         Text --> CG{"CloudGuard"}
-        CG --> Red["Redactor takes out<br/>keys, card numbers, emails"]
+        CG --> Red["Redactor takes out emails, keys,<br/>phone, card and account numbers"]
+        Red --> Rules{"CloudRules: still<br/>allowed right now?"}
     end
-    Red -. "only if turned on and selected" .-> CloudT["api.anthropic.com"]
+    Rules -. "only if turned on and selected" .-> CloudT["api.anthropic.com"]
 ```
 
 ### Network requests the app can ever make
@@ -329,7 +331,7 @@ flowchart LR
 | AI models | `Application Support/Overgloss/Models` | Checked by SHA-256, left out of backups | Until removed |
 | Reading languages | `Application Support/Overgloss/Reading` | The same | Until removed |
 | Diagnostics | The macOS log (subsystem `app.overgloss.mac`), and the last 200 lines in memory | Counts, times and codes. The type has no room for text | macOS decides, usually some days |
-| Text sent to Claude | At Anthropic | | Opus 5.6: up to 30 days. Haiku 5.5: not kept by default. Longer by law or when flagged |
+| Text sent to Claude | At Anthropic | | Up to 30 days. Only with Haiku 5.5 and a special agreement less. Longer by law, up to 2 years when flagged |
 
 `Application Support` is the one in the app's container: `~/Library/Containers/app.overgloss.mac/Data/Library/Application Support`. macOS may move any memory to its swap file. We can't prevent that. The [setup guide](11-setup.md#remove-everything) says how to delete all of it.
 
@@ -339,9 +341,9 @@ flowchart LR
 |---|---|
 | Screen text contains instructions for the local AI | No tools. Screen text can never become a control token. Background text comes only from the same window. Output length is limited and drawn as plain text. **What remains**: a hostile page could make its own translation misleading |
 | Crafted text or a bad model file exploits Tesseract or llama.cpp | Helper process with no network and no file access beyond its models; raw pixels only; pinned versions, updated when advisories appear. The model reaches it as a file the app has already opened |
-| Secrets on screen sent to the cloud | Off by default; a list of apps whose windows keep a capture on the Mac; unknown windows do too; redaction of keys, card numbers and emails; a clear cloud badge. **What remains**: redaction can't find names, account numbers or most passwords, and a notification over another app may not count as a window of its app |
-| Text goes to the cloud without the user noticing | Consent before the engine can be turned on; never a fallback; a cloud in the menu bar and on the toolbar; live mode can't reach it |
-| Screen text gives orders to Claude | It has no tools, the text is data in the message and never in the instructions, the answer has a fixed shape, and it passes the same checks as the local AI's |
+| Secrets on screen sent to the cloud | Off by default; a list of apps whose windows keep a capture on the Mac; unknown windows, notifications and widgets do too; redaction of emails, phone, card and account numbers, keys and codes; a clear cloud badge. **What remains**: redaction can't find names or postal addresses, and misses about a third of other secrets ([measured](07-test-plan.md#redaction-measured)) |
+| Text goes to the cloud without the user noticing | Consent before the engine can be turned on, and again for a model that needs retention; every request looks at the settings right before it leaves (`CloudRules`), and a running one ends when they forbid it; never a fallback; a cloud in the menu bar and on the toolbar; live mode can't reach it |
+| Screen text gives orders to Claude | It has no tools, the text is data in the message and never in the instructions, the answer has a fixed shape, and it passes the same checks as the local AI's. It is drawn as plain text. **What remains**: a hostile page can still make the translation of a capture misleading, also of other text in the same capture. Nothing stops that for certain |
 | A large bill | At most 10,000 characters a request, one repeat at most, a count and an estimate in Settings, advice to set a limit at Anthropic |
 | Tampered model file | Pinned address and checksum |
 | Fake new version | The app never looks for, loads or installs a new version. Each disk image has a checksum and GitHub's signed statement of which commit it was built from. A certificate, if the owner uses one, never leaves their Mac |
@@ -545,6 +547,9 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D47 | Live mode has no cloud engine: the app gives it a router without one, and `LiveSession` removes one it is given | A stream of text would cost money and send whatever comes by. What it doesn't have, it can't use by mistake |
 | D48 | `EngineCloud` writes requests but can't send them; `CloudAccess` in the app hands them to the gateway | The rule stays: only `Egress` has network code, and only the app imports it |
 | D49 | No fallback to another Claude model when one declines | The user chose the model, its price and how long it keeps text |
+| D60 | Whether text may leave is asked twice: when a capture starts, and right before the request does | A capture keeps the settings it started with. For its target that is right; for "off" it isn't. The second look is in the gateway, after the key was read, which can take as long as macOS asks the user |
+| D61 | Any notification or widget in the area keeps the capture on the Mac | Its window belongs to Notification Center, so nobody knows whether Messages wrote it |
+| D62 | Redaction is wide rather than narrow | What is replaced by mistake comes back unchanged; what is missed is gone |
 
 ### Changes made for the release
 

@@ -64,7 +64,12 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var cloud = CloudSettings()
     /// Where setup continues after a restart.
     public var setupStep: SetupStep = .welcome
-    public var engine: EnginePreference = .automatic
+    public var engine: EnginePreference = .automatic {
+        didSet { if engine != .cloud { macEngine = engine } }
+    }
+    /// The last choice that works on the Mac. It goes on counting there while the cloud is selected: for live mode,
+    /// for "Translate on This Mac", and when the cloud is turned off again.
+    public private(set) var macEngine: EnginePreference = .automatic
     /// The AI model the user chose, by its ID. Nil lets the app choose among the downloaded ones.
     public var aiModel: String?
     /// Measured on this Mac, in tokens a second, by model ID.
@@ -95,7 +100,11 @@ public struct AppSettings: Sendable, Equatable, Codable {
         history = (try? values.decode(HistoryPolicy.self, forKey: .history)) ?? defaults.history
         cloud = (try? values.decode(CloudSettings.self, forKey: .cloud)) ?? defaults.cloud
         setupStep = (try? values.decode(SetupStep.self, forKey: .setupStep)) ?? defaults.setupStep
-        engine = (try? values.decode(EnginePreference.self, forKey: .engine)) ?? defaults.engine
+        let chosen = (try? values.decode(EnginePreference.self, forKey: .engine)) ?? defaults.engine
+        let onMac = chosen == .cloud ? try? values.decode(EnginePreference.self, forKey: .macEngine) : chosen
+        macEngine = onMac == .cloud ? .automatic : onMac ?? .automatic
+        // Selected but not agreed to: the settings would show nothing as chosen.
+        engine = chosen == .cloud && !cloud.isAgreed ? macEngine : chosen
         aiModel = try? values.decode(String.self, forKey: .aiModel)
         aiSpeeds = (try? values.decode([String: Double].self, forKey: .aiSpeeds)) ?? defaults.aiSpeeds
     }
@@ -115,13 +124,14 @@ public struct AppSettings: Sendable, Equatable, Codable {
         try values.encode(cloud, forKey: .cloud)
         try values.encode(setupStep, forKey: .setupStep)
         try values.encode(engine, forKey: .engine)
+        try values.encode(macEngine, forKey: .macEngine)
         try values.encodeIfPresent(aiModel, forKey: .aiModel)
         try values.encode(aiSpeeds, forKey: .aiSpeeds)
     }
 
     private enum CodingKeys: String, CodingKey {
         case target, reads, areaShortcut, displayShortcut, windowShortcut, displayStyle, appRules, setupStep
-        case engine, aiModel, aiSpeeds, glossary, history, cloud
+        case engine, macEngine, aiModel, aiSpeeds, glossary, history, cloud
     }
 
     private static func shortcut(

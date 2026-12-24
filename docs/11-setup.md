@@ -152,7 +152,7 @@ Optional. **It sends the text of what you translate to Anthropic and costs money
 2. Settings, *Engines*, *Cloud engine*, **Set Up…**. Read the page, choose a model, paste the key, tick the box, and click **Test Key and Turn On**.
 3. If macOS asks later whether Overgloss may use the key in your keychain, choose **Always Allow**. After an update of an ad-hoc signed copy it can ask again. [T]
 
-To switch between Claude and the Mac's own engines, use *Send Text to Claude* in the menu. *Remove and Turn Off…* deletes the key from the Mac. Delete it in the Claude Console too.
+To switch between Claude and the Mac's own engines, use *Send Text to Claude* in the menu. Turning it off counts at once. Areas with Messages, a password manager, a notification, a widget or an app on your list stay on the Mac. Emails, phone, card and many account numbers are replaced before sending, but [not every secret is found](../PRIVACY.md#the-cloud-engine). *Remove and Turn Off…* deletes the key from the Mac. Delete it in the Claude Console too.
 
 ## Updating
 

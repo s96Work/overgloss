@@ -107,11 +107,11 @@ struct CloudSetupView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Translate with Claude in the cloud").font(.title3.bold()).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 10) {
-                fact("text.viewfinder", "What is sent", "The text Overgloss reads in the area you translate, and the glossary entries in it. Never the picture, and not which app it is from.")
+                fact("text.viewfinder", "What is sent", "The text Overgloss reads in the area you translate, and the glossary entries in it. Never the picture. Overgloss doesn’t add which app it is from.")
                 fact("building.2", "To whom", "Only to Anthropic, the company behind Claude. Overgloss has no server and sees nothing.")
                 fact("clock", "How long it is kept", retention)
                 fact("dollarsign.circle", "What it costs", "Anthropic charges your own account: \(price) for 2,000 characters with \(choice.name). This is an estimate.")
-                fact("lock", "What stays here", "Live areas, and areas with Messages or a password manager in them. Email addresses, card numbers and common kinds of keys are replaced before sending, but this can’t find everything.")
+                fact("lock", "What stays here", "Live areas, and areas with Messages, a password manager or a notification in them. Email addresses, phone and card numbers and common kinds of keys are replaced before sending, but this can’t find everything.")
             }
             Divider()
             Picker("Model", selection: $choice) {
@@ -127,7 +127,7 @@ struct CloudSetupView: View {
                     .disabled(isChecking || isDone)
                     .onSubmit { if canTry { turnOn() } }
                 HStack {
-                    Text("Kept only in the keychain of this Mac.").foregroundStyle(.secondary)
+                    Text("Kept in the login keychain of this Mac.").foregroundStyle(.secondary)
                     Spacer()
                     ConsoleLink(title: "Get a key", target: .keys)
                 }
@@ -167,7 +167,7 @@ struct CloudSetupView: View {
         let rest = "It is not used to train models unless you allow that at Anthropic. Text its safety checks flag can be kept longer."
         switch choice {
         case .opus: return "With Claude Opus 5.6, Anthropic keeps the text for up to 30 days, and this can’t be turned off. \(rest)"
-        case .haiku: return "With Claude Haiku 5.5, Anthropic doesn’t keep the text by default. \(rest)"
+        case .haiku: return "Count on up to 30 days. Only organisations with a special agreement can have Claude Haiku 5.5 without that. \(rest)"
         }
     }
 
@@ -244,7 +244,7 @@ struct CloudSections: View {
         }
         .sheet(isPresented: $isChangingKey) { CloudSetupView(model: model) }
         .confirmationDialog("Use Claude Opus 5.6?", isPresented: $isAskingAboutRetention) {
-            Button("Use Opus 5.6") { model.settings.cloud.model = .opus }
+            Button("Use Opus 5.6") { model.settings.cloud.agreeToRetention(with: .opus) }
         } message: {
             Text("With this model, Anthropic keeps the text you send for up to 30 days. This can’t be turned off. It also costs about 40 times as much as Haiku 5.5.")
         }
@@ -265,7 +265,7 @@ struct CloudSections: View {
         } header: {
             Text("Never sent to the cloud")
         } footer: {
-            Text("When a window of one of these apps is in the area, even behind another one, all of it is translated on this Mac.")
+            Text("When a window of one of these apps is in the area, even behind another one, all of it is translated on this Mac. So is an area with a notification or a widget in it.")
                 .foregroundStyle(.secondary)
         }
         .fileImporter(isPresented: $isChoosingApp, allowedContentTypes: [.application]) { result in
@@ -273,7 +273,7 @@ struct CloudSections: View {
         }
     }
 
-    /// Haiku's text isn't kept, Opus's is. Whoever agreed to the first hasn't agreed to the second.
+    /// Opus needs retention, Haiku doesn't. Whoever agreed to the first hasn't agreed to the second.
     private var choice: Binding<CloudModel> {
         Binding {
             model.settings.cloud.model
@@ -288,7 +288,8 @@ struct CloudSections: View {
 
     private var retention: String {
         model.settings.cloud.model.needsRetention
-            ? "Anthropic keeps text sent to Claude Opus 5.6 for up to 30 days." : "Anthropic doesn’t keep text sent to Claude Haiku 5.5 by default."
+            ? "Anthropic keeps text sent to Claude Opus 5.6 for up to 30 days."
+            : "Count on Anthropic keeping the text for up to 30 days, unless your organisation has a special agreement."
     }
 
     private var sent: String {

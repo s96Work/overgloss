@@ -67,6 +67,8 @@ public enum EgressError: Error, Sendable, Equatable {
     case inUse
     case tooLarge
     case cancelled
+    /// Whoever asked for the request took it back before it went out.
+    case withdrawn
 
     public var logCode: String {
         switch self {
@@ -81,6 +83,7 @@ public enum EgressError: Error, Sendable, Equatable {
         case .inUse: "egress.in-use"
         case .tooLarge: "egress.large"
         case .cancelled: "egress.cancelled"
+        case .withdrawn: "egress.withdrawn"
         }
     }
 }

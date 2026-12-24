@@ -249,3 +249,26 @@ public final class RecordingLog: DiagnosticLogging, @unchecked Sendable {
     public var events: [DiagnosticEvent] { lock.withLock { stored } }
     public func record(_ event: DiagnosticEvent) { lock.withLock { stored.append(event) } }
 }
+
+extension AppSettings {
+    /// With the cloud on, agreed to and selected.
+    public static func cloud(_ model: CloudModel = .opus, neverSend: [String] = CloudSettings.neverSendAtFirst) -> AppSettings {
+        var settings = AppSettings()
+        settings.engine = .cloud
+        settings.cloud.turnOn(model)
+        settings.cloud.neverSend = neverSend
+        return settings
+    }
+}
+
+extension ScreenApps {
+    /// A picture with a window of each of these apps in it.
+    public static func of(_ apps: String?...) -> ScreenApps {
+        ScreenApps([
+            CapturedImage(
+                source: FakePixels(width: 100, height: 100),
+                placement: ImagePlacement(display: DisplayGeometry(id: 1, frame: CGRect(x: 0, y: 0, width: 100, height: 100), scale: 1)),
+                windows: apps.map { AppArea(frame: CGRect(x: 0, y: 0, width: 50, height: 50), app: $0) })
+        ])
+    }
+}

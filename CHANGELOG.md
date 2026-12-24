@@ -17,7 +17,7 @@ The first release. Everything planned for 1.0 is written, but nobody has used it
 - Apple Translation is the default. It works on the Mac, after macOS has downloaded the languages.
 - A local AI model, Hy-MT3, for languages that Apple doesn't have, such as Bengali. It is a download of 1.9 GB or more, and works on the Mac.
 - 21 more languages that macOS can't read can be read with a small download each. Most of them are marked Beta.
-- Claude in the cloud, with your own key. Off by default. This is the only way that text leaves your Mac.
+- Claude in the cloud, with your own key. Off by default. This is the only way that text leaves your Mac. Areas with a password manager, Messages, a notification, a widget or an app you choose are never sent.
 
 **Your own words, and what is kept**
 

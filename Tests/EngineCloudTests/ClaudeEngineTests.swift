@@ -15,12 +15,12 @@ final class UsageBox: @unchecked Sendable {
 
 @Suite("Claude", .timeLimit(.minutes(1)))
 struct ClaudeEngineTests {
-    private func engine(_ claude: FakeClaude, model: CloudModel = .opus, log: any DiagnosticLogging = NoLog(), usage: UsageBox = UsageBox()) -> ClaudeEngine {
-        ClaudeEngine(model: model, key: { fakeKey() }, transport: claude, log: log, pause: .milliseconds(5)) { usage.add($0, $1) }
+    private func engine(_ claude: FakeClaude, model: CloudModel = .opus, log: any DiagnosticLogging = NoLog(), usage: UsageBox = UsageBox(), rules: CloudRules? = nil) -> ClaudeEngine {
+        ClaudeEngine(model: model, key: { fakeKey() }, transport: claude, rules: rules ?? CloudRules(.cloud(model)), log: log, pause: .milliseconds(5)) { usage.add($0, $1) }
     }
 
-    private func job(_ texts: [String], source: LanguageTag? = .english, target: LanguageTag = .korean, terms: [GlossaryTerm] = []) -> TranslationJob {
-        TranslationJob(source: source, target: target, segments: texts.enumerated().map { TranslationSegment(id: $0.offset + 40, text: $0.element, terms: terms) })
+    private func job(_ texts: [String], source: LanguageTag? = .english, target: LanguageTag = .korean, terms: [GlossaryTerm] = [], seen: ScreenApps? = .of("com.apple.Notes")) -> TranslationJob {
+        TranslationJob(source: source, target: target, segments: texts.enumerated().map { TranslationSegment(id: $0.offset + 40, text: $0.element, terms: terms) }, seen: seen)
     }
 
     private struct Result {
@@ -256,8 +256,98 @@ struct ClaudeEngineTests {
     @Test("75: without a key nothing is sent")
     func noKey() async {
         let claude = FakeClaude()
-        let engine = ClaudeEngine(model: .opus, key: { throw OverglossError.cloud(.keyMissing) }, transport: claude)
+        let engine = ClaudeEngine(model: .opus, key: { throw OverglossError.cloud(.keyMissing) }, transport: claude, rules: CloudRules(.cloud()))
         #expect(await run(engine, job(["Save"])).problem == .cloud(.keyMissing) && claude.requests.isEmpty)
+    }
+
+    // MARK: - What the user allows at this moment
+
+    private static var notesListed: AppSettings { .cloud(neverSend: ["com.apple.MobileSMS", "com.apple.Notes"]) }
+
+    @Test("110: turned off, another model or a newly listed app: what hasn't left yet doesn't leave", arguments: [
+        AppSettings(), .cloud(.haiku), notesListed,
+    ])
+    func lastMoment(changed: AppSettings) async {
+        let claude = FakeClaude(), usage = UsageBox(), rules = CloudRules(.cloud())
+        // The request is written, the key is read, and only then the user changes something.
+        claude.beforeLeaving = { rules.use(changed) }
+        #expect(await run(engine(claude, usage: usage, rules: rules), job(["Save"])).problem == .cloud(.withdrawn(wasSent: false)))
+        #expect(claude.requests.isEmpty && usage.all.isEmpty)
+        // An engine that somebody still holds from before gets nowhere either.
+        claude.beforeLeaving = {}
+        #expect(await run(engine(claude, usage: usage, rules: rules), job(["Save"])).problem == .cloud(.withdrawn(wasSent: false)))
+        #expect(claude.requests.isEmpty)
+    }
+
+    @Test("110: when the overlay is closed right before the request leaves, it doesn't leave")
+    func closedInTime() async throws {
+        let claude = FakeClaude(), usage = UsageBox(), isClosed = CloudRules(.cloud())
+        claude.beforeLeaving = { while isClosed.allows(.of("a.b"), to: .opus) { Thread.sleep(forTimeInterval: 0.001) } }
+        let engine = engine(claude, usage: usage), job = job(["Save"])
+        let work = Task { for try await _ in engine.translate(job) {} }
+        try await Task.sleep(for: .milliseconds(50))
+        work.cancel()
+        _ = await work.result
+        isClosed.use(AppSettings())
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(claude.requests.isEmpty && usage.all.isEmpty)
+    }
+
+    @Test("110: without knowing whose text it is, the engine sends nothing", arguments: [
+        nil, ScreenApps([]), .of(), .of("com.apple.Notes", nil), .of(""), .of("com.apple.MobileSMS"), .of("com.apple.Notes", "com.1password.1password"),
+        .of("com.apple.notificationcenterui"),
+    ])
+    func closedByDefault(seen: ScreenApps?) async {
+        let claude = FakeClaude()
+        #expect(await run(engine(claude), job(["Save"], seen: seen)).problem == .cloud(.withdrawn(wasSent: false)))
+        #expect(claude.requests.isEmpty)
+    }
+
+    @Test("110: turning it off, or listing the app, stops a request that is out; another model doesn't", arguments: [
+        (AppSettings(), true), (notesListed, true), (.cloud(.haiku), false),
+    ])
+    func stopsRunning(changed: AppSettings, isStopped: Bool) async throws {
+        let usage = UsageBox(), rules = CloudRules(.cloud())
+        let claude = FakeClaude { request, _ in
+            let answer = FakeClaude.answer(FakeClaude.translated(request))
+            return Array(answer.prefix(8)) + [.wait(.milliseconds(400))] + answer.dropFirst(8)
+        }
+        let engine = engine(claude, usage: usage, rules: rules), job = job(["Save"])
+        let work = Task { await run(engine, job) }
+        while claude.requests.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        let start = ContinuousClock.now
+        rules.use(changed)
+        let result = await work.value
+        if isStopped {
+            #expect(result.problem == .cloud(.withdrawn(wasSent: true)) && result.finals.isEmpty)
+            #expect(ContinuousClock.now - start < .milliseconds(300))
+        } else {
+            #expect(result.problem == nil && result.finals.count == 1)
+        }
+        let end = ContinuousClock.now + .seconds(5)
+        while usage.all.isEmpty, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(5)) }
+        // It went out, so it counts.
+        #expect(usage.all.count == 1)
+    }
+
+    @Test("111: the second try looks again: at the rules, and at the key")
+    func secondTry() async {
+        let rules = CloudRules(.cloud()), usage = UsageBox()
+        let claude = FakeClaude { _, _ in FakeClaude.failure(500, "api_error") }
+        claude.beforeLeaving = { if !claude.requests.isEmpty { rules.use(AppSettings()) } }
+        // The first one did go out, and that is said.
+        #expect(await run(engine(claude, usage: usage, rules: rules), job(["Save"])).problem == .cloud(.withdrawn(wasSent: true)))
+        #expect(claude.requests.count == 1 && usage.all.count == 1)
+
+        let other = FakeClaude { _, _ in FakeClaude.failure(500, "api_error") }
+        let engine = ClaudeEngine(
+            model: .opus, key: { if other.requests.isEmpty { fakeKey() } else { throw OverglossError.cloud(.keyMissing) } }, transport: other,
+            rules: CloudRules(.cloud()), pause: .milliseconds(5))
+        // Not "there is no key", which would mean that nothing was sent.
+        #expect(await run(engine, job(["Save"])).problem == .cloud(.unavailable))
+        #expect(other.requests.count == 1)
+        let offline = FakeClaude { _, number in number == 0 ? FakeClaude.failure(500, "api_error") : [.fail(.cloud(.offline))] }
+        #expect(await run(self.engine(offline), job(["Save"])).problem == .cloud(.unavailable))
     }
 
     // MARK: - Cost

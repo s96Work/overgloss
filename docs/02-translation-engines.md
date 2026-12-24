@@ -97,7 +97,7 @@ This release has one: Claude, with the user's own key. **Azure, DeepL, Google, O
 | Service | Kept by default | Used for training? | Notes |
 |---|---|---|---|
 | **Azure Translator** | Not stored for text translation ("No-Trace") [S, from Microsoft Learn] | No [S] | Strongest default among classic APIs |
-| **Claude API** | Opus 5.6: 30 days, required for this model. Haiku 5.5: not kept by default [P] | Not without permission [P] | Kept longer where the law requires it or when text is flagged as misuse [P]. An organisation with zero data retention can't use Opus 5.6 unless Anthropic has approved it [P] |
+| **Claude API** | Opus 5.6: 30 days, required for this model [P]. Haiku 5.5: the page says "not retained by default", and also that an ordinary organisation has "standard data retention (30-day retention)" for every model [P]. We tell users to count on 30 days | Not without permission [P] | Kept longer where the law requires it, and up to 2 years when text is flagged as misuse [P]. An organisation with zero data retention can't use Opus 5.6 unless Anthropic has approved it [P] |
 | **Google Cloud Translation** | Used only to provide the service [S, from Google's FAQ] | No [S] | The free website has different terms |
 | **DeepL paid** | Deleted after the request [S] | No [S] | Plans changed in 2026; read the current terms |
 | **DeepL free** | May be kept indefinitely [S] | **Yes** [S] | **Do not use**. DeepL's own docs say free and paid plans may handle data differently [P] |

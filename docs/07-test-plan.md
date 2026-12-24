@@ -142,7 +142,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 
 **The cloud engine** (Linux: a stand-in for the service, and a small server on this computer)
 
-62. Emails, card numbers that pass the Luhn test, keys and passwords after a word are replaced and put back. Other numbers stay.
+62. Emails, phone and card numbers, keys and passwords after a word are replaced and put back. Other numbers stay.
 63. A block whose marker got lost, or came twice, isn't used. The others are.
 64. A capture with a window of a listed app stays on the Mac, also when it is covered. Password managers always.
 65. So does one with an unknown window, or without a list of windows.
@@ -173,6 +173,19 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 87. A capture goes to Claude; the router for live mode never does. Messages, a password manager or an unknown window keep it on the Mac.
 88. The menu bar doesn't count as an unknown window.
 89. Pictures of consent, settings, badge and failures.
+
+**What the independent test of the cloud engine added** (110 to 117 on Linux, the rest on a Mac)
+
+110. Off, another model or a newly listed app holds for every request that hasn't left, down to the gateway; off and a listed app also end a running one, connection included. Without knowing whose text it is, the engine sends nothing.
+111. The repeat looks at the rules and the key again. When it can't be sent, the message is that of the first request, which did go out.
+112. A notification or a widget keeps the capture on the Mac, also inside a sheet over the whole display. Nothing but the guard looks at such a sheet. Notification Center's bundle identifier is checked against the one macOS has. A real banner isn't tested: none appeared on GitHub's Mac when a test asked for one.
+113. A listed app is found with other capitals and with its helpers. An empty name counts as unknown.
+114. Turning the cloud off, in the menu or for good, brings back the engine from before, also after a restart. Live mode keeps that order all the time.
+115. Redaction is [measured](#redaction-measured) on four sets of made-up secrets, and is quick with awkward text.
+116. A secret is found when its word or its first half is in the block before.
+117. Edited or older settings turn nothing on: Opus 5.6 without agreement to its retention, an unknown model, an older consent.
+118. In the app, a setting holds the moment it is changed, also for an engine from before, and a key deleted elsewhere isn't used from memory.
+119. Sheets over a whole display and widgets reach the guard, and a window that came while the picture was taken does too.
 
 **The cloud engine and live mode** (Linux, and the app's own session on a Mac)
 
@@ -215,6 +228,19 @@ One suite, run against every engine including the fake:
 - Errors map to the right `OverglossError`.
 
 The cloud engine runs against stand-ins that answer with the shapes in Anthropic's documentation: success, 401, 429 with `retry-after`, 500, timeout, malformed JSON, missing block, unknown ID, refusal, cut-off output. **No answer was recorded from the real service, and no test calls it. A real key was never used**, so how good, fast and expensive it really is, nobody has measured. Every fake key is put together in code, so that no scanner takes it for a real one.
+
+## Redaction, measured
+
+Four sets of made-up secrets in English, Korean and some other languages, across line ends and with reading mistakes, and four sets of ordinary text with numbers in it (test 115). The first two were written before the rules were changed, the third when they were done, and then the rules were improved with it. **The last was written after that and changed nothing, so it is the one to believe.**
+
+| Set | Before | Now | Ordinary texts touched now |
+|---|---|---|---|
+| Known | 22 of 69 | 69 of 69 | 0 of 51 |
+| Unseen | 15 of 52 | 50 of 52 | 0 of 50 |
+| Later | 8 of 32 | 30 of 32 | 1 of 32 |
+| **Last** | 7 of 32 | **22 of 32** | 0 of 30 |
+
+One person wrote rules and sets, so real screens will be worse. What still gets through: passwords without a word in front, or only of letters; numbers without groups and without a word; words for "password" we don't have; short codes in a list.
 
 ## Fixtures
 
@@ -312,7 +338,7 @@ The list for the owner's Mac, with what to expect and what to send back, is the 
 - [ ] Read a Korean and an English block aloud, stop with `⌘R` and with `Esc`; try a language without a voice and follow the message
 - [ ] Cloud engine with a real key, made for this test and deleted after it, with a low spending limit: turn it on, translate a dialog, compare effort `low` with `medium`, look at the count, and compare it with the Claude Console
 - [ ] The same with a wrong key, with Wi-Fi off, and with an account that has zero data retention
-- [ ] A window of Messages or a password manager in the area, in front and covered; a notification of Messages over another app: does it stay on the Mac?
+- [ ] A window of Messages or a password manager in the area, in front and covered; a notification of Messages over another app, and a widget on the desktop: do they stay on the Mac?
 - [ ] After an update the key can still be read; note whether macOS asks. Remove the key: gone from Keychain Access, and the engine is off
 - [ ] Import and export a glossary, and open the export in Excel or Numbers
 - [ ] Newest macOS release and the oldest supported one

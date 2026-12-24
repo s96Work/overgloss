@@ -434,7 +434,8 @@ public actor TranslationCoordinator {
 
         var failure = OverglossError.engineFailed
         do {
-            let job = TranslationJob(source: request.source, target: request.target, segments: remaining)
+            let job = TranslationJob(
+                source: request.source, target: request.target, segments: remaining, seen: isCloud ? job.map { ScreenApps($0.snapshot.images) } : nil)
             for try await result in Self.results(of: engine, for: job, patience: patience) {
                 guard isCurrent(number) else { return }
                 // Unknown IDs and anything after a final result are ignored.

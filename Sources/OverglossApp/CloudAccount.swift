@@ -12,7 +12,9 @@ private actor KeyHolder {
     init(_ store: any CloudKeyStoring) { self.store = store }
 
     func read() throws -> CloudKey {
-        if let key { return key }
+        // Deleted in Keychain Access? Then it isn't used from memory either.
+        if let key, store.hasKey() { return key }
+        key = nil
         guard let found = try store.read() else { throw OverglossError.cloud(.keyMissing) }
         key = found
         return found
@@ -50,6 +52,8 @@ final class CloudAccount {
     /// What a request used. Numbers only.
     @ObservationIgnored var onUse: (CloudModel, CloudUsage.Count) -> Void = { _, _ in }
 
+    /// What may be sent at this moment. Every request looks at it last.
+    @ObservationIgnored let rules = CloudRules()
     @ObservationIgnored private let holder: KeyHolder
     @ObservationIgnored private let transport: any CloudTransport
     @ObservationIgnored private let log: any DiagnosticLogging
@@ -64,7 +68,7 @@ final class CloudAccount {
 
     private func engine(_ model: CloudModel, key: @escaping @Sendable () async throws -> CloudKey) -> ClaudeEngine {
         ClaudeEngine(
-            model: model, key: key, transport: transport, log: log,
+            model: model, key: key, transport: transport, rules: rules, log: log,
             used: { [weak self] model, count in Task { @MainActor in self?.onUse(model, count) } })
     }
 

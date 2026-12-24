@@ -26,7 +26,8 @@ public enum CloudModel: String, Sendable, Codable, CaseIterable {
         }
     }
 
-    /// Anthropic only offers it to organisations that let it keep the text for 30 days.
+    /// Anthropic only offers it to organisations that let it keep the text for 30 days. The others work without, but
+    /// only by a special agreement: an ordinary account has 30 days for every model.
     public var needsRetention: Bool { self == .opus }
 }
 
@@ -38,6 +39,8 @@ public struct CloudSettings: Sendable, Equatable, Codable {
     public private(set) var isOn = false
     /// The wording the user agreed to. 0 is none.
     public private(set) var agreedTo = 0
+    /// The user also agreed to a model that needs retention. Only then may it be used.
+    public private(set) var agreedToRetention = false
     public var model: CloudModel = .opus
     /// Bundle identifiers. Password managers always stay on the Mac, so they aren't listed.
     public var neverSend: [String] = Self.neverSendAtFirst
@@ -47,35 +50,54 @@ public struct CloudSettings: Sendable, Equatable, Codable {
 
     public init() {}
 
-    /// The user read what is sent, agreed, and the key works.
-    public mutating func turnOn() {
+    /// The user read what is sent and what this model needs, agreed, and the key works.
+    public mutating func turnOn(_ model: CloudModel) {
         isOn = true
         agreedTo = Self.terms
+        agreedToRetention = model.needsRetention
+        self.model = model
+    }
+
+    /// The user was told that this model needs retention, and wants it.
+    public mutating func agreeToRetention(with model: CloudModel) {
+        agreedToRetention = true
+        self.model = model
     }
 
     public mutating func turnOff() {
         isOn = false
         agreedTo = 0
+        agreedToRetention = false
     }
+
+    /// Everything the user has to say yes to before this model may get text.
+    var isAgreed: Bool { isOn && agreedTo == Self.terms && (agreedToRetention || !model.needsRetention) }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         isOn = (try? values.decode(Bool.self, forKey: .isOn)) ?? false
         agreedTo = (try? values.decode(Int.self, forKey: .agreedTo)) ?? 0
-        model = (try? values.decode(CloudModel.self, forKey: .model)) ?? .opus
+        agreedToRetention = (try? values.decode(Bool.self, forKey: .agreedToRetention)) ?? false
+        let known = try? values.decode(CloudModel.self, forKey: .model)
+        model = known ?? .opus
         neverSend = (try? values.decode([Tolerant<String>].self, forKey: .neverSend))?.compactMap(\.value) ?? Self.neverSendAtFirst
         usage = (try? values.decode(CloudUsage.self, forKey: .usage)) ?? CloudUsage()
+        // Half on would be a dead end: the settings would say on, and nobody would be asked again.
+        if known == nil || !isAgreed { turnOff() }
     }
 }
 
 extension AppSettings {
     /// Turned on, agreed to and selected. Nothing is ever sent without all three.
-    public var usesCloud: Bool { engine == .cloud && cloud.isOn && cloud.agreedTo == CloudSettings.terms }
+    public var usesCloud: Bool { engine == .cloud && cloud.isAgreed }
 
     public mutating func turnOffCloud() {
         cloud.turnOff()
-        if engine == .cloud { engine = .automatic }
+        if engine == .cloud { engine = macEngine }
     }
+
+    /// Back to the Mac's own engines as they were, and to the cloud again. For the menu.
+    public mutating func toggleCloud() { engine = usesCloud || !cloud.isAgreed ? macEngine : .cloud }
 }
 
 /// What was sent this month. Numbers only.

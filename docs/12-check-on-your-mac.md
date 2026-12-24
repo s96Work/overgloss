@@ -68,9 +68,10 @@ System Settings, *Accessibility*, has all of these.
 | 29 | Turn the history on, translate something, and search for it with Spotlight. Look for `History.noindex` in Time Machine | Neither has it | Where you found it |
 | 30 | Glossary: import and export a CSV file | The file panels open, and the rows arrive | The first lines of a file that fails |
 | 31 | Only if you want the cloud engine: turn it on with a real key and a low spending limit. Translate a page you don't mind sending | It works, the badge says *Sent to Anthropic*, and the cost fits the estimate | The message, if there is one. **Never the key** |
-| 32 | After an update: does macOS ask about the key in the keychain? | Not with your certificate | Yes or no, and with which way of installing |
-| 33 | On macOS 27, if you have it: items 2, 4, 5 and `make test-mac` | The same as on 26 | What differs |
-| 34 | [Remove everything](11-setup.md#remove-everything) | Nothing is left | What you found |
+| 32 | With the cloud engine on: translate an area while a notification covers part of it, then one with a widget in it | Both stay on the Mac, and the toolbar says why. A real notification was never tested | Which of the two was sent |
+| 33 | After an update: does macOS ask about the key in the keychain? | Not with your certificate | Yes or no, and with which way of installing |
+| 34 | On macOS 27, if you have it: items 2, 4, 5 and `make test-mac` | The same as on 26 | What differs |
+| 35 | [Remove everything](11-setup.md#remove-everything) | Nothing is left | What you found |
 
 ## After that
 

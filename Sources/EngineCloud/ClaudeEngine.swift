@@ -13,18 +13,20 @@ public final class ClaudeEngine: TranslationEngine {
     public let model: CloudModel
     private let key: @Sendable () async throws -> CloudKey
     private let transport: any CloudTransport
+    private let rules: CloudRules
     private let log: any DiagnosticLogging
     private let used: @Sendable (CloudModel, CloudUsage.Count) -> Void
     private let pause: Duration
 
-    /// `used` hears about every request that went out, whatever came back.
+    /// `rules` are looked at right before every request. `used` hears about every request that went out, whatever came back.
     public init(
-        model: CloudModel, key: @escaping @Sendable () async throws -> CloudKey, transport: any CloudTransport,
+        model: CloudModel, key: @escaping @Sendable () async throws -> CloudKey, transport: any CloudTransport, rules: CloudRules,
         log: any DiagnosticLogging = NoLog(), pause: Duration = .seconds(1), used: @escaping @Sendable (CloudModel, CloudUsage.Count) -> Void = { _, _ in }
     ) {
         self.model = model
         self.key = key
         self.transport = transport
+        self.rules = rules
         self.log = log
         self.pause = pause
         self.used = used
@@ -43,36 +45,75 @@ public final class ClaudeEngine: TranslationEngine {
         // A sentence that is in the target language already would prove nothing.
         let target = target.isSameLanguage(as: .english) ? LanguageTag.korean : target
         let job = TranslationJob(source: .english, target: target, segments: [TranslationSegment(id: 1, text: Self.testSentence)])
-        for try await block in translate(job) where block.isFinal { return block.text }
+        // Before the engine is on, so no rule allows it. Nothing in it comes from the screen.
+        for try await block in stream(job, .testSentence) where block.isFinal { return block.text }
         try Task.checkCancellation()
         throw OverglossError.cloud(.badAnswer)
     }
 
+    /// Whose word it takes for text to leave.
+    private enum Permission: Sendable {
+        case testSentence
+        case rules(CloudRules, ScreenApps)
+
+        func mayLeave(to model: CloudModel) -> Bool {
+            switch self {
+            case .testSentence: true
+            case .rules(let rules, let apps): rules.allows(apps, to: model)
+            }
+        }
+    }
+
     public func translate(_ job: TranslationJob) -> AsyncThrowingStream<TranslatedBlock, any Error> {
+        // Without knowing whose text it is, nothing is sent.
+        stream(job, .rules(rules, job.seen ?? ScreenApps([])))
+    }
+
+    private func stream(_ job: TranslationJob, _ permission: Permission) -> AsyncThrowingStream<TranslatedBlock, any Error> {
         AsyncThrowingStream { output in
-            let work = Task {
+            let hasSent = Flag(), hasEnded = Flag()
+            var stop: @Sendable () -> Void = {}
+            if case .rules(let rules, let apps) = permission {
+                // Ending the stream cancels the work, and with it the request.
+                stop = rules.watch {
+                    if !rules.stillAllows(apps) { output.finish(throwing: OverglossError.cloud(.withdrawn(wasSent: hasSent.isSet))) }
+                }
+            }
+            let work = Task { [stop] in
+                defer { stop() }
                 do {
-                    try await self.run(job, output)
+                    try await self.run(job, permission, hasSent, hasEnded, output)
                     output.finish()
                 } catch {
                     output.finish(throwing: error)
                 }
             }
-            output.onTermination = { _ in work.cancel() }
+            output.onTermination = { _ in
+                hasEnded.set()
+                work.cancel()
+            }
         }
     }
 
-    private func run(_ job: TranslationJob, _ output: AsyncThrowingStream<TranslatedBlock, any Error>.Continuation) async throws {
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.withLock { value } }
+        func set() { lock.withLock { value = true } }
+    }
+
+    private func run(
+        _ job: TranslationJob, _ permission: Permission, _ hasSent: Flag, _ hasEnded: Flag,
+        _ output: AsyncThrowingStream<TranslatedBlock, any Error>.Continuation
+    ) async throws {
         guard !job.segments.isEmpty else { return }
         let sheet = Sheet(job)
         guard sheet.characters <= ClaudeRequest.maxCharacters else {
             throw OverglossError.cloud(.tooMuchText(limit: ClaudeRequest.maxCharacters))
         }
         let body = try ClaudeRequest(model: model, source: job.source, target: job.target, blocks: sheet.blocks, terms: sheet.terms).body()
-        let key = try await key()
-        try Task.checkCancellation()
-
-        let answers = try await answers(to: body, key, characters: sheet.characters) { block in
+        let letter = Letter(body: body, characters: sheet.characters, permission: permission, hasSent: hasSent, hasEnded: hasEnded)
+        let answers = try await answers(to: letter) { block in
             // Only shown for now. It counts once the whole answer turned out to be fine.
             if case .success(let result) = sheet.check(block) {
                 output.yield(TranslatedBlock(id: result.id, text: result.text, isFinal: false))
@@ -95,15 +136,28 @@ public final class ClaudeEngine: TranslationEngine {
 
     // MARK: - Asking
 
+    private struct Letter {
+        let body: Data
+        let characters: Int
+        let permission: Permission
+        /// Set as soon as any of it left.
+        let hasSent: Flag
+        /// Set as soon as nobody waits for the answer any more.
+        let hasEnded: Flag
+    }
+
     /// Asks, and asks once more when the server was busy for a moment and said nothing yet.
-    private func answers(
-        to body: Data, _ key: CloudKey, characters: Int, _ wrote: (ClaudeRequest.Block) -> Void
-    ) async throws -> [ClaudeRequest.Block] {
-        let first = try await ask(body, key, characters, wrote)
+    private func answers(to letter: Letter, _ wrote: (ClaudeRequest.Block) -> Void) async throws -> [ClaudeRequest.Block] {
+        let first = try await ask(letter, wrote)
         guard case .refused(let status, let problem) = first else { return try first.blocks() }
         guard let wait = wait(after: status) else { throw OverglossError.cloud(problem) }
         try await Task.sleep(for: wait)
-        return try await ask(body, key, characters, wrote).blocks()
+        do {
+            return try await ask(letter, wrote).blocks()
+        } catch OverglossError.cloud(let second) where second.isBeforeSending {
+            // The first request did leave, so "nothing was sent" would be wrong.
+            throw OverglossError.cloud(problem)
+        }
     }
 
     private enum Outcome {
@@ -125,18 +179,26 @@ public final class ClaudeEngine: TranslationEngine {
         return (0...5).contains(seconds) ? max(pause, .seconds(seconds)) : nil
     }
 
-    private func ask(
-        _ body: Data, _ key: CloudKey, _ characters: Int, _ wrote: (ClaudeRequest.Block) -> Void
-    ) async throws -> Outcome {
-        var stream = ClaudeStream(), status: CloudStatus?, refusal = Data(), wasSent = true
+    private func ask(_ letter: Letter, _ wrote: (ClaudeRequest.Block) -> Void) async throws -> Outcome {
+        // Read for every request: it can have been removed. macOS may ask the user, so this can take long.
+        let key = try await key()
+        try Task.checkCancellation()
+        let model = model, hasLeft = Flag()
+        var stream = ClaudeStream(), status: CloudStatus?, refusal = Data(), isOffline = false
         // Also when the user closed the overlay: the request went out.
         defer {
-            if wasSent {
-                used(model, CloudUsage.Count(requests: 1, characters: characters, inputTokens: stream.inputTokens, outputTokens: stream.outputTokens))
+            if hasLeft.isSet, !isOffline {
+                used(model, CloudUsage.Count(requests: 1, characters: letter.characters, inputTokens: stream.inputTokens, outputTokens: stream.outputTokens))
             }
         }
         do {
-            for try await part in transport.send(body, key: key) {
+            let answer = transport.send(letter.body, key: key) {
+                guard !letter.hasEnded.isSet, letter.permission.mayLeave(to: model) else { return false }
+                hasLeft.set()
+                letter.hasSent.set()
+                return true
+            }
+            for try await part in answer {
                 switch part {
                 case .started(let started): status = started
                 case .data(let data) where status?.code == 200: for block in try stream.add(data) { wrote(block) }
@@ -144,7 +206,8 @@ public final class ClaudeEngine: TranslationEngine {
                 }
             }
         } catch {
-            if status == nil, error as? OverglossError == .cloud(.offline) { wasSent = false }
+            if status == nil, error as? OverglossError == .cloud(.offline) { isOffline = true }
+            if error as? OverglossError == .cloud(.withdrawn(wasSent: false)) { throw OverglossError.cloud(.withdrawn(wasSent: letter.hasSent.isSet)) }
             throw error
         }
         try Task.checkCancellation()
@@ -166,7 +229,8 @@ private struct Sheet: Sendable {
 
     init(_ job: TranslationJob) {
         var redactor = Redactor()
-        let redacted = job.segments.map { redactor.redact($0.text) }
+        // Blocks come in reading order, so the word "Password" is in the one before.
+        let redacted = job.segments.enumerated().map { redactor.redact($0.element.text, after: $0.offset > 0 ? job.segments[$0.offset - 1].text : "") }
         self.job = job
         self.redacted = redacted
         blocks = redacted.enumerated().map { ClaudeRequest.Block(id: $0.offset + 1, text: $0.element.text) }

@@ -26,7 +26,7 @@ public struct EngineContract: Sendable {
 
     private func job(_ texts: [String]) -> TranslationJob {
         let segments = texts.enumerated().map { TranslationSegment(id: $0.offset + 10, text: $0.element) }
-        return TranslationJob(source: source, target: target, segments: segments)
+        return TranslationJob(source: source, target: target, segments: segments, seen: .of("com.apple.Notes"))
     }
 
     private func finals(_ texts: [String]) async throws -> [Int: String] {
@@ -137,7 +137,7 @@ public struct EngineContract: Sendable {
     /// A pair the engine can't do ends in the error that says so.
     public func reportsUnsupportedPair(from: LanguageTag, to: LanguageTag) async -> [String] {
         if await engine.support(from: from, to: to) != .unsupported { return ["claims to support the pair"] }
-        let request = TranslationJob(source: from, target: to, segments: [TranslationSegment(id: 1, text: sentences[0])])
+        let request = TranslationJob(source: from, target: to, segments: [TranslationSegment(id: 1, text: sentences[0])], seen: .of("com.apple.Notes"))
         do {
             for try await _ in engine.translate(request) {}
             return ["finished without an error"]

@@ -45,7 +45,8 @@ private final class CannedClaude: CloudTransport, @unchecked Sendable {
 
     var sent: [String] { lock.withLock { bodies }.map { String(decoding: $0, as: UTF8.self) } }
 
-    func send(_ body: Data, key: CloudKey) -> AsyncThrowingStream<CloudAnswer, any Error> {
+    func send(_ body: Data, key: CloudKey, mayLeave: @escaping @Sendable () -> Bool) -> AsyncThrowingStream<CloudAnswer, any Error> {
+        guard mayLeave() else { return AsyncThrowingStream { $0.finish(throwing: OverglossError.cloud(.withdrawn(wasSent: false))) } }
         lock.withLock { bodies.append(body) }
         let data = Data((status == 200 ? answer(body) : #"{"type":"error","error":{"type":"error","message":"no"}}"#).utf8)
         return AsyncThrowingStream { output in
@@ -267,8 +268,47 @@ extension WindowTests {
             return LiveFrame(luma: luma) { image }
         }
 
+        @Test("118: a setting holds the moment it is changed, also for an engine from before")
+        func atOnce() async throws {
+            let claude = CannedClaude(answers: Self.answers), store = MemoryStore(), model = try await makeModel(claude, store: store, isOn: true)
+            let old = model.captureRouter, image = try sample(), changes: [@MainActor (AppModel) -> Void] = [
+                { $0.settings.toggleCloud() }, { $0.settings.cloud.neverSend.append("com.apple.TextEdit") }, { $0.settings.cloud.model = .haiku },
+                { $0.settings.turnOffCloud() },
+            ]
+            for change in changes {
+                model.turnOnCloud(.opus)
+                model.settings.cloud.neverSend = []
+                // As a capture that started before the change.
+                let preferences = model.settings.preferences
+                change(model)
+                let coordinator = AppModel.makeCoordinator(router: old, recognizer: VisionTextRecognizer(), log: NoLog())
+                var last: JobSnapshot?
+                for await next in await coordinator.start(preferences: preferences, capture: { [image] }) { last = next }
+                #expect(last?.problem == .cloud(.withdrawn(wasSent: false)) && last?.cloudProvider == nil)
+            }
+            #expect(claude.sent.isEmpty)
+            // Deleted in Keychain Access: the key in memory isn't used either.
+            model.turnOnCloud(.opus)
+            _ = try await run(model, image)
+            #expect(claude.sent.count == 1)
+            try store.remove()
+            #expect(try await run(model, sample(["com.apple.Notes"], isDark: true)).problem == .cloud(.keyMissing))
+            #expect(claude.sent.count == 1)
+        }
+
+        @Test("114: with the cloud on, the Mac's own engines keep their order")
+        func macOrder() async throws {
+            let model = try await makeModel(CannedClaude())
+            model.settings.engine = .preferAI
+            model.turnOnCloud(.haiku)
+            #expect(model.settings.usesCloud && model.needsAI)
+            #expect(await model.router.route(from: .korean, to: .english) != .engine(.apple))
+            await model.turnOffCloud()
+            #expect(model.settings.engine == .preferAI)
+        }
+
         @Test("87: Messages, a password manager or an unknown window keep it on the Mac", arguments: [
-            ["com.apple.TextEdit", "com.apple.MobileSMS"], ["com.1password.1password"], [nil], [],
+            ["com.apple.TextEdit", "com.apple.MobileSMS"], ["com.1password.1password"], [nil], [], ["com.apple.notificationcenterui", "com.apple.TextEdit"],
         ] as [[String?]])
         func stays(apps: [String?]) async throws {
             let claude = CannedClaude(), model = try await makeModel(claude, isOn: true)
@@ -297,11 +337,47 @@ extension WindowTests {
             #expect(areas.map(\.isSystem) == [true, true, false, false])
         }
 
+        @Test("119: sheets over a whole display and widgets on the desktop are kept for the guard, and for nothing else")
+        func otherWindows() {
+            func window(_ id: Int, _ layer: Int, _ frame: CGRect, _ pid: Int, owner: String = "Something", alpha: Double = 1) -> [String: Any] {
+                [
+                    kCGWindowNumber as String: NSNumber(value: id), kCGWindowOwnerName as String: owner, kCGWindowOwnerPID as String: NSNumber(value: pid),
+                    kCGWindowLayer as String: NSNumber(value: layer), kCGWindowAlpha as String: NSNumber(value: alpha),
+                    kCGWindowBounds as String: frame.dictionaryRepresentation as NSDictionary,
+                ]
+            }
+            let whole = CGRect(x: 0, y: 0, width: 800, height: 600), small = CGRect(x: 20, y: 40, width: 160, height: 160)
+            let list = [
+                window(1, 25, whole, 2), window(2, 25, whole, 2, alpha: 0), window(3, 25, whole, 3, owner: "Window Server"), window(4, 25, small, 2),
+                window(5, 0, CGRect(x: 400, y: 0, width: 400, height: 600), 4), window(6, -100, small, 2), window(7, -100, CGRect(x: 500, y: 100, width: 160, height: 160), 2),
+                window(8, -100, whole, 5), window(9, 25, whole, 9),
+            ]
+            let names = [Int32(2): CloudGuard.notifications, 4: "com.apple.Notes", 5: "com.apple.finder"]
+            func read(_ parse: ([[String: Any]], [CGRect], CGFloat, Int32, (Int32) -> String?) -> [ScreenWindow]) -> [UInt32] {
+                parse(list, [whole], 600, 9, { names[$0] }).map(\.id)
+            }
+            #expect(read { ScreenWindowList.others($0, displays: $1, mainHeight: $2, ourselves: $3, app: $4) } == [1, 6])
+            #expect(read { ScreenWindowList.parse($0, displays: $1, mainHeight: $2, ourselves: $3, app: $4) } == [4, 5])
+
+            // A notification that came while the picture was taken, and a window that moved.
+            let notes = ScreenWindow(id: 5, frame: small, app: "com.apple.Notes"), moved = ScreenWindow(id: 5, frame: whole, app: "com.apple.Notes")
+            let banner = ScreenWindow(id: 8, frame: small, app: CloudGuard.notifications)
+            let seen = ScreenWindowList.Moment(windows: [notes], others: []).until(ScreenWindowList.Moment(windows: [banner, moved], others: []))
+            #expect(seen.windows == [notes] && seen.others == [banner, moved])
+            #expect(ScreenWindowList.Moment(windows: [notes], others: []).until(ScreenWindowList.Moment(windows: [notes], others: [])).others.isEmpty)
+        }
+
         @Test("88: what the windows of this machine look like to the guard")
         func realWindows() {
             let windows = ScreenWindowList.windows()
             // Counts and layers only.
             print("WINDOWS \(windows.count), of macOS \(windows.count(where: \.isSystem)), of unknown apps \(windows.count { $0.app == nil && !$0.isSystem })")
+        }
+
+        @Test("112: the name we know Notification Center by is the one it has on this macOS")
+        func notificationCenter() throws {
+            let app = try #require(Bundle(path: "/System/Library/CoreServices/NotificationCenter.app"))
+            #expect(app.bundleIdentifier == CloudGuard.notifications)
         }
 
         // MARK: - Pictures
@@ -325,6 +401,8 @@ extension WindowTests {
             let stayed = try show(try await run(model, sample(["com.apple.MobileSMS"])), "stayed")
             #expect(stayed.cloudProvider == nil && stayed.stayedHere?.contains("nothing was sent") == true)
             #expect(stayed.detail.hasSuffix("On-device"))
+            let noticed = try show(try await run(model, sample([CloudGuard.notifications, "com.apple.TextEdit"])), "notification")
+            #expect(noticed.cloudProvider == nil && noticed.stayedHere?.hasPrefix("A notification or a widget") == true)
 
             for (name, status) in [("offline", 0), ("key", 401), ("retention", 400), ("limit", 429)] {
                 let problem: CloudProblem =

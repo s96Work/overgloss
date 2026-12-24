@@ -55,11 +55,14 @@ public struct TranslationJob: Sendable {
     public let source: LanguageTag?
     public let target: LanguageTag
     public let segments: [TranslationSegment]
+    /// Whose windows the text comes from. A cloud engine sends nothing without it.
+    public let seen: ScreenApps?
 
-    public init(source: LanguageTag?, target: LanguageTag, segments: [TranslationSegment]) {
+    public init(source: LanguageTag?, target: LanguageTag, segments: [TranslationSegment], seen: ScreenApps? = nil) {
         self.source = source
         self.target = target
         self.segments = segments
+        self.seen = seen
     }
 }
 

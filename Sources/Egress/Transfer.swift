@@ -28,9 +28,12 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         var failure: (any Error)?
         var lastNews = ContinuousClock.now
         var bytes: Int64 = 0
+        /// False until the system was told to start, so before anything left.
+        var hasStarted = false
     }
 
     private let request: URLRequest
+    private let mayStart: @Sendable () -> Bool
     private let mayRedirect: @Sendable (URL) -> Bool
     private let limits: Limits
     private let usesProxies: Bool
@@ -40,11 +43,13 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let started = ContinuousClock.now
 
     init(
-        _ request: URLRequest, limits: Limits, usesProxies: Bool = true, mayRedirect: @escaping @Sendable (URL) -> Bool, handler: Handler
+        _ request: URLRequest, limits: Limits, usesProxies: Bool = true, mayStart: @escaping @Sendable () -> Bool = { true },
+        mayRedirect: @escaping @Sendable (URL) -> Bool, handler: Handler
     ) {
         self.request = request
         self.limits = limits
         self.usesProxies = usesProxies
+        self.mayStart = mayStart
         self.mayRedirect = mayRedirect
         self.handler = handler
     }
@@ -74,7 +79,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         return configuration
     }
 
-    /// Returns when the last byte was handled. Logs the request however it ends.
+    /// Returns when the last byte was handled. Logs the request however it ends, once it started.
     func run(log: EgressLog) async throws -> HTTPURLResponse {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
@@ -83,23 +88,40 @@ final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let watch = Task { await self.watch() }
         defer { watch.cancel() }
         defer {
-            let (status, bytes) = lock.withLock { (state.response?.statusCode ?? 0, state.bytes) }
-            log(
-                EgressRecord(
-                    host: request.url.flatMap(EgressPolicy.host) ?? "", status: status,
-                    milliseconds: Int((ContinuousClock.now - started) / .milliseconds(1)), bytes: bytes))
+            let (status, bytes, hasStarted) = lock.withLock { (state.response?.statusCode ?? 0, state.bytes, state.hasStarted) }
+            if hasStarted {
+                log(
+                    EgressRecord(
+                        host: request.url.flatMap(EgressPolicy.host) ?? "", status: status,
+                        milliseconds: Int((ContinuousClock.now - started) / .milliseconds(1)), bytes: bytes))
+            }
         }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let task = session.dataTask(with: request)
-                let alreadyStopped: Bool = lock.withLock {
+                let isStopped: Bool = lock.withLock {
                     state.continuation = continuation
                     state.task = task
                     state.lastNews = .now
                     return state.failure != nil
                 }
-                task.resume()
-                if alreadyStopped { task.cancel() }
+                // Asked last, and outside the lock: it looks at the user's settings.
+                if !isStopped, !mayStart() { stop(EgressError.withdrawn) }
+                let refusal: (any Error)? = lock.withLock {
+                    guard let failure = state.failure else {
+                        state.hasStarted = true
+                        return nil
+                    }
+                    return failure
+                }
+                guard let refusal else { return task.resume() }
+                // The system may never report the end of a task that never started.
+                task.cancel()
+                let waiting = lock.withLock {
+                    defer { state.continuation = nil }
+                    return state.continuation
+                }
+                waiting?.resume(throwing: refusal)
             }
         } onCancel: {
             stop(EgressError.cancelled)
