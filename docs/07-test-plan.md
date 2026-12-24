@@ -205,6 +205,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 127. Text comes back after a window without any text was over it, and after a picture that couldn't be made.
 128. A plain grey window, whose shade is between those of the letters and their background, holds none of the letters.
 129. Made-up windows open, close, move, change and cover each other in 12 random orders, half of them with readings that take several frames. No translation is ever over a window that didn't have that text, none blinks while its text can be seen, nothing of an app that is never translated is sent, and once all is quiet everything is translated and nothing is due. `LIVE_FIRST` and `LIVE_SEEDS` choose other orders.
+130. A line that got a few letters longer in the same place is another text, and is translated again.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

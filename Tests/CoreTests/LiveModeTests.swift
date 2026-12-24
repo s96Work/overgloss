@@ -449,6 +449,9 @@ struct LiveModeTests {
         }
         #expect(shown.count == 1 && stage.draws.count == 1)
         // What changes below a sheet of glass is seen all the same.
+        await stage.show(words, windows: [ghost, film])
+        await stage.update()
+        #expect(stage.layout.plan == shown)
         await stage.show([text(2, "Notes for tomorrow", y: 64)], windows: [ghost, window(3, app: "notes"), film])
         await stage.update()
         #expect(stage.layout.plan.isEmpty)
@@ -598,6 +601,14 @@ struct LiveModeTests {
         }
         #expect(try await alignment(window(1)) == .center)
         #expect(try await alignment(window(2, app: "notes")) == .left)
+    }
+
+    @Test("130. a line that got a few letters longer is another text")
+    func longerLine() async {
+        let stage = LiveStage()
+        for _ in 0..<4 { await stage.show([text(1, "The captain repaired a bridge", y: 60)]) }
+        for _ in 0..<6 { await stage.show([text(2, "The captain repaired a bridge again", y: 60)]) }
+        #expect(stage.layout.plan.map(\.fullText) == ["[ko] The captain repaired a bridge again"])
     }
 
     @Test("121. words that come back with their window are written as they were read first")

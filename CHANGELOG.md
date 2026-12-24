@@ -6,6 +6,7 @@ What changed for people who use Overgloss. Newest first. The numbers follow [sem
 
 - Live area: when you switch to another window, the translations of the one before no longer stay on top of it. Mission Control hides the live area.
 - Live area: when a window of an app that is never translated goes away, the text below it is translated. Before, it could stay as it was until something in it changed.
+- Live area: when a few letters are added to a line, its translation follows. Before, it could stay the one of the shorter line.
 
 ## 0.9.0
 

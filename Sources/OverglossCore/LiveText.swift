@@ -297,7 +297,10 @@ struct LiveText {
         switch TextLikeness.of(entry.line.text, line.text) {
         case .same: return true
         // It moved, so its letters can't be compared in place. Boxes are off by a few pixels.
-        case .close: return !entry.wasCut && entry.mask?.matches(plane, at: line.box.origin, reach: 5) == true
+        // A box that is longer holds more than those letters.
+        case .close:
+            let isLonger = max(line.box.width, line.box.height) - max(entry.line.box.width, entry.line.box.height) > min(line.box.width, line.box.height)
+            return !entry.wasCut && !isLonger && entry.mask?.matches(plane, at: line.box.origin, reach: 5) == true
         case .otherNumbers, .different: return false
         }
     }
