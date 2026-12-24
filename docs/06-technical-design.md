@@ -537,7 +537,15 @@ stateDiagram-v2
 
 **What changed.** Each frame becomes a plane of brightness and is compared with what was read last, in tiles of 16 pixels. Changed tiles grow until they hold whole lines, and only those areas are read. A tile remembers up to 6 looks that were read without finding new text, so a blinking cursor is read twice and then ignored.
 
-**Another window.** Every frame comes with the list of windows in the area. A line belongs to the windows seen at its place, from the front down to the one that fills all of it. When one of them comes, goes or moves, `LiveSession` drops the line, its block and its job before anything is read, and reads that place again even if it looks the same. A reading that was under way counts only for lines whose windows are still the same. When all text went, `LiveLayout` forgets where the blocks were, because they say nothing about the middle of the next window. Windows are told apart by their number, so two of one app in the same place are two. The menu bar and its icons don't count.
+**Another window.** Every frame comes with the list of windows in the area. A line belongs to the windows at its place. When one of them comes, goes or moves, `LiveSession` looks whether the line's letters are still in the picture, which takes no reading. If they aren't, it drops the line, its block and its job at once, and reads that place again even if it looks the same as before. Three things make this harder:
+
+- The picture can be a moment older than the list, and windows fade. So where windows changed and the letters stayed, every frame of the next second is checked as well.
+- macOS doesn't say which windows are transparent. A change behind a window that covers the whole line counts too, but only when letters are really lost.
+- A reading takes a second or more. What it found counts only where the windows are still the same, or the letters are still there.
+
+When the windows changed where the last text was and no text is left, `LiveLayout` forgets where the blocks were, because they say nothing about the middle of the next window. Windows are told apart by their number, so two of one app in the same place are two. The menu bar and its icons don't count.
+
+**Apps that are never translated.** Text is left out when the windows of now, of the last reading or of the frame before say that it belongs to such an app. When only an older list says so, the place is read once more. When the windows at a place with left-out text change, it is read again, even if it looks the same.
 
 **Extra reading languages.** Live mode reads through the same `OCRRouter` as a one-shot translation, so ticked languages that Vision can't read go to Tesseract. Its two batches count as one reading here, because a line that is replaced a moment later would flicker. When the data for a ticked language is missing, the badge offers the download, but only while no other text is there. *Add a Language* is never offered: over a video, patterns that look like lines would ask for it again and again.
 

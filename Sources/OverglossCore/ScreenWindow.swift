@@ -94,15 +94,17 @@ public struct AppArea: Sendable, Equatable {
         self.id = id
     }
 
-    /// The windows a reader sees at `box`, front first, down to the one that fills all of it. What macOS draws
-    /// itself doesn't count. While this stays the same, no window came, went or moved there.
+    /// The windows at `box`, front first. What macOS draws itself doesn't count. While this stays the same, no
+    /// window came, went or moved there.
+    static func all(at box: CGRect, in areas: [AppArea]) -> [AppArea] {
+        areas.filter { !$0.isSystem && $0.frame.overlaps(box) }
+    }
+
+    /// Those a reader sees: down to the one that fills all of `box`, as long as it isn't a transparent one. macOS
+    /// doesn't say which are.
     static func seen(at box: CGRect, in areas: [AppArea]) -> [AppArea] {
-        var seen: [AppArea] = []
-        for area in areas where !area.isSystem && area.frame.overlaps(box) {
-            seen.append(area)
-            if area.frame.encloses(box) { break }
-        }
-        return seen
+        let all = all(at: box, in: areas)
+        return Array(all.prefix((all.firstIndex { $0.frame.encloses(box) } ?? all.count - 1) + 1))
     }
 }
 

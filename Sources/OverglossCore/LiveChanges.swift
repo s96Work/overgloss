@@ -56,6 +56,20 @@ struct ChangeDetector {
         }
     }
 
+    /// The text at these places was dropped without a reading. What the tiles looked like with it is news again: a
+    /// window without any text can come and go, and then nobody would read what was below it.
+    mutating func forget(_ boxes: [CGRect]) {
+        guard let newest else { return }
+        let columns = Self.columns(newest)
+        for box in boxes {
+            // A reader's boxes are off by a few pixels.
+            guard let part = newest.pixels(box.insetBy(dx: -4, dy: -4)) else { continue }
+            for row in (part.y.lowerBound / Self.tile)...((part.y.upperBound - 1) / Self.tile) {
+                for column in (part.x.lowerBound / Self.tile)...((part.x.upperBound - 1) / Self.tile) { known[row * columns + column] = [] }
+            }
+        }
+    }
+
     // MARK: - Tiles
 
     static func columns(_ plane: LumaPlane) -> Int { (plane.width + tile - 1) / tile }

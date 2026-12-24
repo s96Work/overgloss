@@ -555,7 +555,8 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 
 | # | Decision | Why |
 |---|---|---|
-| D70 | A live translation goes as soon as the windows at its place change, not when the area is read next | The owner saw glitches on a real Mac when switching windows under a live area. Translations of one window stayed over the next, because reading takes a second or more. The list of windows is there with every frame. The price: a translation blinks when its window is moved or resized |
+| D70 | A live translation goes as soon as the windows at its place change, not when the area is read next | The owner saw glitches on a real Mac when switching windows under a live area. Translations of one window stayed over the next, because reading takes a second or more. The list of windows is there with every frame. The price: a translation is away for a moment when its window is moved, and sometimes over a bright moving picture when a window comes or goes there |
+| D71 | A changed list of windows alone removes nothing: the letters must be gone from the picture as well | macOS also lists windows nobody can see. A transparent one that comes and goes, or a window that is resized, would make every translation at its place blink, and with one that comes and goes all the time the text would never be translated |
 
 ### Changes made for the release
 

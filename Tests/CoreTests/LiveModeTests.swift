@@ -436,16 +436,23 @@ struct LiveModeTests {
         #expect(stage.layout.plan.first == kept)
     }
 
-    @Test("122. a window that changes nothing in the picture hides the translation only until the text was read again")
+    @Test("122. while the letters of a text stay where they are, its translation stays: the window gets larger, or nobody sees the new one")
     func samePicture() async {
-        let stage = LiveStage(), film = window(1), words = [text(1, "Where are you going", y: 60)]
+        let stage = LiveStage(), film = window(1), ghost = window(2, app: "ghost"), words = [text(1, "Where are you going", y: 60)]
         for _ in 0..<4 { await stage.show(words, windows: [film]) }
-        await stage.show(words, windows: [window(2, app: "ghost"), film])
+        let shown = stage.layout.plan, readings = await stage.session.done.readings
+        for step in 0..<20 {
+            let larger = window(1, CGRect(x: 0, y: 0, width: 480 + step * 8, height: 160))
+            await stage.show(words, windows: step % 2 == 0 ? [ghost, larger] : [larger])
+            await stage.update()
+            #expect(stage.layout.plan == shown, "step \(step)")
+        }
+        #expect(shown.count == 1 && stage.draws.count == 1)
+        // What changes below a sheet of glass is seen all the same.
+        await stage.show([text(2, "Notes for tomorrow", y: 64)], windows: [ghost, window(3, app: "notes"), film])
         await stage.update()
         #expect(stage.layout.plan.isEmpty)
-        for _ in 0..<4 { await stage.show(words, windows: [window(2, app: "ghost"), film]) }
-        #expect(stage.layout.plan.count == 1)
-        #expect(await stage.engine.jobs.count == 1)
+        #expect(await stage.session.done.readings == readings)
     }
 
     @Test("123. text that was still being read when its window went away is never shown", arguments: [false, true])
@@ -485,6 +492,86 @@ struct LiveModeTests {
         #expect(try plan(1).alignment == .left)
     }
 
+    @Test("125. the list of windows can be a moment ahead of the picture: the translation goes with the first picture of the new window")
+    func pictureBehind() async {
+        let stage = LiveStage(), film = window(1), other = window(2, app: "notes")
+        let old = [text(1, "Where are you going", y: 60)], new = [text(2, "Notes for tomorrow", y: 64)]
+        for _ in 0..<4 { await stage.show(old, windows: [film]) }
+        await stage.show(old, windows: [other, film])
+        await stage.update()
+        #expect(stage.layout.plan.count == 1)
+        let readings = await stage.session.done.readings
+        await stage.show(new, windows: [other, film])
+        await stage.update()
+        #expect(stage.layout.plan.isEmpty)
+        #expect(await stage.session.done.readings == readings)
+        // The same when just that picture is the one that is read.
+        let size = CGSize(width: 480, height: 160), session = LiveStage.session(ClipReader(), FakeEngine(), LanguagePreferences(target: tag("ko")))
+        await session.receive(LiveStage.frame([], size, windows: [film]), at: .zero)
+        await session.receive(LiveStage.frame(old, size, windows: [other, film]), at: .milliseconds(250))
+        await session.work(at: .milliseconds(600))
+        #expect(await session.snapshot.blocks.count == 1)
+        await session.receive(LiveStage.frame(new, size, windows: [other, film]), at: .milliseconds(650))
+        #expect(await session.snapshot.blocks.isEmpty)
+    }
+
+    @Test("126. when an app that is never translated goes, what was below it is translated, and nothing of its own is")
+    func excludedAppLeaves() async {
+        let preferences = LanguagePreferences(target: tag("ko"), appRules: [AppRule(app: "bank", isNeverTranslated: true)])
+        let bank = window(2, app: "bank"), notes = window(1, app: "notes"), secret = [text(1, "Your balance is low", y: 60)]
+        let stage = LiveStage(preferences: preferences), below = [text(2, "Notes for tomorrow", y: 64)]
+        for _ in 0..<4 { await stage.show(secret, windows: [bank, notes]) }
+        #expect(await stage.session.snapshot.problem == .appExcluded)
+        for _ in 0..<8 { await stage.show(below, windows: [notes]) }
+        #expect(stage.layout.plan.count == 1)
+        #expect(await stage.session.snapshot.problem == nil)
+        #expect(await stage.session.due == nil)
+        #expect(await stage.engine.jobs.flatMap(\.segments).map(\.text) == ["Notes for tomorrow"])
+        // Nor does it matter that the picture stays the same, as below a transparent window.
+        let clear = LiveStage(preferences: preferences)
+        for _ in 0..<4 { await clear.show(below, windows: [bank, notes]) }
+        #expect(await clear.engine.jobs.isEmpty)
+        for _ in 0..<8 { await clear.show(below, windows: [notes]) }
+        #expect(clear.layout.plan.count == 1)
+        #expect(await clear.session.due == nil)
+        // It came and went between two readings, and the last picture of it came with the list without it.
+        let engine = FakeEngine(), session = LiveStage.session(ClipReader(), engine, preferences), size = CGSize(width: 480, height: 160)
+        await session.receive(LiveStage.frame([], size, windows: [notes]), at: .zero)
+        await session.work(at: .milliseconds(400))
+        await session.receive(LiveStage.frame(secret, size, windows: [bank, notes]), at: .milliseconds(500))
+        await session.receive(LiveStage.frame(secret, size, windows: [notes]), at: .milliseconds(750))
+        await session.work(at: .milliseconds(900))
+        await session.settleTranslations()
+        #expect(await session.snapshot.blocks.isEmpty)
+        #expect(await engine.jobs.isEmpty)
+        #expect(await session.due != nil, "it has to look again")
+    }
+
+    @Test("127. text comes back after a window without any text was over it, and after a picture that couldn't be made")
+    func emptyWindow() async {
+        let stage = LiveStage(), film = window(1), empty = window(2, app: "empty"), words = [text(1, "Where are you going", y: 60)]
+        for round in 0..<3 {
+            for _ in 0..<5 { await stage.show(words, windows: [film]) }
+            #expect(stage.layout.plan.count == 1, "round \(round)")
+            for _ in 0..<5 { await stage.show([], windows: [empty, film]) { _, _ in 60 } }
+            #expect(stage.layout.plan.isEmpty, "round \(round)")
+        }
+        let size = CGSize(width: 480, height: 160), session = LiveStage.session(ClipReader(), FakeEngine(), LanguagePreferences(target: tag("ko")))
+        func show(_ texts: [ClipText], _ windows: [AppArea], fails: Bool = false, _ second: Int) async {
+            let frame = LiveStage.frame(texts, size, windows: windows)
+            await session.receive(LiveFrame(luma: frame.luma, windows: windows) { fails ? nil : frame.image() }, at: .seconds(second))
+            await session.work(at: .milliseconds(second * 1000 + 500))
+            await session.settleTranslations()
+        }
+        await show(words, [film], 0)
+        // A window comes and goes, and by then the picture is the one that was read already.
+        await session.receive(LiveStage.frame([], size, windows: [empty, film]), at: .seconds(2))
+        await show(words, [film], fails: true, 3)
+        #expect(await session.snapshot.blocks.isEmpty)
+        for second in 5..<8 { await show(words, [film], second) }
+        #expect(await session.snapshot.blocks.count == 1)
+    }
+
     @Test("128. a plain grey window over a text holds none of its letters")
     func greyWindow() async throws {
         let line = text(1, "Where are you going", y: 60), colors = TextColors(text: PixelColor(red: 0.94, green: 0.94, blue: 0.94), background: PixelColor(red: 0.08, green: 0.08, blue: 0.08))
@@ -498,6 +585,30 @@ struct LiveModeTests {
         await stage.show([], windows: [grey, film]) { _, _ in 130 }
         await stage.update()
         #expect(stage.layout.plan.isEmpty)
+    }
+
+    @Test("124. the middle of a film's subtitles is forgotten also when the next window comes between two of them")
+    func newSceneInPause() async throws {
+        func alignment(_ next: AppArea) async throws -> TextAlignmentSide {
+            let stage = LiveStage(), film = window(1)
+            for _ in 0..<4 { await stage.show([text(1, "Where are you going to", x: 100, y: 60)], windows: [film]) }
+            for _ in 0..<4 { await stage.show([], windows: [film]) }
+            for _ in 0..<6 { await stage.show([text(2, "Notes for tomorrow and the day", x: 60, y: 60)], windows: [next, film]) }
+            return try #require(stage.layout.plan.last).alignment
+        }
+        #expect(try await alignment(window(1)) == .center)
+        #expect(try await alignment(window(2, app: "notes")) == .left)
+    }
+
+    @Test("121. words that come back with their window are written as they were read first")
+    func sameWords() {
+        var text = LiveText()
+        let plane = plane(), box = CGRect(x: 40, y: 60, width: 190, height: 20)
+        _ = text.merge([TextLine(text: "Is Olive with you", box: box)], in: plane.bounds, of: plane)
+        let hasLost = text.forget { _, _ in true }
+        #expect(hasLost && text.lines.isEmpty)
+        _ = text.merge([TextLine(text: "ls Olive with you", box: box)], in: plane.bounds, of: plane)
+        #expect(text.lines.map(\.text) == ["Is Olive with you"])
     }
 
     @Test("39. a capture that shows our own overlay by mistake translates none of it")
