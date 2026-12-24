@@ -1,12 +1,11 @@
 import Foundation
-import OverglossCore
 
 /// Compares the weekdays and months that a text and its translation name, by the system's own lists of
 /// names. The 1.8B sometimes writes the neighbour of the right day, which looks fine and is wrong.
 ///
 /// It only objects when the answer names another day instead of the right one. Languages bend names in
 /// ways the lists don't hold, so a name that can't be found says nothing.
-enum DateNames {
+public enum DateNames {
     static func survive(from source: String, _ language: LanguageTag?, in answer: String, _ target: LanguageTag) -> Bool {
         guard let language else { return true }
         let read = Names.of(language), written = Names.of(target)
@@ -24,7 +23,7 @@ enum DateNames {
     /// "Wed 23 Dec" as "Wednesday 23 December", for texts with a number in them. The 1.8B often takes "Wed" for
     /// another day. Only from English, where this was measured (S4). "Sun" and "Mar" are also other words, so a day
     /// needs a number or another name after it, and a month a number on either side: not "SPF 50 Sun Cream".
-    static func spelledOut(_ text: String, _ language: LanguageTag?) -> String {
+    public static func spelledOut(_ text: String, _ language: LanguageTag?) -> String {
         guard let language, language.languageCode == "en", text.contains(where: \.isNumber) else { return text }
         let names = Names.of(language)
         var text = text

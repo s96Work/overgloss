@@ -32,6 +32,8 @@ final class AppModel {
     var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
+            // First, and on the spot: what is no longer allowed doesn't leave, whoever is still working on it.
+            cloud.rules.use(settings)
             store.save(settings)
             if settings.areaShortcut != oldValue.areaShortcut
                 || settings.displayShortcut != oldValue.displayShortcut
@@ -41,10 +43,11 @@ final class AppModel {
             }
             if settings.history != oldValue.history { history.use(settings.history) }
             if settings.aiModel != oldValue.aiModel { ai.choose(settings.aiModel) }
-            let orderChanged = settings.engine != oldValue.engine
-            if orderChanged {
-                let router = router
-                Task { await coordinator.use(router) }
+            let orderChanged = settings.engine != oldValue.engine || settings.usesCloud != oldValue.usesCloud
+            if orderChanged || settings.cloud.model != oldValue.cloud.model {
+                // Built when it is handed over, so that the last of two quick changes counts.
+                Task { await coordinator.use(captureRouter) }
+                engineChanged()
             }
             if orderChanged || settings.preferences != oldValue.preferences {
                 Task { await refresh() }
@@ -68,6 +71,7 @@ final class AppModel {
     /// Language data for reading what Vision can't.
     let reading: ReadingLibrary
     let history: HistoryModel
+    let cloud: CloudAccount
     private(set) var shortcutProblems: [ShortcutSlot: String] = [:]
 
     @ObservationIgnored let log: DiagnosticsLog
@@ -76,6 +80,8 @@ final class AppModel {
     @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
         ({}, {}, {})
     @ObservationIgnored var showHistory: () -> Void = {}
+    /// For the menu bar icon, which shows whether text goes to the cloud.
+    @ObservationIgnored var engineChanged: () -> Void = {}
     /// For live mode, which goes on while settings change.
     @ObservationIgnored var languagesChanged: () -> Void = {}
     @ObservationIgnored var cleared: () async -> Void = {}
@@ -89,7 +95,7 @@ final class AppModel {
     /// Tests pass others.
     init(
         store: SettingsStore = SettingsStore(), engine: any TranslationEngine = AppleEngine(), ai: LocalAI? = nil, reading: ReadingLibrary? = nil,
-        capture: any ScreenCapturing = ScreenCaptureService(), historyFolder: URL = HistoryModel.folder,
+        capture: any ScreenCapturing = ScreenCaptureService(), historyFolder: URL = HistoryModel.folder, cloud: CloudAccount? = nil,
         checkPermission: @escaping () -> Bool = { ScreenPermission.isGranted }
     ) {
         // One helper process does both: it reads lines and runs the AI model.
@@ -109,24 +115,38 @@ final class AppModel {
         history = HistoryModel(folder: historyFolder, policy: settings.history, log: log)
         let ai = ai ?? LocalAI(helper: helper, chosen: settings.aiModel, speeds: settings.aiSpeeds, log: log)
         self.ai = ai
+        let cloud = cloud ?? CloudAccount(log: log)
+        self.cloud = cloud
+        cloud.rules.use(settings)
         coordinator = Self.makeCoordinator(
-            engines: Self.order(engine, ai.engine, settings.engine), recognizer: recognizer, log: log, cache: cache)
+            router: Self.captureRouter(Self.order(engine, ai.engine, settings.macEngine), cloud, settings), recognizer: recognizer, log: log, cache: cache)
         ai.onChange = { [weak self] in
             guard let self else { return }
             if self.settings.aiSpeeds != self.ai.speeds { self.settings.aiSpeeds = self.ai.speeds }
         }
+        cloud.onUse = { [weak self] in self?.settings.cloud.usage.add($1, model: $0) }
     }
 
     private static func order(
         _ apple: any TranslationEngine, _ ai: any TranslationEngine, _ preference: EnginePreference
     ) -> [any TranslationEngine] {
         switch preference {
-        case .automatic: [apple, ai]
+        // The cloud isn't one of the Mac's own engines. `AppSettings.macEngine` says which of them comes first.
+        case .automatic, .cloud: [apple, ai]
         case .preferAI: [ai, apple]
         }
     }
 
-    var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.engine)) }
+    /// The Mac's own engines and nothing else. Live mode uses this one: it would send a stream of text and cost money.
+    var router: EngineRouter { EngineRouter(order: Self.order(engine, ai.engine, settings.macEngine)) }
+
+    /// For a capture. Has the cloud engine only while the user has turned it on and selected it.
+    var captureRouter: EngineRouter { Self.captureRouter(Self.order(engine, ai.engine, settings.macEngine), cloud, settings) }
+
+    private static func captureRouter(_ order: [any TranslationEngine], _ cloud: CloudAccount, _ settings: AppSettings) -> EngineRouter {
+        guard settings.usesCloud else { return EngineRouter(order: order) }
+        return EngineRouter(order: [cloud.engine(settings.cloud.model)] + order, selectedCloudEngine: .claude)
+    }
 
     static func makeCoordinator(
         engine: any TranslationEngine, recognizer: any TextRecognizing, log: any DiagnosticLogging
@@ -138,12 +158,20 @@ final class AppModel {
         engines: [any TranslationEngine], recognizer: any TextRecognizing, log: any DiagnosticLogging,
         cache: TranslationCache = TranslationCache()
     ) -> TranslationCoordinator {
+        makeCoordinator(router: EngineRouter(order: engines), recognizer: recognizer, log: log, cache: cache)
+    }
+
+    static func makeCoordinator(
+        router: EngineRouter, recognizer: any TextRecognizing, log: any DiagnosticLogging,
+        cache: TranslationCache = TranslationCache()
+    ) -> TranslationCoordinator {
         TranslationCoordinator(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
-            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: EngineRouter(order: engines),
+            resolver: LanguageResolver(detector: SystemLanguageDetector()), router: router,
             cache: cache, words: SystemWordSplitter(), log: log)
     }
 
+    /// With the Mac's own engines only.
     func makeLiveSession() -> LiveSession {
         LiveSession(
             recognizer: recognizer, grouper: BlockGrouper(words: SystemWordChecker()),
@@ -171,7 +199,7 @@ final class AppModel {
 
     /// Something the user wants to translate goes through the local AI.
     var needsAI: Bool {
-        if settings.engine == .preferAI { return true }
+        if settings.macEngine == .preferAI { return true }
         guard !appleLanguages.isEmpty else { return false }
         return !appleLanguages.contains { $0.isSameLanguage(as: settings.target) }
             || neededPairs.contains { support[$0] == .unsupported }
@@ -197,6 +225,8 @@ final class AppModel {
     /// Looks again at everything the user can change outside the app.
     func refresh() async {
         isPermitted = checkPermission()
+        // The key can be deleted in Keychain Access as well. Without it the engine is off.
+        if settings.cloud.isOn, await !cloud.hasKey() { settings.turnOffCloud() }
         if translatable.isEmpty {
             appleLanguages = Self.tidy(await AppleEngine.supportedLanguages())
             translatable = Self.tidy(appleLanguages + HyLanguages.targets)
@@ -211,6 +241,22 @@ final class AppModel {
     /// One entry per language, without regional forms, sorted by name.
     private static func tidy(_ languages: [LanguageTag]) -> [LanguageTag] {
         Array(Set(languages.map(\.withoutRegion))).sorted { $0.displayName() < $1.displayName() }
+    }
+
+    // MARK: - Cloud
+
+    /// Called after the user read what is sent, agreed, and the key worked.
+    func turnOnCloud(_ model: CloudModel) {
+        var new = settings
+        new.cloud.turnOn(model)
+        new.engine = .cloud
+        settings = new
+    }
+
+    /// Removes the key too.
+    func turnOffCloud() async {
+        settings.turnOffCloud()
+        await cloud.remove()
     }
 
     // MARK: - Shortcuts

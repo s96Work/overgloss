@@ -37,6 +37,8 @@ public actor TranslationCoordinator {
         var readingFailed = false
         /// Some text belongs to an app the user never wants translated.
         var hasExcludedText = false
+        /// Requests to a cloud engine that went out, or may still.
+        var cloudRequests = 0
         var readingDone = false
         var nextID = 0
         let started = ContinuousClock.now
@@ -384,8 +386,18 @@ public actor TranslationCoordinator {
     }
     private var inProgressOfJob: (number: Int, ids: Set<Int>) = (0, [])
 
+    /// Decided for the whole capture, not block by block: one window that must not be sent keeps all of it here.
+    private func usableRouter() -> EngineRouter {
+        guard router.hasCloudEngine, let current = job, !current.preferences.staysOnMac else { return router.onDevice }
+        guard let skip = CloudGuard.reasonToStay(current.snapshot.images, neverSend: current.preferences.neverSend) else { return router }
+        if current.snapshot.cloudSkip == nil { log.record(.problem(code: skip.logCode)) }
+        job?.snapshot.cloudSkip = skip
+        return router.onDevice
+    }
+
     private func translate(_ number: Int, _ request: TranslationJob) async {
-        let router = router
+        guard isCurrent(number) else { return }
+        let router = usableRouter()
         let route = await router.route(from: request.source, to: request.target)
         guard isCurrent(number) else { return }
         guard let id = chosen(route), let engine = router.engine(id) else {
@@ -393,6 +405,14 @@ public actor TranslationCoordinator {
             return
         }
 
+        var isCloud = false
+        if case .cloud(let provider) = engine.privacy {
+            isCloud = true
+            publish(number) {
+                $0.snapshot.cloudProvider = provider
+                $0.cloudRequests += 1
+            }
+        }
         // Fixed for the whole job, also when another model is chosen meanwhile.
         let version = engine.version, glossary = job?.glossary.version ?? 0
         func key(_ segment: TranslationSegment) -> TranslationCache.Key {
@@ -414,7 +434,8 @@ public actor TranslationCoordinator {
 
         var failure = OverglossError.engineFailed
         do {
-            let job = TranslationJob(source: request.source, target: request.target, segments: remaining)
+            let job = TranslationJob(
+                source: request.source, target: request.target, segments: remaining, seen: isCloud ? job.map { ScreenApps($0.snapshot.images) } : nil)
             for try await result in Self.results(of: engine, for: job, patience: patience) {
                 guard isCurrent(number) else { return }
                 // Unknown IDs and anything after a final result are ignored.
@@ -428,7 +449,7 @@ public actor TranslationCoordinator {
                     !result.text.allSatisfy(\.isWhitespace)
                     && Placeholders.survive(from: original.text, in: result.text)
                 guard isUsable else {
-                    fail(number, [result.id], with: .badResponse)
+                    fail(number, [result.id], with: isCloud ? .cloud(.badAnswer) : .badResponse)
                     continue
                 }
                 await cache.store(result.text, for: key(original))
@@ -439,7 +460,14 @@ public actor TranslationCoordinator {
             // This job still runs, so nobody asked the engine to stop.
             if failure == .cancelled { failure = .engineFailed }
         }
+        if isCloud, failure == .engineFailed { failure = .cloud(.timedOut) }
         guard isCurrent(number) else { return }
+        if case .cloud(let problem) = failure, problem.isBeforeSending {
+            publish(number) {
+                $0.cloudRequests -= 1
+                if $0.cloudRequests == 0 { $0.snapshot.cloudProvider = nil }
+            }
+        }
         fail(number, remaining.map(\.id).filter { open[$0] != nil }, with: failure)
     }
 

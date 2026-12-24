@@ -16,11 +16,15 @@ final class LocalServer: @unchecked Sendable {
         let path: String
         /// Names in lower case.
         let headers: [String: String]
+        var method = "GET"
+        var body = Data()
     }
 
     enum Step: Sendable {
         case send(Data)
         case wait(Duration)
+        /// Waits until this is true, for 10 seconds at most.
+        case until(@Sendable () -> Bool)
         static func text(_ text: String) -> Step { .send(Data(text.utf8)) }
     }
 
@@ -70,23 +74,34 @@ final class LocalServer: @unchecked Sendable {
         var yes: Int32 = 1
         setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
         #endif
-        var text = "", buffer = [UInt8](repeating: 0, count: 4096)
-        while !text.contains("\r\n\r\n") {
+        var received = Data(), buffer = [UInt8](repeating: 0, count: 4096)
+        var end: Range<Data.Index>?
+        while end == nil {
             let count = recv(client, &buffer, buffer.count, 0)
             guard count > 0 else { return }
-            text += String(decoding: buffer[..<count], as: UTF8.self)
+            received.append(contentsOf: buffer[..<count])
+            end = received.range(of: Data("\r\n\r\n".utf8))
         }
+        let text = String(decoding: received[..<(end?.lowerBound ?? received.endIndex)], as: UTF8.self)
         let lines = text.components(separatedBy: "\r\n")
         var headers: [String: String] = [:]
         for line in lines.dropFirst() {
             let parts = line.split(separator: ":", maxSplits: 1)
             if parts.count == 2 { headers[parts[0].lowercased()] = parts[1].trimmingCharacters(in: .whitespaces) }
         }
-        let request = Request(path: String(lines[0].split(separator: " ")[1]), headers: headers)
+        var body = received[(end?.upperBound ?? received.endIndex)...]
+        while body.count < Int(headers["content-length"] ?? "") ?? 0 {
+            let count = recv(client, &buffer, buffer.count, 0)
+            guard count > 0 else { return }
+            body.append(contentsOf: buffer[..<count])
+        }
+        let first = lines[0].split(separator: " ")
+        let request = Request(path: String(first[1]), headers: headers, method: String(first[0]), body: Data(body))
         lock.withLock { seen.append(request) }
         for step in answer(request) {
             switch step {
             case .wait(let time): usleep(UInt32(time / .microseconds(1)))
+            case .until(let isTrue): for _ in 0..<1000 where !isTrue() { usleep(10_000) }
             case .send(let data):
                 var rest = data[...]
                 while !rest.isEmpty {

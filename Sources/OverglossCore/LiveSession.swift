@@ -90,9 +90,9 @@ public actor LiveSession {
         self.recognizer = recognizer
         self.grouper = grouper
         self.resolver = resolver
-        self.router = router
+        self.router = router.onDevice
         self.cache = cache
-        self.preferences = preferences
+        self.preferences = Self.withoutCloud(preferences)
         self.words = words
         glossary = GlossaryIndex(preferences.glossary, target: preferences.target, words: words)
         self.log = log
@@ -235,16 +235,26 @@ public actor LiveSession {
 
     /// The user changed the order of the engines. What is translated already stays, and what failed gets another try.
     public func use(_ router: EngineRouter) {
-        self.router = router
+        self.router = router.onDevice
         if snapshot.blocks.contains(where: { $0.error != nil }) { retry() }
     }
 
     /// New settings: the text on the screen is translated again where they matter.
     public func use(_ preferences: LanguagePreferences) {
+        let preferences = Self.withoutCloud(preferences)
         guard preferences != self.preferences else { return }
         self.preferences = preferences
         glossary = GlossaryIndex(preferences.glossary, target: preferences.target, words: words)
         readAgain()
+    }
+
+    /// A live area never uses a cloud engine: it would send a stream of text and cost money. So what the user sets
+    /// for the cloud changes nothing here either.
+    private static func withoutCloud(_ preferences: LanguagePreferences) -> LanguagePreferences {
+        var preferences = preferences
+        preferences.staysOnMac = true
+        preferences.neverSend = []
+        return preferences
     }
 
     /// Reads everything once more, for example when the data for reading a language has arrived.

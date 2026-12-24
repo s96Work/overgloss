@@ -33,9 +33,9 @@ Text that cannot be selected cannot be pasted into a translator: images, video, 
 | F12 | Hold a key to peek at the original | Should | 3 |
 | F13 | Manual source-language override | Should | 2a |
 | F14 | Local AI engine, for languages Apple can't translate | Must | 2a |
-| F15 | Cloud engines with the user's own key | Could | 6 |
+| F15 | A cloud engine, Claude, with the user's own key. Off by default | Could | 6 |
 | F16 | Glossary: fixed translations for chosen terms. What it can do [depends on the engine](06-technical-design.md#glossary) | Could | 6 |
-| F17 | Never send these apps to the cloud (blocklist); needed with F15 | Could | 6 |
+| F17 | Never send these apps to the cloud (blocklist); part of F15 | Could | 6 |
 | F18 | Live mode for a fixed area | Could | 5 |
 | F19 | OCR for scripts Apple does not read, such as Bengali | Must | 2b |
 | F20 | History, off by default, text only, stored locally, with an expiry | Could | 6 |
@@ -44,6 +44,7 @@ Text that cannot be selected cannot be pasted into a translator: images, video, 
 ### Not doing
 
 - Speech or audio translation.
+- Azure, DeepL, Google, OpenAI or Gemini as engines, in this release.
 - Getting around copy protection. Protected video captures as black and stays that way.
 - A backend, accounts or usage analytics.
 - Typing translated text into other apps. That needs the Accessibility permission.

@@ -116,6 +116,7 @@ What differs from a one-shot translation:
 - There is no shortcut, and holding `⌥` does nothing: a panel that lets clicks through gets no keys.
 - Unread text brings no hint to add a language. A missing download for a ticked language is offered in the badge.
 - The glossary counts, and an entry changed meanwhile counts at once. Nothing goes into the history.
+- The cloud engine is never used, also while it is on.
 - *Never translate this app* and an app's source language count. *In a side panel* doesn't.
 - The badge shows a problem only when nothing can be translated, or when a language or the AI model is missing. An area without text is not a problem, and nor is a black one, because the bars beside a film are black too.
 
@@ -172,19 +173,38 @@ A new shortcut press in any state cancels the current job and starts again.
 | Downloaded file is wrong | "The downloaded file was damaged and has been deleted. Try again." | Try again |
 | The AI crashed, or its answer failed the checks twice | "The translation failed." for those blocks; the rest is shown | Try again |
 | No engine can read this language | "Overgloss can translate into this language but can't read it yet." | None |
-| Cloud: offline | "You're offline." | Translate on this Mac |
-| Cloud: key rejected | "Your Claude key was rejected." | Open Settings |
-| Cloud: rate limit | "Too many requests. Try again in 20 s." | Translate on this Mac |
-| Cloud: declined | "The provider declined this text." | Translate on this Mac |
+| Cloud: offline | "You’re offline, so Claude can’t be reached." | Translate on This Mac |
+| Cloud: key rejected (401) | "Your Claude key was rejected. It may have been deleted or have expired." | Open Settings |
+| Cloud: key without the right (403), or without the model (404) | "Your Claude key isn’t allowed to do this. Check its rights in the Claude Console." | Open Settings |
+| Cloud: refused request with Opus 5.6 (400) | "Anthropic didn’t accept this. With zero data retention, Claude Opus 5.6 isn’t available, but Claude Haiku 5.5 is. …" | Use Haiku 5.5 |
+| Cloud: no credit, or a spending limit | "Your Claude account has reached its spending limit. You can change it in the Claude Console." | Translate on This Mac |
+| Cloud: rate limit (429) | "Too many requests to Claude. Try again in 20 s." | Try Again |
+| Cloud: busy (529), broken (5xx), too slow | "Claude is very busy right now. Try again in a minute." | Try Again |
+| Cloud: declined | "Claude declined to translate this text." | Translate on This Mac |
+| Cloud: cut off | "Claude’s answer was cut off. Choose a smaller area." | Translate on This Mac |
+| Cloud: an answer that fails our checks | "A part of Claude’s answer looked wrong, so the original is shown." | Try Again |
+| Cloud: more than 10,000 characters | "This is too much text for one request (more than 10,000 characters). Nothing was sent. Choose a smaller area." | Translate on This Mac |
+| Cloud: macOS doesn't give us the key | "macOS didn’t let Overgloss read your Claude key. Try again and choose Allow, or enter the key again." | Try Again |
+| Cloud: turned off, another model, or the app put on the list before the text left | "The cloud settings changed, so this wasn’t sent." | Try Again |
+| Cloud: the same while Claude was answering | "The cloud settings changed, so this was stopped. Text that was already sent can’t be called back." | Try Again |
 
-Rows marked *Cloud* apply only if cloud engines are added after 1.0. Every cloud failure offers the Mac's own engine. None of them switches to another provider.
+Every cloud failure also offers *Translate on This Mac*, which then counts until the overlay closes. Nothing happens by itself, and no failure switches to another provider or model.
 
-## Turning on a cloud engine (after 1.0)
+## Turning on the cloud engine
 
-1. Settings, Engines, *Cloud (your own key)*. A panel states what is sent (recognised text), what is not (screenshots), how long the provider keeps it, and links to its policy.
-2. Paste a key. The app sends one fixed test sentence, never screen content.
-3. The menu bar icon and toolbar show a **cloud badge** for as long as a cloud engine is active.
-4. Password managers and Messages start on the blocklist. A capture that includes a blocklisted app stays on the Mac.
+1. Settings, *Engines*, *Cloud engine*, *Set Up…*. A sheet states what is sent (the text, never the picture), to whom, how long Anthropic keeps it, what it costs and what stays on the Mac, with a link to Anthropic's own page. What it says about keeping text changes with the chosen model.
+2. Choose the model: Claude Opus 5.6, or Claude Haiku 5.5, which is cheaper.
+3. Paste a key and tick *I want the text of areas I translate to be sent to Anthropic*. Without both, the button stays off.
+4. *Test Key and Turn On* sends one fixed test sentence, never screen content. Only a key that works is saved. The sheet shows the translated sentence.
+
+While it is on:
+
+- The menu bar icon has a small cloud, and the menu has *Send Text to Claude*, which switches to the Mac's own engines and back. They are used in the order chosen before: *Local AI for everything* stays that, also for live areas while the cloud is on.
+- The toolbar shows a **cloud badge**: *Claude · Sent to Anthropic*.
+- When a window of a listed app is in the area, all of it is translated on the Mac, and the toolbar says why: "Messages is in this area, so nothing was sent to the cloud. This was done on your Mac." *Never Send to the Cloud* in the toolbar's app menu adds an app. A notification or a widget in the area does the same: "A notification or a widget is in this area, …"
+- Turning it off, choosing another model or adding an app counts at once, also for a capture that is just being read. What Claude is answering at that moment is ended; only a change of model lets it finish.
+- A live area is never sent. It uses the Mac's own engines, and Settings says so.
+- Settings, *Engines* shows the model, how much was sent this month with an estimate of the cost, and the list of apps. *Remove and Turn Off…* deletes the key.
 
 ## Settings
 
@@ -192,11 +212,11 @@ Rows marked *Cloud* apply only if cloud engines are added after 1.0. Every cloud
 |---|---|
 | General | Start at login, new-version check, app language |
 | Languages | Target, languages I read, support level of each, downloads, per-app choices |
-| Engines | Automatic (Apple, or local AI where Apple lacks the pair) or AI for everything. For each model: download, pause, resume, remove, size, speed on this Mac, and which one is used |
+| Engines | Automatic (Apple, or local AI where Apple lacks the pair) or AI for everything. For each model: download, pause, resume, remove, size, speed on this Mac, and which one is used. The [cloud engine](#turning-on-the-cloud-engine): set up, model, key, what was sent this month, apps never sent |
 | Glossary | The user's own translations: search, add, edit, remove, import, export |
 | Overlay | In place or side panel; the rules for single apps, each with *Remove* |
 | Shortcuts | Area, display, window |
-| Privacy | What stays on the Mac, forget what is in memory; history: on or off, days, show, delete all; cloud controls after 1.0 |
+| Privacy | What stays on the Mac, forget what is in memory; history: on or off, days, show, delete all |
 | About | Version, licences, copy diagnostics (shown before copying) |
 
 ## Accessibility

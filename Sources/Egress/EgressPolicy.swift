@@ -7,6 +7,9 @@ public struct EgressPolicy: Sendable {
     let hosts: Set<String>
     /// Where a download may be redirected to. Matched from a dot, so "evil-hf.co" doesn't pass for ".hf.co".
     let downloadSuffixes: [String]
+    /// Where something may be sent: these paths and no others. A policy with any allows nothing else, so the
+    /// model downloads can't reach the cloud's host, and the cloud engine can't fetch.
+    let postPaths: Set<String>
     /// "https", except in tests, which talk to a server on the same machine.
     let scheme: String
 
@@ -15,19 +18,28 @@ public struct EgressPolicy: Sendable {
     public static let models = EgressPolicy(
         hosts: ["huggingface.co", "raw.githubusercontent.com"], downloadSuffixes: [".hf.co", ".huggingface.co"])
 
-    init(hosts: Set<String>, downloadSuffixes: [String], scheme: String = "https") {
+    /// The optional cloud engine: one host and one path. Used only by `CloudGateway`.
+    public static let anthropic = EgressPolicy(hosts: ["api.anthropic.com"], downloadSuffixes: [], postPaths: ["/v1/messages"])
+
+    init(hosts: Set<String>, downloadSuffixes: [String], postPaths: Set<String> = [], scheme: String = "https") {
         self.hosts = hosts
         self.downloadSuffixes = downloadSuffixes
+        self.postPaths = postPaths
         self.scheme = scheme
     }
 
     func allows(_ url: URL) -> Bool {
-        guard isClean(url), let host = Self.host(url) else { return false }
+        guard postPaths.isEmpty, isClean(url), let host = Self.host(url) else { return false }
         return hosts.contains(host)
     }
 
+    func allowsPost(_ url: URL) -> Bool {
+        guard isClean(url), url.query == nil, url.fragment == nil, let host = Self.host(url) else { return false }
+        return hosts.contains(host) && postPaths.contains(url.path(percentEncoded: true))
+    }
+
     func allowsDownloadRedirect(to url: URL) -> Bool {
-        guard isClean(url), let host = Self.host(url) else { return false }
+        guard postPaths.isEmpty, isClean(url), let host = Self.host(url) else { return false }
         return hosts.contains(host) || downloadSuffixes.contains { host.hasSuffix($0) }
     }
 
@@ -60,6 +72,8 @@ public enum EgressError: Error, Sendable, Equatable {
     case inUse
     case tooLarge
     case cancelled
+    /// Whoever asked for the request took it back before it went out.
+    case withdrawn
 
     public var logCode: String {
         switch self {
@@ -74,6 +88,7 @@ public enum EgressError: Error, Sendable, Equatable {
         case .inUse: "egress.in-use"
         case .tooLarge: "egress.large"
         case .cancelled: "egress.cancelled"
+        case .withdrawn: "egress.withdrawn"
         }
     }
 }

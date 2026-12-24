@@ -27,12 +27,19 @@ public struct LanguagePreferences: Sendable, Equatable {
     public var appRules: [AppRule]
     /// The user's own fixed translations.
     public var glossary: Glossary
+    /// Apps whose text no cloud engine gets.
+    public var neverSend: [String]
+    /// For this capture the user wants the Mac's own engines.
+    public var staysOnMac = false
 
-    public init(target: LanguageTag, reads: [LanguageTag] = [], appRules: [AppRule] = [], glossary: Glossary = Glossary()) {
+    public init(
+        target: LanguageTag, reads: [LanguageTag] = [], appRules: [AppRule] = [], glossary: Glossary = Glossary(), neverSend: [String] = CloudSettings.neverSendAtFirst
+    ) {
         self.target = target
         self.reads = reads
         self.appRules = appRules
         self.glossary = glossary
+        self.neverSend = neverSend
     }
 }
 

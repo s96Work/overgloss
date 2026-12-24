@@ -29,7 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         model.showHistory = { [weak self] in self?.windows.showHistory() }
         model.registerShortcuts()
-        Task { await model.refresh() }
+        Task {
+            await model.refresh()
+            if model.settings.usesCloud { await model.cloud.readKeyEarly() }
+        }
         if model.settings.setupStep != .done { windows.showSetup() }
     }
 

@@ -7,6 +7,8 @@ public struct EngineID: Hashable, Sendable, Codable, RawRepresentable {
     public static let apple = EngineID(rawValue: "apple")
     /// The local AI, from phase 2a on.
     public static let hyMT3 = EngineID(rawValue: "hy-mt3")
+    /// Claude, with the user's own key. Used only when they chose it.
+    public static let claude = EngineID(rawValue: "claude")
     /// Not an engine: the user's own glossary answered.
     public static let glossary = EngineID(rawValue: "glossary")
 
@@ -14,6 +16,7 @@ public struct EngineID: Hashable, Sendable, Codable, RawRepresentable {
         switch self {
         case .apple: "Apple Translation"
         case .hyMT3: "Hy-MT3"
+        case .claude: "Claude"
         case .glossary: "Your Glossary"
         default: rawValue
         }
@@ -52,11 +55,14 @@ public struct TranslationJob: Sendable {
     public let source: LanguageTag?
     public let target: LanguageTag
     public let segments: [TranslationSegment]
+    /// Whose windows the text comes from. A cloud engine sends nothing without it.
+    public let seen: ScreenApps?
 
-    public init(source: LanguageTag?, target: LanguageTag, segments: [TranslationSegment]) {
+    public init(source: LanguageTag?, target: LanguageTag, segments: [TranslationSegment], seen: ScreenApps? = nil) {
         self.source = source
         self.target = target
         self.segments = segments
+        self.seen = seen
     }
 }
 
@@ -119,6 +125,10 @@ public struct EngineRouter: Sendable {
     public init(order: [any TranslationEngine], selectedCloudEngine: EngineID? = nil) {
         engines = order.filter { $0.privacy == .onDevice || $0.id == selectedCloudEngine }
     }
+
+    /// Without any cloud engine: for captures that stay on the Mac, and for live mode.
+    public var onDevice: EngineRouter { EngineRouter(order: engines) }
+    public var hasCloudEngine: Bool { engines.contains { $0.privacy != .onDevice } }
 
     public func engine(_ id: EngineID) -> (any TranslationEngine)? { engines.first { $0.id == id } }
 

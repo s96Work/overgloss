@@ -35,7 +35,7 @@ struct PrivacyTests {
     @Test("20: nothing that sees text can even reach the network code")
     func imports() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        for module in ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "LlamaNative", "LlamaRuntime", "Helper", "OCRTesseract", "TesseractRuntime", "TesseractNative"] {
+        for module in ["OverglossCore", "OverglossMac", "EngineApple", "EngineCloud", "EngineLlama", "HelperCore", "LlamaNative", "LlamaRuntime", "Helper", "OCRTesseract", "TesseractRuntime", "TesseractNative"] {
             let folder = root.appendingPathComponent("Sources/\(module)")
             let files = try #require(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }
             #expect(files.contains { ["swift", "cpp"].contains($0.pathExtension) })
@@ -45,14 +45,14 @@ struct PrivacyTests {
         }
     }
 
-    @Test("20: in the app itself, only the files that manage downloads use the network code")
+    @Test("20: in the app itself, only the files that manage downloads and the bridge to the cloud engine use the network code")
     func onlyModels() throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/OverglossApp")
         let users = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter {
             try $0.pathExtension == "swift" && String(contentsOf: $0, encoding: .utf8).contains("import Egress")
         }
-        #expect(users.map(\.lastPathComponent).sorted() == ["LocalAI.swift", "ReadingLibrary.swift"])
+        #expect(users.map(\.lastPathComponent).sorted() == ["CloudAccess.swift", "LocalAI.swift", "ReadingLibrary.swift"])
         for user in users {
             let code = try String(contentsOf: user, encoding: .utf8)
             for word in ["JobSnapshot", "TranslationSegment", "TextBlock", "CapturedImage", "GrayImage", "TextLine"] {

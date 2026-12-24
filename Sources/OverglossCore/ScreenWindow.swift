@@ -15,13 +15,16 @@ public struct ScreenWindow: Sendable, Equatable, Identifiable {
     public let isNormal: Bool
     /// Not the menu bar and the like, whose text can be read but which nobody would call a window.
     public let canBePicked: Bool
+    /// The menu bar, an icon in it, or something macOS itself draws. It holds no app's content.
+    public let isSystem: Bool
 
-    public init(id: UInt32, frame: CGRect, app: String?, isNormal: Bool = true, canBePicked: Bool = true) {
+    public init(id: UInt32, frame: CGRect, app: String?, isNormal: Bool = true, canBePicked: Bool = true, isSystem: Bool = false) {
         self.id = id
         self.frame = frame
         self.app = app
         self.isNormal = isNormal
         self.canBePicked = canBePicked
+        self.isSystem = isSystem
     }
 }
 
@@ -79,10 +82,13 @@ public struct AppArea: Sendable, Equatable {
     /// In the picture's pixels.
     public let frame: CGRect
     public let app: String?
+    /// See `ScreenWindow.isSystem`.
+    public let isSystem: Bool
 
-    public init(frame: CGRect, app: String?) {
+    public init(frame: CGRect, app: String?, isSystem: Bool = false) {
         self.frame = frame
         self.app = app
+        self.isSystem = isSystem
     }
 }
 

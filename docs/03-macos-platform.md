@@ -13,7 +13,7 @@
 | Start at login | `SMAppService.mainApp` | No [T] |
 | Tell the user about a new version | One request to our release feed | No |
 | Automatic updates | Sparkle | **In practice yes**: see below |
-| Store API keys (cloud, after 1.0) | Login keychain | No [T] |
+| Store the key for the cloud engine | [Login keychain](06-technical-design.md#the-key) | No |
 | Private Cloud Compute | | **Yes**: ruled out |
 | Persistent capture without re-prompts | Entitlement meant for VNC apps, granted by Apple [P] | **Yes**: ruled out |
 | Open without a Gatekeeper warning | Developer ID and notarization [P] | **Yes**: see below |

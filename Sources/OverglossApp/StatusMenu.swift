@@ -25,20 +25,29 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         self.actions = actions
         super.init()
         showIcon()
+        model.engineChanged = { [weak self] in self?.showIcon() }
         live.changed = { [weak self] in self?.showIcon() }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
     }
 
-    /// Filled while live mode follows an area.
+    /// Filled while live mode follows an area, and with a small cloud for as long as text goes there.
     private func showIcon() {
-        let words = !live.isRunning ? "Overgloss" : live.isPaused ? "Overgloss, live area paused" : "Overgloss, live area on"
+        let area = !live.isRunning ? "" : live.isPaused ? ", live area paused" : ", live area on"
+        let words = "Overgloss\(area)" + (model.settings.usesCloud ? ", text goes to Claude in the cloud" : "")
         let image = NSImage(
             systemSymbolName: live.isRunning ? "character.bubble.fill" : "character.bubble", accessibilityDescription: words)
         image?.isTemplate = true
-        item.button?.image = image
+        if model.settings.usesCloud, let image {
+            item.length = NSStatusItem.variableLength
+            item.button?.image = CloudBadge.menuBarIcon(image)
+        } else {
+            item.length = NSStatusItem.squareLength
+            item.button?.image = image
+        }
         item.button?.toolTip = words
+        item.button?.setAccessibilityLabel(words)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -59,6 +68,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(targetMenu())
+        if model.settings.cloud.isOn {
+            let cloud = entry("Send Text to Claude", #selector(toggleCloud), nil)
+            cloud.state = model.settings.usesCloud ? .on : .off
+            menu.addItem(cloud)
+        }
         menu.addItem(.separator())
         if model.settings.history.isOn || model.history.hasEntries {
             menu.addItem(entry("History…", #selector(openHistory), nil))
@@ -122,6 +136,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func stopLive() { live.stop() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openSetup() { actions.openSetup() }
+    /// Back to the Mac's own engines with one click, and to the cloud again.
+    @objc private func toggleCloud() { model.settings.toggleCloud() }
     @objc private func chooseTarget(_ sender: NSMenuItem) {
         guard let code = sender.representedObject as? String else { return }
         model.settings.target = LanguageTag(bcp47: code)

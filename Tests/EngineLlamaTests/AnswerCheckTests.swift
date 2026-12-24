@@ -1,7 +1,7 @@
-import OverglossCore
 import Testing
 
 @testable import EngineLlama
+@testable import OverglossCore
 
 @Suite("Local AI: answer checks")
 struct AnswerCheckTests {

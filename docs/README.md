@@ -2,18 +2,18 @@
 
 > **Overgloss** (working name) translates whatever is on your screen. Press a shortcut, pick an area, a window or the whole display, and the translation appears on top of the original text. It detects the source language; you choose the target. For scripts Apple can't read, you also tick the languages you read, once.
 
-Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts), 3 (better overlay) and 5 (live mode) are written, and the first part of phase 6 (glossary, history, read aloud); see the status of [phase 1](08-implementation-plan.md#status-of-phase-1), [2a](08-implementation-plan.md#status-of-phase-2a), [2b](08-implementation-plan.md#status-of-phase-2b), [3](08-implementation-plan.md#status-of-phase-3), [5](08-implementation-plan.md#status-of-phase-5) and [6](08-implementation-plan.md#status-of-phase-6). Research date: 22 December 2026.
+Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts), 3 (better overlay) and 5 (live mode) are written, and phase 6 (glossary, history, read aloud, cloud engine); see the status of [phase 1](08-implementation-plan.md#status-of-phase-1), [2a](08-implementation-plan.md#status-of-phase-2a), [2b](08-implementation-plan.md#status-of-phase-2b), [3](08-implementation-plan.md#status-of-phase-3), [5](08-implementation-plan.md#status-of-phase-5) and [6](08-implementation-plan.md#status-of-phase-6). Research date: 22 December 2026.
 
 ## The plan in one page
 
 | Question | Decision | Why |
 |---|---|---|
 | First platform | macOS 26 or later, Apple silicon, native Swift | macOS 26 is the first release where Apple's translation engine can be called without a UI view. Capture, OCR and overlays are OS-specific on every platform anyway. |
-| How we read the screen | ScreenCaptureKit, then Apple Vision OCR, on the device | No screenshot has to leave the Mac. |
+| How we read the screen | ScreenCaptureKit, then Apple Vision OCR, on the device | No screenshot ever leaves the Mac. |
 | Default translation | **Apple Translation**, on the device | Free, fast, private, no key. 25 languages on macOS 27, 20 on 26.7. Bengali is not one of them. |
 | More languages: translating | **Hy-MT3** running locally through llama.cpp, used when Apple lacks the language. The 7B where the Mac is fast enough, otherwise the 1.8B | Apache 2.0, 102 languages including Bengali. In its maker's tests the 7B scores close to Claude Opus 5.5. |
 | More languages: reading | **Tesseract**, for scripts Apple can't read | Apache 2.0, small models. 13 languages that Apple can’t read pass all our gates on drawn Mac screens, 8 more are usable ([S7](spikes/S7.md)). |
-| Cloud translation | Not in 1.0. Possible later with the user's own key | The on-device engines cover the goal. The analysis is kept for later. |
+| Cloud translation | Claude, with the user's own key. Off by default, text only, never a fallback | The on-device engines cover the goal, so the app is complete without it. Azure, DeepL and others are not in this release. |
 | Live mode | In 1.0, for one area at a time | Subtitles and chats change faster than anyone can press a shortcut. It waited only so that it wouldn't delay the rest. |
 | Backend server | None | Nothing for us to store, leak or pay for. |
 | Permission needed | Screen Recording only | No Accessibility, no Full Disk Access. |
@@ -40,7 +40,8 @@ Status: phases 1, 2a (translating with a local AI), 2b (reading more scripts), 3
 ## Decisions made
 
 - **Korean is the first language**, tested with English in both directions. Apple translates it, so phase 1b is already useful without the AI model.
-- **Apple Translation is the default engine, and we support as many more languages as we can.** Extra languages moved from the last phase to phase 2, and cloud engines moved out of 1.0.
+- **Apple Translation is the default engine, and we support as many more languages as we can.** Extra languages moved from the last phase to phase 2, and cloud engines moved to phase 6.
+- **Claude Opus 5.6 is the cloud model, and Claude Haiku 5.5 the cheaper choice.** No other cloud service in this release.
 - **Open source, because of privacy.** An app that reads the screen should let anyone check what it does. Licence: [MIT](../LICENSE). What we publish so people can check is in the [architecture](04-architecture.md#privacy-anyone-can-check).
 - **macOS 26 or later on Apple silicon.**
 - **Testing assumes one Mac with 16 GB of memory.** Checks that need other hardware use a virtual Mac or a volunteer ([details](08-implementation-plan.md#testing-with-one-mac)).

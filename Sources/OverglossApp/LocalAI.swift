@@ -194,7 +194,8 @@ extension DownloadProblem {
             return
         }
         switch error {
-        case .cancelled: return nil
+        // Only a request to the cloud engine can be withdrawn.
+        case .cancelled, .withdrawn: return nil
         case .notEnoughSpace(let needed, let free): self = .notEnoughSpace(needed: needed, free: free)
         case .wrongSize, .wrongChecksum: self = .damaged
         case .badStatus, .hostNotAllowed, .tooLarge: self = .serverRefused

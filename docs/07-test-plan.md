@@ -140,6 +140,57 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 92. A live area uses the glossary: an entry answers a whole text, the engine gets the terms inside a sentence, and a name to keep stays. An entry that is added, changed or removed counts at once.
 93. Nothing of a live area reaches the history, also while the history is on.
 
+**The cloud engine** (Linux: a stand-in for the service, and a small server on this computer)
+
+62. Emails, phone and card numbers, keys and passwords after a word are replaced and put back. Other numbers stay.
+63. A block whose marker got lost, or came twice, isn't used. The others are.
+64. A capture with a window of a listed app stays on the Mac, also when it is covered. Password managers always.
+65. So does one with an unknown window, or without a list of windows.
+66. The month's count adds up for each model, starts again with a new month, and gives the cost from the price list.
+67. Off by default. Damaged or old settings never turn it on.
+68. It is used only when turned on and selected, and the result says who got the text.
+69. After a failure no other engine is asked. What was already shown goes back to the original.
+70. Every failure has a message, a next step and a code, and no text of the service in it.
+71. The request is exactly what the technical design says.
+72. No secret and no app or window name is in the request, the log or an error.
+73. Blocks are shown as they arrive. Unknown and repeated ids are dropped, missing ones fail, and `AnswerCheck` looks at each.
+74. Only `end_turn` counts. A refusal, a cut-off, a broken answer or one that stops half way does not.
+75. 400, 401, 402, 403, 404, 429, 5xx, 529, offline, too slow and no key each give their own failure.
+76. One repeat at most, only when the service is busy, and only for a short wait.
+77. Too much text is refused before anything is sent. A cancelled request still counts.
+78. Trying a key sends the fixed test sentence and nothing else.
+79. The key never shows: printed, dumped, mirrored or in an error. Other keys and admin keys are refused.
+80. The policy for Claude allows one host, one path, one method, and only TLS.
+81. The headers are the documented ones. No cookies, cache or system proxy.
+82. A redirect is refused, so the key goes nowhere else.
+83. Answers arrive in parts. Too slow, too large and cancelled ones end.
+84. From a text block to its translation over a real connection on this computer.
+
+**The cloud engine on a Mac** (with a stand-in for the service)
+
+85. The key is in the login keychain under its own name, and gone when removed. The signed, sandboxed app can do the same (`--self-test`).
+86. Only a key that works is stored. Removing it, also in Keychain Access, turns the engine off.
+87. A capture goes to Claude; the router for live mode never does. Messages, a password manager or an unknown window keep it on the Mac.
+88. The menu bar doesn't count as an unknown window.
+89. Pictures of consent, settings, badge and failures.
+
+**What the independent test of the cloud engine added** (110 to 117 on Linux, the rest on a Mac)
+
+110. Off, another model or a newly listed app holds for every request that hasn't left, down to the gateway; off and a listed app also end a running one, connection included. Without knowing whose text it is, the engine sends nothing.
+111. The repeat looks at the rules and the key again. When it can't be sent, the message is that of the first request, which did go out.
+112. A notification or a widget keeps the capture on the Mac, also inside a sheet over the whole display. Nothing but the guard looks at such a sheet. Notification Center's bundle identifier is checked against the one macOS has. A real banner isn't tested: none appeared on GitHub's Mac when a test asked for one.
+113. A listed app is found with other capitals and with its helpers. An empty name counts as unknown.
+114. Turning the cloud off, in the menu or for good, brings back the engine from before, also after a restart. Live mode keeps that order all the time.
+115. Redaction is [measured](#redaction-measured) on four sets of made-up secrets, and is quick with awkward text.
+116. A secret is found when its word or its first half is in the block before.
+117. Edited or older settings turn nothing on: Opus 5.6 without agreement to its retention, an unknown model, an older consent.
+118. In the app, a setting holds the moment it is changed, also for an engine from before, and a key deleted elsewhere isn't used from memory.
+119. Sheets over a whole display and widgets reach the guard, and a window that came while the picture was taken does too.
+
+**The cloud engine and live mode** (Linux, and the app's own session on a Mac)
+
+94. A live area is translated on the Mac and nothing of it is sent, even when its session is given a router with the cloud engine selected. Turning the cloud engine on or off, or changing its list of apps, leaves the area as it is.
+
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
     let apple = FakeEngine(id: .apple, privacy: .onDevice, support: .needsDownload)
@@ -171,7 +222,20 @@ One suite, run against every engine including the fake:
 - After a cancelled job, the next job on the same pair works.
 - Errors map to the right `OverglossError`.
 
-Cloud engines, if added, run against a local fake server with recorded responses: success, 401, 429 with `retry-after`, 500, timeout, malformed JSON, missing block, unknown ID, refusal, cut-off output.
+The cloud engine runs against stand-ins that answer with the shapes in Anthropic's documentation: success, 401, 429 with `retry-after`, 500, timeout, malformed JSON, missing block, unknown ID, refusal, cut-off output. **No answer was recorded from the real service, and no test calls it. A real key was never used**, so how good, fast and expensive it really is, nobody has measured. Every fake key is put together in code, so that no scanner takes it for a real one.
+
+## Redaction, measured
+
+Four sets of made-up secrets in English, Korean and some other languages, across line ends and with reading mistakes, and four sets of ordinary text with numbers in it (test 115). The first two were written before the rules were changed, the third when they were done, and then the rules were improved with it. **The last was written after that and changed nothing, so it is the one to believe.**
+
+| Set | Before | Now | Ordinary texts touched now |
+|---|---|---|---|
+| Known | 22 of 69 | 69 of 69 | 0 of 51 |
+| Unseen | 15 of 52 | 50 of 52 | 0 of 50 |
+| Later | 8 of 32 | 30 of 32 | 1 of 32 |
+| **Last** | 7 of 32 | **22 of 32** | 0 of 30 |
+
+One person wrote rules and sets, so real screens will be worse. What still gets through: passwords without a word in front, or only of letters; numbers without groups and without a word; words for "password" we don't have; short codes in a list.
 
 ## Fixtures
 
@@ -244,8 +308,8 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 
 ## Privacy checks
 
-- CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. A search can always be fooled, so the real guard is the sandbox: the helper, which runs the AI, has no network right. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-sandbox.sh` signs a tiny program that tries to connect with the helper's rights (must be blocked) and with the app's (must be allowed). It also asks the helper from another program (must be refused), and `scripts/test-local-ai.sh` checks that the running helper is in a sandbox and has no socket.
-- Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. This can't show what macOS itself sends.
+- CI fails if network code appears outside the gateway. `scripts/check-network.sh` searches the source for network calls, for everything that loads an address (`contentsOf:`, `byReferencing:`, players and image sources), and for ways around it: other programs, scripts, classes looked up by name. `scripts/test-network-check.sh` proves it with over 40 examples; add one when you find a new way out. `api.anthropic.com` may appear only in `CloudGateway.swift`, and `CloudGateway` be used only in `CloudAccess.swift`. A search can always be fooled, so the real guard is the sandbox: the helper, which runs the AI, has no network right. Then check the **built** app: imported symbols, linked libraries and entitlements, and that the helper has no network right and no network calls. `scripts/test-sandbox.sh` signs a tiny program that tries to connect with the helper's rights (must be blocked) and with the app's (must be allowed). It also asks the helper from another program (must be refused), and `scripts/test-local-ai.sh` checks that the running helper is in a sandbox and has no socket.
+- Before each release, run a full on-device session with a network monitor attached. Expected result: no connections from the app or its helper. Then turn the cloud engine on: only `api.anthropic.com`, and only while an area is translated. This can't show what macOS itself sends.
 - After a test run with the history off, search logs, crash reports, temporary folders and the app's folders for the fixture's text, **what OCR read** and **the translation**. Expected: none.
 - Copied text is marked for this Mac only.
 
@@ -264,5 +328,9 @@ Measured on one named reference Mac, as the median and 95th percentile of 30 run
 - [ ] Protected video shows the right message
 - [ ] Turn the history on, translate, quit, reopen: the entry is there. `ls -le@` shows mode 0600; `tmutil isexcluded` says excluded; Spotlight doesn't find its text. Turn it off and choose *Delete All*: the folder is gone
 - [ ] Read a Korean and an English block aloud, stop with `⌘R` and with `Esc`; try a language without a voice and follow the message
+- [ ] Cloud engine with a real key, made for this test and deleted after it, with a low spending limit: turn it on, translate a dialog, compare effort `low` with `medium`, look at the count, and compare it with the Claude Console
+- [ ] The same with a wrong key, with Wi-Fi off, and with an account that has zero data retention
+- [ ] A window of Messages or a password manager in the area, in front and covered; a notification of Messages over another app, and a widget on the desktop: do they stay on the Mac?
+- [ ] After an update the key can still be read; note whether macOS asks. Remove the key: gone from Keychain Access, and the engine is off
 - [ ] Import and export a glossary, and open the export in Excel or Numbers
 - [ ] Newest macOS release and the oldest supported one

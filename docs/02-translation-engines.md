@@ -8,7 +8,7 @@ Apple Translation wherever it supports the language pair, and Hy-MT3 where it do
 |---|---|---|---|
 | **1. On-device** | Apple Translation | No | **Yes** |
 | **2. On-device AI** | Hy-MT3 7B where the Mac is fast enough, otherwise 1.8B | No, after the model download | Used when Apple lacks the pair; offered as a download |
-| **3. Cloud, own key** | Claude; Azure Translator as the classic option | Yes, recognised text only | **Not in 1.0** |
+| **3. Cloud, own key** | Claude Opus 5.6, or Haiku 5.5 | Yes, recognised text only | **Off** |
 
 ## What we compared on
 
@@ -88,16 +88,16 @@ The model comes from a Chinese company. It runs in a helper process with no netw
 
 **llama.cpp.** Tencent publishes official GGUF files for it, and its source lists Hunyuan architectures. [P] We build it as a static library, because our self-signed app is not expected to load its ready-made XCFramework ([why](03-macos-platform.md#what-breaks-and-what-we-do)). The model list we checked in MLX Swift LM has no Hunyuan entry. [P]
 
-## Cloud options (after 1.0)
+## Cloud options
 
-Not planned for 1.0. This analysis is kept so the decision can be reopened with the facts at hand.
+This release has one: Claude, with the user's own key. **Azure, DeepL, Google, OpenAI and Gemini are not in it.** Their analysis is kept so the decision can be reopened with the facts at hand.
 
 ### Privacy
 
 | Service | Kept by default | Used for training? | Notes |
 |---|---|---|---|
 | **Azure Translator** | Not stored for text translation ("No-Trace") [S, from Microsoft Learn] | No [S] | Strongest default among classic APIs |
-| **Claude API** | Deleted within 30 days [S] | Not without permission [S] | Zero data retention by agreement with sales. Opus 5.6 and Fable need 30-day retention; **Opus 5.5, Sonnet and Haiku are not on that list** [P] |
+| **Claude API** | Opus 5.6: 30 days, required for this model [P]. Haiku 5.5: the page says "not retained by default", and also that an ordinary organisation has "standard data retention (30-day retention)" for every model [P]. We tell users to count on 30 days | Not without permission [P] | Kept longer where the law requires it, and up to 2 years when text is flagged as misuse [P]. An organisation with zero data retention can't use Opus 5.6 unless Anthropic has approved it [P] |
 | **Google Cloud Translation** | Used only to provide the service [S, from Google's FAQ] | No [S] | The free website has different terms |
 | **DeepL paid** | Deleted after the request [S] | No [S] | Plans changed in 2026; read the current terms |
 | **DeepL free** | May be kept indefinitely [S] | **Yes** [S] | **Do not use**. DeepL's own docs say free and paid plans may handle data differently [P] |
@@ -116,7 +116,7 @@ Rule: **never offer a tier that trains on user text.** If a key's tier cannot be
 
 ### Cost of one capture
 
-Example: 2,000 characters. For Claude we assume 1,000 input and 1,000 output tokens, including instructions, JSON and light thinking. **Estimates, not measurements**; non-Latin scripts use more tokens.
+Example: 2,000 characters. For Claude we assume 1,000 input and 1,000 output tokens, including instructions, JSON and light thinking. **Estimates, not measurements**: we have never called the real service; non-Latin scripts use more tokens.
 
 | Engine | List price | Per capture |
 |---|---|---|
@@ -132,17 +132,18 @@ Example: 2,000 characters. For Claude we assume 1,000 input and 1,000 output tok
 
 - **Claude Opus 5.6** as the quality choice, by the owner's decision. It costs the same as Opus 5.5 but requires 30-day data retention, which Opus 5.5 does not. The app must say so before the engine is turned on.
 - **Claude Haiku 5.5** as the fast, cheap choice. At these prices it costs less than the classic translation APIs.
-- **Azure Translator** for people who want text not stored, with no agreement to negotiate.
-- OpenAI and Gemini can follow behind the same interface.
+- Later, perhaps: **Azure Translator** for people who want text not stored, with no agreement to negotiate. OpenAI and Gemini could follow behind the same interface.
 
-Anthropic publishes a [Swift package](https://github.com/anthropics/ClaudeForFoundationModels), but it is in beta and needs macOS 27. [P] We support macOS 26, so we call the HTTP API directly and can revisit later.
+Anthropic publishes a [Swift package](https://github.com/anthropics/ClaudeForFoundationModels), but it is in beta and needs macOS 27. [P] We support macOS 26, so we call the HTTP API directly, through our own gateway, and can revisit later.
 
 ## Rules for every cloud engine
 
 1. Send recognised text, never the image. Reading the image directly would be a separate opt-in per use.
 2. The user supplies the key. It lives in the Keychain and is never logged.
-3. On failure, offer the on-device result. Never retry with a different cloud provider.
+3. On failure, offer the on-device result, and wait for the user to choose it. Never retry with a different provider or model: we don't use Anthropic's server-side fallback either.
 4. Give the model no tools, and accept only a fixed JSON shape. Text on screen can contain instructions aimed at the AI; it can then only affect the translated text, though misleading text over another app is still a risk.
+5. Say what is sent, to whom, how long it is kept and what it costs, before the engine can be turned on.
+6. A live area never uses it. It would send a stream of text and cost money.
 
 ## Sources
 

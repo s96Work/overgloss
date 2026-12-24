@@ -18,12 +18,15 @@ var targets: [Target] = [
     .target(name: "OverglossTestSupport", dependencies: ["OverglossCore"]),
     // The only code that may use the network.
     .target(name: "Egress"),
-    .testTarget(name: "EgressTests", dependencies: ["Egress"]),
+    .testTarget(name: "EgressTests", dependencies: ["Egress", "EngineCloud", "OverglossTestSupport"]),
     // What the app and its helper process say to each other, and the helper's work without the model.
     .target(name: "HelperCore"),
     // Reads what Vision can't. The app's side: language data, and the lines that go to the helper.
     .target(name: "OCRTesseract", dependencies: ["OverglossCore", "HelperCore"]),
     .target(name: "EngineLlama", dependencies: ["OverglossCore", "HelperCore"]),
+    // Claude, with the user's own key. It builds requests and reads answers; the app gives it the way out.
+    .target(name: "EngineCloud", dependencies: ["OverglossCore"]),
+    .testTarget(name: "EngineCloudTests", dependencies: ["EngineCloud", "OverglossTestSupport"]),
     .testTarget(
         name: "EngineLlamaTests",
         dependencies: ["EngineLlama", "Egress", "OverglossTestSupport"] + (hasLlama ? ["LlamaRuntime"] : [])),
@@ -53,14 +56,14 @@ targets += [
     .target(name: "OverglossMac", dependencies: ["OverglossCore"]),
     .executableTarget(
         name: "OverglossApp",
-        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "Egress", "OCRTesseract"]),
+        dependencies: ["OverglossCore", "OverglossMac", "EngineApple", "EngineCloud", "EngineLlama", "HelperCore", "Egress", "OCRTesseract"]),
     // Shows subtitles for the tests of live mode. Not part of the app.
     .executableTarget(name: "SubtitlePlayer", path: "Tests/SubtitlePlayer"),
     .testTarget(
         name: "MacTests",
         dependencies: [
             "SubtitlePlayer",
-            "OverglossCore", "OverglossMac", "EngineApple", "EngineLlama", "HelperCore", "OverglossApp",
+            "OverglossCore", "OverglossMac", "EngineApple", "EngineCloud", "EngineLlama", "HelperCore", "OverglossApp",
             "OCRTesseract", "OverglossTestSupport",
         ],
         exclude: ["Approved"]),

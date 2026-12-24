@@ -30,7 +30,35 @@ enum SelfTest {
                 "\(sample.language.bcp47) to \(target.bcp47): lines \(read) of \(sample.lines.count), blocks \(blocks.count), "
                     + "translated \(blocks.count { $0.translation != nil }), problem \(last?.problem?.logCode ?? "none")")
         }
+        if await !keychain() { passed = false }
         print(passed ? "self-test passed" : "self-test FAILED")
         return passed
+    }
+
+    /// Whether the signed, sandboxed app may keep a key: a throwaway one, under a name of its own. macOS never asks
+    /// about an item the app has just made; if it did, nobody would answer here, so there is a time limit.
+    private static func keychain() async -> Bool {
+        let store = KeychainStore(service: "app.overgloss.mac.self-test")
+        let letters = "sk-" + "ant-" + "self-test-" + String(repeating: "x", count: 20)
+        let (results, output) = AsyncStream.makeStream(of: String.self)
+        Task.detached {
+            do {
+                try store.save(CloudKey(pasted: letters))
+                let isSame = try store.read()?.use { $0 == letters } == true
+                try store.remove()
+                output.yield(isSame && !store.hasKey() ? "works" : "lost the key")
+            } catch { output.yield("refused") }
+        }
+        Task.detached {
+            try? await Task.sleep(for: .seconds(20))
+            output.yield("no answer")
+        }
+        var result = "no answer"
+        for await first in results {
+            result = first
+            break
+        }
+        print("keychain: \(result)")
+        return result == "works"
     }
 }

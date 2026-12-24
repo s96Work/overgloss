@@ -7,7 +7,10 @@ import SwiftUI
 @MainActor
 enum AppNames {
     static func name(of app: String) -> String {
-        guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else { return app }
+        guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else {
+            // On the list from the start, so it needs a name also where it isn't installed.
+            return app == "com.apple.MobileSMS" ? "Messages" : app
+        }
         let name = FileManager.default.displayName(atPath: place.path)
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
@@ -47,6 +50,10 @@ final class AppRuleModel {
     private(set) var rule: AppRule?
     /// Only then is it worth a line in the menu.
     var isHistoryOn = false
+    /// Only then can it be kept from the cloud.
+    var isCloudOn = false
+    var isNeverSent = false
+    @ObservationIgnored var setNeverSent: (String, Bool) -> Void = { _, _ in }
     @ObservationIgnored var change: (String, (inout AppRule) -> Void) -> Void = { _, _ in }
 
     func show(_ app: String?, _ rules: [AppRule]) {
@@ -87,6 +94,15 @@ struct AppRuleMenu: View {
                     }
                     if model.isHistoryOn || model.rule?.isKeptOutOfHistory == true {
                         item("Keep Out of History", model.rule?.isKeptOutOfHistory == true) { $0.isKeptOutOfHistory.toggle() }
+                    }
+                    if model.isCloudOn, let app = model.app {
+                        if CloudGuard.isPasswordManager(app) {
+                            Text("Never Sent to the Cloud")
+                        } else {
+                            Button { model.setNeverSent(app, !model.isNeverSent) } label: {
+                                if model.isNeverSent { Label("Never Send to the Cloud", systemImage: "checkmark") } else { Text("Never Send to the Cloud") }
+                            }
+                        }
                     }
                     Divider()
                     Button("Never Translate This App") { model.set { $0.isNeverTranslated = true } }
