@@ -196,6 +196,10 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 95. Korean lines break at spaces. A word is broken only when it alone is wider than the line. What is measured is what is drawn. Other languages break as before (on a Mac, at many widths).
 96. The problem report holds versions, the Mac's chip and memory, and recorded events, and no text from the screen. The page shows all of it, and its link is always the same.
 120. The invisible marks in Korean text go between whole characters: emoji and letters of several parts stay as they were.
+121. When another window comes to the front of a live area, also one of the same app in the same place, the translations go with the next frame, before anything is read. Going back asks no engine again. A window over one text leaves the others as they are. On the Mac, with the windows of two real programs.
+122. A window that changes nothing in the picture hides a translation only until the text was read again.
+123. Text that was still being read when its window went away is never shown.
+124. Where the text of the window before was doesn't decide whether the next one is centred.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

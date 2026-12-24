@@ -289,6 +289,27 @@ extension WindowTests.ScreenTests {
             #expect(await wait(3) { film.clicks == clicks + 1 }, "the overlay kept a click")
         }
 
+        // Another program's window comes over the area, in the same place. The old translation has to go before the new
+        // text is read, and comes back from memory when the window closes.
+        let over = try Subtitles(film.area)
+        defer { over.close() }
+        #expect(await wait(20) { over.isReady })
+        #expect(await wait(8) { canvas.plan.isEmpty }, "still shown over another window: \(canvas.plan.map(\.fullText))")
+        for (index, line) in [Self.order[3], Self.order[6]].enumerated() {
+            let text = try #require(answers[line])
+            over.show(line)
+            #expect(await wait(8) { canvas.plan.map(\.fullText) == [text] }, "\(canvas.plan.map(\.fullText))")
+            if index == 0 { try photograph(around, "live-area-other-window") }
+        }
+        await pump(1)
+        let asked = await engine.jobs.count, readingsBefore = await live.work.readings, closed = Date()
+        over.close()
+        #expect(await wait(8) { !canvas.plan.contains { $0.fullText != ocean } })
+        print("LIVEMODE the other window's translation was gone after \(Date().timeIntervalSince(closed)) s and \(await live.work.readings - readingsBefore) readings")
+        #expect(await wait(8) { canvas.plan.map(\.fullText) == [ocean] })
+        #expect(await engine.jobs.count == asked, "it was translated before")
+        await pump(2)
+
         // Nothing changes: this has to cost next to nothing.
         _ = frames.take()
         drawn = []

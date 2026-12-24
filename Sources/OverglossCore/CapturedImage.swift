@@ -89,7 +89,7 @@ public struct CapturedImage: Sendable {
         guard let part = source.cropped(to: pixels) else { return nil }
         let origin = CGPoint(x: placement.origin.x + pixels.minX, y: placement.origin.y + pixels.minY)
         func moved(_ areas: [AppArea]) -> [AppArea] {
-            areas.map { AppArea(frame: $0.frame.offsetBy(dx: -pixels.minX, dy: -pixels.minY), app: $0.app, isSystem: $0.isSystem) }
+            areas.map { AppArea(frame: $0.frame.offsetBy(dx: -pixels.minX, dy: -pixels.minY), app: $0.app, isSystem: $0.isSystem, id: $0.id) }
         }
         return CapturedImage(
             source: part, placement: ImagePlacement(display: placement.display, origin: origin), windows: moved(windows), others: moved(others))

@@ -84,11 +84,25 @@ public struct AppArea: Sendable, Equatable {
     public let app: String?
     /// See `ScreenWindow.isSystem`.
     public let isSystem: Bool
+    /// The window's number, when it is known. Two windows of one app can be in the same place.
+    public let id: UInt32?
 
-    public init(frame: CGRect, app: String?, isSystem: Bool = false) {
+    public init(frame: CGRect, app: String?, isSystem: Bool = false, id: UInt32? = nil) {
         self.frame = frame
         self.app = app
         self.isSystem = isSystem
+        self.id = id
+    }
+
+    /// The windows a reader sees at `box`, front first, down to the one that fills all of it. What macOS draws
+    /// itself doesn't count. While this stays the same, no window came, went or moved there.
+    static func seen(at box: CGRect, in areas: [AppArea]) -> [AppArea] {
+        var seen: [AppArea] = []
+        for area in areas where !area.isSystem && area.frame.overlaps(box) {
+            seen.append(area)
+            if area.frame.encloses(box) { break }
+        }
+        return seen
     }
 }
 

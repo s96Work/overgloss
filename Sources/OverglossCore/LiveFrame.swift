@@ -111,11 +111,14 @@ extension CGRect {
 /// One frame of live mode. Held in memory only, and only the newest one.
 public struct LiveFrame: Sendable {
     public let luma: LumaPlane
+    /// Whose windows are in the picture, front first. Nil when nobody looked.
+    public let windows: [AppArea]?
     /// The picture itself, made when somebody wants to read it. Most frames are never read.
     public let image: @Sendable () -> CapturedImage?
 
-    public init(luma: LumaPlane, image: @escaping @Sendable () -> CapturedImage?) {
+    public init(luma: LumaPlane, windows: [AppArea]? = nil, image: @escaping @Sendable () -> CapturedImage?) {
         self.luma = luma
+        self.windows = windows
         self.image = image
     }
 }

@@ -330,7 +330,7 @@ The helper with the local AI takes another 119% while subtitles change, because 
 - A subtitle that is read once more while it fades out can come back for a moment, with a wrong letter. In the runs on GitHub's Mac this happened to at most 1 of 36 subtitles.
 - When the reader misses one line of two at first, the sentence is drawn again once both are found. A long translation that had grown over a free place is laid out again when text appears there.
 - Over a video, a ticked language that needs Tesseract makes every reading slower. How much isn't measured.
-- The area stays where it is when its window moves. There is one area at a time.
+- The area stays where it is when its window moves, and translates whatever is there. There is one area at a time. Until 0.9.0 the translations of one window stayed over the next one for a second or more; since then they go with the next frame, up to 250 ms later. How this looks while macOS slides from one Space to another hasn't been checked on a real Mac.
 
 ## Phase 6: glossary, history, read aloud, cloud (L)
 

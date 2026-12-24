@@ -551,6 +551,12 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D61 | Any notification or widget in the area keeps the capture on the Mac | Its window belongs to Notification Center, so nobody knows whether Messages wrote it |
 | D62 | Redaction is wide rather than narrow | What is replaced by mistake comes back unchanged; what is missed is gone |
 
+### Changes made after 0.9.0
+
+| # | Decision | Why |
+|---|---|---|
+| D70 | A live translation goes as soon as the windows at its place change, not when the area is read next | The owner saw glitches on a real Mac when switching windows under a live area. Translations of one window stayed over the next, because reading takes a second or more. The list of windows is there with every frame. The price: a translation blinks when its window is moved or resized |
+
 ### Changes made for the release
 
 | # | Decision | Why |

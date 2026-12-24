@@ -537,6 +537,8 @@ stateDiagram-v2
 
 **What changed.** Each frame becomes a plane of brightness and is compared with what was read last, in tiles of 16 pixels. Changed tiles grow until they hold whole lines, and only those areas are read. A tile remembers up to 6 looks that were read without finding new text, so a blinking cursor is read twice and then ignored.
 
+**Another window.** Every frame comes with the list of windows in the area. A line belongs to the windows seen at its place, from the front down to the one that fills all of it. When one of them comes, goes or moves, `LiveSession` drops the line, its block and its job before anything is read, and reads that place again even if it looks the same. A reading that was under way counts only for lines whose windows are still the same. When all text went, `LiveLayout` forgets where the blocks were, because they say nothing about the middle of the next window. Windows are told apart by their number, so two of one app in the same place are two. The menu bar and its icons don't count.
+
 **Extra reading languages.** Live mode reads through the same `OCRRouter` as a one-shot translation, so ticked languages that Vision can't read go to Tesseract. Its two batches count as one reading here, because a line that is replaced a moment later would flicker. When the data for a ticked language is missing, the badge offers the download, but only while no other text is there. *Add a Language* is never offered: over a video, patterns that look like lines would ask for it again and again.
 
 **What is really new.** A reader sees the same line a little differently each time, so `LiveText` compares each reading with the lines it has:

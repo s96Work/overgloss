@@ -13,6 +13,8 @@ public struct LiveSnapshot: Sendable {
     public let target: LanguageTag
     /// Worth telling the user. A block that failed beside others that didn't is not.
     public internal(set) var problem: OverglossError?
+    /// Goes up when all the text went because of another window. What comes then has nothing to do with it.
+    var scene = 0
 
     init(target: LanguageTag) { self.target = target }
 
@@ -70,6 +72,10 @@ public actor LiveSession {
     private var text = LiveText()
     private var frame: LiveFrame?
     private var windows: [AppArea] = []
+    /// Whose windows the newest frame shows. Every line in `text` belongs to these.
+    private var front: [AppArea]?
+    /// Lines went without a reading, so the others have to be grouped again.
+    private var isUngrouped = false
     private var doubtful: [CGRect] = []
     /// A line we know wasn't there in the last frame.
     private var isTextLost = false
@@ -155,6 +161,8 @@ public actor LiveSession {
         text = LiveText()
         frame = nil
         windows = []
+        front = nil
+        isUngrouped = false
         doubtful = []
         isTextLost = false
         snapshot = LiveSnapshot(target: preferences.target)
@@ -169,6 +177,7 @@ public actor LiveSession {
     /// Looks whether the picture changed. That takes no reading.
     public func receive(_ frame: LiveFrame, at now: Duration) {
         self.frame = frame
+        if let windows = frame.windows { follow(windows, at: now) }
         guard changes.add(frame.luma) else { return }
         done.changedFrames += 1
         settler.changed(at: now)
@@ -176,6 +185,30 @@ public actor LiveSession {
         let wasLost = isTextLost
         isTextLost = text.isLost(in: frame.luma)
         if isTextLost, !wasLost { settler.lostText(at: now) }
+    }
+
+    /// Another window came to the front, or one moved or closed: the text that was there is gone or somewhere else, and
+    /// its translation would lie over a window it has nothing to do with. So it goes at once, without waiting for the
+    /// next reading. Should the text be there after all, the cache still has its translation.
+    private func follow(_ windows: [AppArea], at now: Duration) {
+        let before = front
+        front = windows
+        guard let before, before != windows else { return }
+        var gone: [CGRect] = []
+        let hasLost = text.remove { line in
+            guard AppArea.seen(at: line.box, in: before) != AppArea.seen(at: line.box, in: windows) else { return false }
+            gone.append(line.box)
+            return true
+        }
+        guard hasLost else { return }
+        isUngrouped = true
+        // Also where the picture happens to look the same.
+        doubtful += gone
+        settler.lookAgain(after: now)
+        snapshot.blocks.removeAll { !isStillThere($0.block) }
+        if text.lines.isEmpty { snapshot.scene += 1 }
+        stopUnwantedJobs()
+        setProblem(nil)
     }
 
     /// Reads what changed, if it is time, and starts translating what is new.
@@ -197,7 +230,7 @@ public actor LiveSession {
             }
         } catch {
             guard age == before else { return }
-            doubtful = extra
+            doubtful += extra
             return report(.wrapping(error, as: .readingFailed), at: now)
         }
         guard age == before else { return }
@@ -209,8 +242,11 @@ public actor LiveSession {
         windows = image.windows
         var hasChanged = text.remove(where: isExcluded), hasExcludedText = false
         for (area, lines) in fresh {
-            let allowed = lines.filter { !isExcluded($0) }
-            if allowed.count < lines.count { hasExcludedText = true }
+            // While this was read, another window may have come to the front.
+            let here = lines.filter { isStillThere($0, in: image) }
+            if here.count < lines.count { doubtful += lines.filter { !here.contains($0) }.map(\.box) }
+            let allowed = here.filter { !isExcluded($0) }
+            if allowed.count < here.count { hasExcludedText = true }
             let outcome = text.merge(withoutEchoes(allowed), in: area, of: plane, at: now)
             changes.markRead(area, of: plane, hadNewText: outcome.hasChanged)
             doubtful += outcome.doubtful
@@ -223,7 +259,7 @@ public actor LiveSession {
             line.appearance = AppearanceReader.read(line.box, isVertical: line.isVertical, colors: colors, in: image.source)
         }
         if !doubtful.isEmpty { settler.lookAgain(after: now) }
-        if hasChanged || snapshot.placement == nil { await regroup(image, before, at: now) }
+        if hasChanged || isUngrouped || snapshot.placement == nil { await regroup(image, before, at: now) }
         guard age == before else { return }
         setProblem(text.lines.isEmpty ? (hasExcludedText ? .appExcluded : missing) : nil)
     }
@@ -311,6 +347,16 @@ public actor LiveSession {
         }
     }
 
+    /// Not compared as a whole: a line can get other colours meanwhile.
+    private func isStillThere(_ block: TextBlock) -> Bool {
+        block.lines.allSatisfy { line in text.lines.contains { $0.box == line.box && $0.text == line.text } }
+    }
+
+    private func isStillThere(_ line: TextLine, in image: CapturedImage) -> Bool {
+        guard let front else { return true }
+        return AppArea.seen(at: line.box, in: image.windows) == AppArea.seen(at: line.box, in: front)
+    }
+
     /// The capture leaves our own windows out. Should that ever fail, our translations must still not be taken
     /// for new text: they would be read, vanish, and come back for ever.
     private func withoutEchoes(_ lines: [TextLine]) -> [TextLine] {
@@ -341,8 +387,11 @@ public actor LiveSession {
 
     /// Groups the lines again. A block whose text is still there keeps its ID, language and translation.
     private func regroup(_ image: CapturedImage, _ before: Int, at now: Duration) async {
-        let grouped = await grouper.group(text.lines, known: text.known(at: now))
+        isUngrouped = false
+        let all = await grouper.group(text.lines, known: text.known(at: now))
         guard age == before else { return }
+        // Lines can go while this waits. `follow` has asked for another reading then.
+        let grouped = all.filter(isStillThere)
         text.note(grouped)
         // The nearest pair first: a chat can say the same thing twice.
         let old = snapshot.blocks
@@ -370,14 +419,19 @@ public actor LiveSession {
         snapshot.blocks = resolved(states, image)
         snapshot.placement = image.placement
         snapshot.size = image.size
+        stopUnwantedJobs()
+        output.yield(snapshot)
+        translateWaiting()
+    }
+
+    /// Nobody waits any more for the translation of text that is gone.
+    private func stopUnwantedJobs() {
         let wanted = Set(snapshot.blocks.map(\.id))
         jobs.removeAll { job in
             guard job.ids.isDisjoint(with: wanted) else { return false }
             job.task.cancel()
             return true
         }
-        output.yield(snapshot)
-        translateWaiting()
     }
 
     private func resolved(_ states: [BlockState], _ image: CapturedImage) -> [BlockState] {
