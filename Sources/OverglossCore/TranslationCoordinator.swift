@@ -296,7 +296,7 @@ public actor TranslationCoordinator {
                 block.source = LanguageGuess(language: language, confidence: 1, origin: .user)
             }
             let staysOriginal =
-                !Translatable.isWorthTranslating(block.text) || (hasKnownText && Self.isStray(block))
+                !Translatable.isWorthTranslating(block.text) || AppArea.cuts(block, in: images[block.image].windows) || (hasKnownText && Self.isStray(block))
                 || block.source.language?.isSameLanguage(as: job.preferences.target) == true
             // A button or label that is one of the user's own terms needs no engine.
             let answer = staysOriginal ? nil : job.glossary.answer(for: block.text)

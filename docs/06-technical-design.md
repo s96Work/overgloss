@@ -190,13 +190,19 @@ Translating line by line breaks sentences apart and ruins quality, so lines are 
 - similar text colour. It is read from a piece of the line at full size: shrinking a long line would blend its thin strokes, and black text would look grey beside a short black line
 - B does not start with a bullet or number, and if A belongs to a list item, B is set in under it
 - A had no room for B's first word. If the word would have fitted, the line ended on purpose. This keeps menu items apart. In a stack narrower than about 25 Latin letters, one such line separates all of them
+- they are not a title and a small line below it: in Chinese, Japanese and Korean, whose letters are all equally wide, both the font size and the height more than 10% smaller
+- they are not in two languages, as some subtitles are: each line at least 90% in its own script. A line of fewer than four Latin words is taken for a name
 - they are not a stack of short labels: narrower than about 7 times the line height with fewer than two words a line, or every line starting with a capital. Menus whose items are equally wide look like a paragraph otherwise
 
 Vision's `shouldWrapToNextLine` overrides the geometry when present. `RecognizeTextRequest` never set it in S2; only `RecognizeDocumentsRequest` did, so for now geometry decides.
 
 Lines of a paragraph are evenly spaced, so a distance more than 1.4 times the usual one is a break even when the gap is small. When a line ended on purpose, the block is first cut at its widest distance (at least 1.2 times the usual one), and only separated line by line if that doesn't explain it. This separates a title from the text right below it. Distances are measured between the middles of lines, because Vision's boxes around equal lines differ in height. Vision also tilts its boxes slightly; we turn them level first. A short last line without tall letters has a flat box; the missing height does not count as gap.
 
-Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped. Vision has a field for the direction but left it empty on macOS 26.7, so a Chinese, Japanese or Korean line of two or more letters whose box is 1.5 times taller than wide counts as vertical.
+Joining adds no space for Chinese, Japanese, Thai, Khmer, Lao, Burmese and Tibetan, and repairs `exam-` + `ple`. Vertical text uses the same rules with the axes swapped, except that a column never counts as ended early: in a comic, columns end where a phrase does. When most blocks are vertical, a row of them is read from right to left.
+
+**Speech bubbles.** Chinese lines in a bubble are short, end anywhere and often have no full stop, just like a menu. Lines of different widths, close together around one middle, are one text. So is a stack that ends in `……` or in a word that only ends sentences, such as 吧 or 吗. What geometry can't tell: a list of links of equal width, set as tightly as a paragraph, is taken for one sentence.
+
+**Direction.** Vision has a field for the direction but left it empty on macOS 26.7, so a Chinese, Japanese or Korean line of two or more letters whose box is 1.5 times taller than wide counts as vertical.
 
 **Korean** needs its own rule, since a line may break inside a word. If line ends are uneven, the text wraps at spaces: join with a space. If every line but the last fills the width to within one character, it may wrap anywhere: join without a space when the next line starts with a particle or verb ending that never stands alone, such as `세요`, `니다` or `에서`, otherwise with one. A break in the middle of a longer word still gets a wrong space. The first idea was to look words up in the Mac's spelling dictionary. That doesn't work: it accepts any Korean syllables as a word. For repairing hyphens in languages with a real dictionary it does work (`WordChecking`).
 
@@ -229,7 +235,8 @@ Then:
 ## Choosing the engine
 
 ```text
-order = [Apple, Hy-MT3]          // or [Hy-MT3, Apple] if the user prefers AI
+order = [Apple, Hy-MT3]          // or [Hy-MT3, Apple] if the user prefers AI,
+                                 // or if the pair has Chinese in it and Hy-MT3 is ready
 for each block's language pair:
     engine = first in order that supports the pair, ready or not
     ready          -> translate
@@ -505,7 +512,7 @@ For each block:
 4. **If it doesn't fit at 75%**: grow into free space first, up to 2.5 times the area, and shrink further only after that. One line, such as a menu item, grows to the side first; a paragraph grows down first. A label in a low bar, such as the clock in the menu bar, gets smaller before it hangs below the bar. Never over another block. It stays inside the area the user selected when it fits there at 75%. Blocks already drawn stay where they are when others arrive. A button's label stays inside the button, unless one word is too long even at 9 pt. After that, cut with "…", no higher than the lines that are left, show the full text on hover, and open the side panel. (The panel must allow tooltips while the app is inactive, which it always is.)
 5. **Direction**: taken from the script, not a language list, so Pashto, Sindhi, Uyghur, Yiddish and others work too. Vertical originals become horizontal unless the target is Chinese or Japanese. Traditional Mongolian is written vertically and is not offered as a target for now.
 6. **Weight**: strokes much thicker than normal for the font size mean bold. The stroke width is twice the ink's area divided by its outline, from the pixels under the longest line, always at the picture's full size, because the slightest shrinking blurs normal text into bold text. The limits per script were measured with the system font from 11 to 56 pixels; light text on dark and small text look thicker and have higher ones.
-7. **Alignment**: text on a plate with straight edges on all four sides, such as a button, stays centred on it. A straight stroke of a letter can look like such an edge, so a plate that ends right where other text begins doesn't count. Otherwise a block follows the edge or the middle it shares with its neighbours. Right-to-left labels in one column share their right edge.
+7. **Alignment**: text on a plate with straight edges on all four sides, such as a button, stays centred on it. A straight stroke of a letter can look like such an edge, so a plate that ends right where other text begins doesn't count. Otherwise a block follows the edge or the middle it shares with its neighbours. Right-to-left labels in one column share their right edge. Several lines around one middle, with the same room of at most 5 font sizes to both sides, are in a speech bubble and stay centred.
 8. **Last line**: a short word alone on the last line gets a no-break space before it when that costs no size and leaves no short word alone on the line above.
 9. **Line height**: measured from the font that will be drawn. In Noto fonts, Burmese and Persian lines need about 1.6 times the height of Latin ones. macOS 26 gives every script the same line height, and Thai marks then stick out at the top. So lines get extra height, as parts of the font's height: above the letters 0.2 for Thai, Lao and Tibetan and 0.1 for Vietnamese; mostly below them for Khmer (0.6), Burmese (0.6), Urdu (0.4) and Bengali (0.2). A test draws sentences with stacked marks and fails if ink leaves the measured box or two lines touch.
 
@@ -536,6 +543,8 @@ stateDiagram-v2
 **When to read.** After 300 ms without a change. Over a moving picture that never comes. There the letters we know tell when a subtitle went, and the next one is read 300 ms later. If neither happens, the area is read after 1.5 s.
 
 **What changed.** Each frame becomes a plane of brightness and is compared with what was read last, in tiles of 16 pixels. Changed tiles grow until they hold whole lines, and only those areas are read. A tile remembers up to 6 looks that were read without finding new text, so a blinking cursor is read twice and then ignored.
+
+**Another page.** When over half of the picture is new, there were at least 5 lines, most of them are gone, and no two of them are found the same distance further up or down (that would be scrolling), the lines that are gone are dropped at once. Fewer lines can be a subtitle over a moving picture.
 
 **Another window.** Every frame comes with the list of windows in the area. A line belongs to the windows at its place. When one of them comes, goes or moves, `LiveSession` looks whether the line's letters are still in the picture, which takes no reading. If they aren't, it drops the line, its block and its job at once, and reads that place again even if it looks the same as before. Three things make this harder:
 

@@ -18,7 +18,8 @@ final class OverlayPanel: NSPanel {
             contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         // Above the menu bar, the Dock and full-screen apps, but below menus. Ours have to open in front of it.
         level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // Transient: hidden in Mission Control, where it would lie over the windows to choose from.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false

@@ -119,6 +119,7 @@ public enum Route: Sendable, Equatable {
 ///
 /// An engine that lacks only a download still comes first: skipping it silently would change
 /// the engine without telling anyone. Cloud engines are never picked unless the user selected one.
+/// Chinese is the exception among the Mac's own engines: the local AI does it whenever it is ready.
 public struct EngineRouter: Sendable {
     private let engines: [any TranslationEngine]
 
@@ -134,7 +135,7 @@ public struct EngineRouter: Sendable {
 
     public func route(from source: LanguageTag?, to target: LanguageTag) async -> Route {
         var missing: EngineID?
-        for engine in engines where source != nil || !engine.needsSourceLanguage {
+        for engine in await order(from: source, to: target) where source != nil || !engine.needsSourceLanguage {
             switch await engine.support(from: source, to: target) {
             case .ready:
                 if let missing { return .offerDownload(missing, readyNow: engine.id) }
@@ -146,5 +147,12 @@ public struct EngineRouter: Sendable {
             }
         }
         return missing.map { .offerDownload($0, readyNow: nil) } ?? .noEngine
+    }
+
+    private func order(from source: LanguageTag?, to target: LanguageTag) async -> [any TranslationEngine] {
+        guard source?.languageCode == "zh" || target.languageCode == "zh", let ai = engine(.hyMT3),
+            await ai.support(from: source, to: target) == .ready
+        else { return engines }
+        return engines.filter { $0.privacy != .onDevice } + [ai] + engines.filter { $0.privacy == .onDevice && $0.id != ai.id }
     }
 }

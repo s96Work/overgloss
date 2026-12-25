@@ -106,6 +106,29 @@ public struct AppArea: Sendable, Equatable {
         let all = all(at: box, in: areas)
         return Array(all.prefix((all.firstIndex { $0.frame.encloses(box) } ?? all.count - 1) + 1))
     }
+
+    /// Whether a window in front hides the rest of one of these lines. Half a sentence makes no sense in another
+    /// language, and its translation would grow over that window.
+    static func cuts(_ block: TextBlock, in areas: [AppArea]) -> Bool { block.lines.contains { cuts($0, in: areas) } }
+
+    static func cuts(_ line: TextLine, in areas: [AppArea]) -> Bool {
+        let box = line.box, middle = CGPoint(x: box.midX, y: box.midY)
+        guard let own = areas.firstIndex(where: { !$0.isSystem && $0.frame.contains(middle) }) else { return false }
+        // The reader leaves out a letter that it sees half of, so the line can end one letter before the window.
+        let letter = min(box.width, box.height), behind = areas[own].frame
+        return areas[..<own].contains { front in
+            guard !front.isSystem else { return false }
+            let frame = front.frame
+            if line.isVertical {
+                guard frame.minX < box.midX, box.midX < frame.maxX else { return false }
+                return abs(frame.minY - box.maxY) < letter && behind.maxY > frame.minY + letter
+                    || abs(frame.maxY - box.minY) < letter && behind.minY < frame.maxY - letter
+            }
+            guard frame.minY < box.midY, box.midY < frame.maxY else { return false }
+            return abs(frame.minX - box.maxX) < letter && behind.maxX > frame.minX + letter
+                || abs(frame.maxX - box.minX) < letter && behind.minX < frame.maxX - letter
+        }
+    }
 }
 
 extension CapturedImage {

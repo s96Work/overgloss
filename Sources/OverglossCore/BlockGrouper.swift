@@ -139,11 +139,14 @@ public struct BlockGrouper: Sendable {
             return (Line.units(word) + 0.3) * em
         }
 
-        /// "…" doesn't count: many menu items end in it.
+        /// "…" doesn't count: many menu items end in it. The long "……" of Chinese and Japanese does.
         var endsSentence: Bool {
             let text = line.text.reversed().drop { $0.isWhitespace || "\"'”’»）)」』".contains($0) }
             guard let last = text.first else { return false }
             if ".?!。？！؟।".contains(last) { return true }
+            if text.prefix(while: { "…⋯·・".contains($0) }).count > 1 { return true }
+            // Chinese words that only end a sentence.
+            if "吧吗嗎呢啊呀嘛啦".contains(last) { return true }
             // Korean labels and messages often leave the full stop out.
             let end = String(text.prefix(2).reversed())
             return ["니다", "세요", "니까", "까요", "어요", "아요", "해요", "네요", "시오"].contains(end)
@@ -189,6 +192,7 @@ public struct BlockGrouper: Sendable {
             abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference
                 || abs(last.em - next.em) <= max(last.em, next.em) * rules.maxLetterWidthDifference
         else { return nil }
+        if Self.areOfTwoSizes(last, next) || Self.areTwoLanguages(last, next) { return nil }
 
         let shared = min(last.rect.maxX, next.rect.maxX) - max(last.rect.minX, next.rect.minX)
         let narrower = min(last.rect.width, next.rect.width)
@@ -213,6 +217,30 @@ public struct BlockGrouper: Sendable {
         return gap
     }
 
+    /// A title and the small line below it. The letters of these scripts are all equally wide, so that and the height
+    /// together tell. Either alone can be chance.
+    private static func areOfTwoSizes(_ a: Line, _ b: Line) -> Bool {
+        guard [a, b].allSatisfy({ [.han, .kana, .hangul].contains(ScriptProfile($0.line.text).dominant) }) else { return false }
+        func size(_ line: Line) -> CGFloat { FontEstimate.size(of: line.line.text, box: line.line.box, isVertical: line.line.isVertical) }
+        let (small, large) = size(a) < size(b) ? (a, b) : (b, a)
+        return size(small) < size(large) * 0.9 && small.rect.height < large.rect.height * 0.9
+    }
+
+    /// Subtitles in two languages have one below the other. A sentence can hold foreign words, but hardly a whole line of them.
+    private static func areTwoLanguages(_ a: Line, _ b: Line) -> Bool {
+        func script(_ line: Line) -> TextScript? {
+            let profile = ScriptProfile(line.line.text)
+            guard let script = profile.dominant, profile.letters >= 4 else { return nil }
+            // Names of programs and people are often in Latin letters.
+            if script == .latin, line.line.text.split(whereSeparator: \.isWhitespace).count < 4 { return nil }
+            let isEast = script == .han || script == .kana
+            let count = isEast ? profile.count(.han) + profile.count(.kana) : profile.count(script)
+            return count * 10 >= profile.letters * 9 ? (isEast ? .han : script) : nil
+        }
+        guard let one = script(a), let other = script(b) else { return false }
+        return one != other
+    }
+
     /// The room between two lines. A line without tall or deep letters has a flat box, which must not
     /// count as more room.
     private static func gap(_ upper: Line, _ lower: Line, _ height: CGFloat) -> CGFloat {
@@ -227,7 +255,8 @@ public struct BlockGrouper: Sendable {
     }
 
     private func splitWhereEnded(_ chain: [Line]) -> [[Line]] {
-        guard chain.count > 1 else { return [chain] }
+        // In the bubbles of a comic, columns end where a phrase does. There are no vertical menus.
+        guard chain.count > 1, !chain[0].line.isVertical, !isBubble(chain) else { return [chain] }
         let left = chain.map(\.rect.minX).min() ?? 0, right = chain.map(\.rect.maxX).max() ?? 0
         let widest = chain.map(\.rect.width).max() ?? 0
         let ended = zip(chain, chain.dropFirst()).map { line, next -> Bool in
@@ -259,6 +288,15 @@ public struct BlockGrouper: Sendable {
 
     private func isNarrow(_ chain: [Line], under width: CGFloat? = nil) -> Bool {
         (chain.map(\.rect.width).max() ?? 0) < (width ?? rules.labelWidth) * (chain.map(\.em).max() ?? 0)
+    }
+
+    /// Close lines of different widths around one middle, in a script without spaces: a Chinese speech bubble.
+    /// Its lines end where a phrase does, often with no full stop at the end.
+    private func isBubble(_ chain: [Line]) -> Bool {
+        guard ScriptProfile(chain.map(\.line.text).joined()).dominant?.joinsWithoutSpaces == true else { return false }
+        let em = chain.map(\.em).max() ?? 0, middles = chain.map(\.rect.midX), widths = chain.map(\.rect.width)
+        return (middles.max() ?? 0) - (middles.min() ?? 0) < em * 0.4 && (widths.max() ?? 0) - (widths.min() ?? 0) > em * 0.8
+            && zip(chain, chain.dropFirst()).allSatisfy { Self.gap($0, $1, $1.rect.height) < $1.rect.height * 0.5 }
     }
 
     /// Menu items, table cells and the like can all be equally wide, so that none of them "ended early".
@@ -313,7 +351,7 @@ public struct BlockGrouper: Sendable {
         return chain.dropLast().allSatisfy { right - $0.rect.maxX <= em }
     }
 
-    /// Top to bottom, and left to right within a row.
+    /// Top to bottom, and within a row left to right, or right to left when most of the text runs downward.
     private func readingOrder(_ chains: [[Line]]) -> [[Line]] {
         let boxed = chains.filter { !$0.isEmpty }.map { chain in
             (chain: chain, first: chain[0].line.box)
@@ -326,7 +364,10 @@ public struct BlockGrouper: Sendable {
                 rows.append([item])
             }
         }
-        return rows.flatMap { row in row.sorted { $0.first.minX < $1.first.minX }.map(\.chain) }
+        let isFromRight = chains.count { $0.first?.line.isVertical == true } * 2 > chains.count
+        return rows.flatMap { row in
+            row.sorted { isFromRight ? $0.first.minX > $1.first.minX : $0.first.minX < $1.first.minX }.map(\.chain)
+        }
     }
 }
 

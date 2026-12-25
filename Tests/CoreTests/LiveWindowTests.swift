@@ -220,12 +220,15 @@ struct LiveWindowTests {
             }
             let blocks = await session.snapshot.blocks
             func names(_ lines: [(String, CGRect)]) -> [String] { lines.map { "\($0.0) at \(Int($0.1.minX)), \(Int($0.1.minY))" }.sorted() }
-            let there = names(desktop.seen(in: size).filter { $0.window.app != "bank" }.map { ($0.text.text, $0.text.box) })
+            // A line that ends where a window in front begins looks cut off, so its text stays as it is (test 137).
+            let areas = desktop.windows.map(\.area)
+            let cut = Set(blocks.filter { AppArea.cuts($0.block, in: areas) }.flatMap(\.block.lines).map(\.text))
+            let there = names(desktop.seen(in: size).filter { $0.window.app != "bank" && !cut.contains($0.text.text) }.map { ($0.text.text, $0.text.box) })
             let shown = names(blocks.filter { $0.translation != nil }.flatMap(\.block.lines).map { ($0.text, $0.box) })
             if there != shown { problems.append("round \(round): there is \(there), shown is \(shown), blocks \(blocks.map { ($0.block.text, $0.status) }), windows \(desktop.windows.map { ($0.id, $0.app, $0.frame) })") }
             if let due = await session.due { problems.append("round \(round): still due at \(due), now \(now)") }
             _ = layout.update(await session.snapshot, canvas: CGRect(x: 0, y: 0, width: 1000, height: 800))
-            if Set(layout.plan.map(\.id)) != Set(blocks.map(\.id)) { problems.append("round \(round): \(blocks.count) blocks, \(layout.plan.count) drawn") }
+            if Set(layout.plan.map(\.id)) != Set(blocks.filter { $0.translation != nil }.map(\.id)) { problems.append("round \(round): \(blocks.count) blocks, \(layout.plan.count) drawn") }
             if isSlow { await gate.close() }
         }
         let sent = await engine.jobs.flatMap(\.segments).map(\.text)

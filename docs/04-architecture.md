@@ -253,7 +253,7 @@ flowchart TD
     C1 -- Yes --> L
     C1 -- No --> CL["Claude"]
     L --> O{"Order"}
-    O -- "Automatic" --> A["Apple, then Hy-MT3"]
+    O -- "Automatic" --> A["Apple, then Hy-MT3.<br/>For Chinese, Hy-MT3 first if it is ready"]
     O -- "AI for everything" --> HF["Hy-MT3, then Apple"]
     A & HF --> R{"First engine that<br/>supports the pair"}
     R -- Ready --> E["Translate"]
@@ -490,7 +490,7 @@ Five reviewers with different specialities read this plan. These are the decisio
 | D12 | Phase 2 is split: translate into more languages first, then read more scripts | The first half is smaller and useful alone; testers can start sooner |
 | D13 | Live mode moves after 1.0. **Changed later: it is part of 1.0 again** | It adds no language and delayed all outside testing. Once phases 1 to 3 were written, nothing had to wait for it any more |
 | D14 | English is added to Tesseract only for lines that contain Latin letters or digits | Without it, mixed lines were 16% to 30% wrong; with it everywhere, plain text got worse. D34 says how it is added |
-| D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone |
+| D15 | An Apple-supported pair waits for Apple's pack, even if Hy-MT3 is ready | Otherwise the default engine could be skipped without telling anyone. Chinese is the exception ([D73](#changes-made-after-090)) |
 
 ### Changes made while building phase 1
 
@@ -558,6 +558,8 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D70 | A live translation goes as soon as the windows at its place change, not when the area is read next | The owner saw glitches on a real Mac when switching windows under a live area. Translations of one window stayed over the next, because reading takes a second or more. The list of windows is there with every frame. The price: a translation is away for a moment when its window is moved, and sometimes over a bright moving picture when a window comes or goes there |
 | D71 | A changed list of windows alone removes nothing: the letters must be gone from the picture as well | macOS also lists windows nobody can see. A transparent one that comes and goes, or a window that is resized, would make every translation at its place blink, and with one that comes and goes all the time the text would never be translated |
 | D72 | A live area belongs to its place on the screen, not to a window | The owner's choice, 25 December 2026. It translates whatever is there, so switching windows or moving one under it needs no new area. The other way, hiding while another window is in front and following the window when it moves, was not built |
+| D73 | Chinese, from or into it, goes to Hy-MT3 as soon as its model is on the Mac | The owner's choice, 25 December 2026. Without the model, Apple translates Chinese as before. A selected cloud engine still comes first, and live mode still has none |
+| D74 | A line that a window in front cuts off keeps its original | Half a sentence is translated wrongly, and the translation would grow over that window. The price: a whole line that happens to end right at that window stays as it is too |
 
 ### Changes made for the release
 
