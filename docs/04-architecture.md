@@ -559,7 +559,7 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D71 | A changed list of windows alone removes nothing: the letters must be gone from the picture as well | macOS also lists windows nobody can see. A transparent one that comes and goes, or a window that is resized, would make every translation at its place blink, and with one that comes and goes all the time the text would never be translated |
 | D72 | A live area belongs to its place on the screen, not to a window | The owner's choice, 25 December 2026. It translates whatever is there, so switching windows or moving one under it needs no new area. The other way, hiding while another window is in front and following the window when it moves, was not built |
 | D73 | Chinese, from or into it, goes to Hy-MT3 as soon as its model is on the Mac | The owner's choice, 25 December 2026. Without the model, Apple translates Chinese as before. A selected cloud engine still comes first, and live mode still has none |
-| D74 | A line that a window in front cuts off keeps its original | Half a sentence is translated wrongly, and the translation would grow over that window. The price: a whole line that happens to end right at that window stays as it is too |
+| D74 | A line that a window in front cuts off, which ends within half a letter of it, keeps its original | Half a sentence is translated wrongly, and the translation would grow over that window. The price: a whole line that happens to end right at that window stays as it is too |
 
 ### Changes made for the release
 

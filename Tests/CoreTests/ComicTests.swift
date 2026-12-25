@@ -166,6 +166,47 @@ struct ComicTests {
         #expect(await texts(left + right) == ["ねえ春子さんすごい", "でもこれは誰の傘"])
     }
 
+    @Test("142. two bubbles that touch are two texts, and dots in the middle of one don't take it apart")
+    func touchingBubbles() async {
+        // Places and odd dots as Vision returned them for a real comic, with other words.
+        let first = [
+            line("我把钥匙放", x: 164, y: 821, width: 297, height: 59), line("在厨房的桌", x: 167, y: 881, width: 297, height: 60),
+            line("子上面以后", x: 164, y: 940, width: 297, height: 59), line("就走了⋯•", x: 167, y: 1002, width: 302, height: 59),
+        ]
+        let second = [
+            line("昨天晚上下大雨", x: 316, y: 1053, width: 425, height: 70), line("没人听见的…・・・・・", x: 327, y: 1124, width: 421, height: 56),
+            line("所以今天早上才", x: 316, y: 1177, width: 425, height: 70), line("发现门是开着的", x: 309, y: 1232, width: 432, height: 77),
+        ]
+        #expect(await texts(first) == ["我把钥匙放在厨房的桌子上面以后就走了⋯•"])
+        #expect(await texts(second) == ["昨天晚上下大雨没人听见的…・・・・・所以今天早上才发现门是开着的"])
+        #expect(await texts(first + second).count == 2)
+        // A menu with the same shape.
+        #expect(await texts([
+            line("打开最近使用", y: 0, width: 360, height: 60), line("全部重新加载", y: 60, width: 360, height: 60),
+            line("显示所有窗口", y: 120, width: 360, height: 60),
+        ]).count == 3)
+    }
+
+    @Test("143. a line that ends in a comma goes on")
+    func commaAtEnd() async {
+        let lines = [line("我昨天刚回来，", y: 0, width: 380, height: 60), line("外面的雪一直下到今天早", y: 62, width: 640, height: 60), line("上才停下来⋯⋯", y: 124, width: 400, height: 60)]
+        #expect(await texts(lines).count == 1)
+    }
+
+    @Test("144. a column that starts lower, ends in dots or has small letters beside it stays in its bubble")
+    func unevenColumns() async {
+        func column(_ text: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> TextLine {
+            line(text, x: x, y: y, width: width, height: height, vertical: true)
+        }
+        // The reader left out the dash above the first column.
+        #expect(await texts([column("こんにちは", 1367, 562, 26, 140), column("春子？", 1331, 520, 29, 78)]).count == 1)
+        #expect(await texts([column("ーほら…・", 328, 1053, 22, 90), column("”カギは", 296, 1017, 26, 143), column("机の上", 266, 1017, 26, 74)]).count == 1)
+        // Furigana makes the box of the first one wider.
+        #expect(await texts([column("雨が降って", 1848, 1146, 41, 160), column("いたのに", 1813, 1147, 29, 110), column("こんなに…・・", 1787, 1147, 22, 136)]).count == 1)
+        // The next bubble.
+        #expect(await texts([column("もう帰ろう", 400, 100, 29, 150), column("まだ早いよ", 330, 100, 29, 150)]).count == 2)
+    }
+
     // MARK: - Covered windows
 
     private let front = AppArea(frame: CGRect(x: 200, y: 0, width: 280, height: 320), app: "front", id: 2)
@@ -184,6 +225,11 @@ struct ComicTests {
         let low = AppArea(frame: CGRect(x: 0, y: 200, width: 400, height: 100), app: "front", id: 3)
         #expect(AppArea.cuts(line("今日はとても", x: 40, y: 60, width: 20, height: 135, vertical: true), in: [low, back]))
         #expect(!AppArea.cuts(line("Where are you", x: 40, y: 175, width: 130), in: [low, back]))
+        // Large letters in a comic, below the browser's toolbar, which is a window of its own in full screen.
+        let toolbar = AppArea(frame: CGRect(x: 0, y: -260, width: 2240, height: 256), app: "browser", id: 4)
+        let page = AppArea(frame: CGRect(x: 0, y: -264, width: 2240, height: 2300), app: "browser", id: 5)
+        #expect(!AppArea.cuts(line("傘はどこ？", x: 1994, y: 76, width: 103, height: 471, vertical: true), in: [toolbar, page]))
+        #expect(AppArea.cuts(line("傘はどこ？", x: 1994, y: 20, width: 103, height: 471, vertical: true), in: [toolbar, page]))
     }
 
     @Test("137. a line that is cut off keeps its original in a live area, until all of it can be seen")

@@ -217,6 +217,9 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 139. Short Chinese lines close together around one middle are a bubble, also without a full stop.
 140. Two languages below each other are two texts. A few foreign words in a sentence are not.
 141. The small line below a title of two lines doesn't take the title apart.
+142. Two bubbles that touch are two texts, and dots in the middle of one don't take it apart. A menu of the same shape stays a menu.
+143. A line that ends in a full-width comma goes on.
+144. A column that starts lower, ends in dots or has small letters beside it stays in its bubble. The next bubble doesn't join.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
