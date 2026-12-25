@@ -418,7 +418,7 @@ private struct Job {
         }
 
         // In a speech bubble, smaller is better than over the edge.
-        if alignment == .center, !original.isLabel || original.isVertical, let plain = original.plain, isBubble(plain, around: original) {
+        if !original.isLabel || original.isVertical, let plain = original.plain, isBubble(plain, around: original) {
             let inner = plain.insetBy(dx: 1, dy: 1).union(home).intersection(canvas)
             // Beside the original even a round bubble is wide enough. Its corners are not, so the full height comes second.
             let row = CGRect(x: inner.minX, y: home.minY, width: inner.width, height: home.height)
@@ -493,14 +493,19 @@ private struct Job {
         // It has to grow anyway, so keep it easy to read if there is room.
         if let frame = grown(comfortable) { return planned(frame, comfortable) }
         if let frame = grown(smallest) { return planned(frame, smallest) }
+        // The font size of the original is an estimate, and too large for a line with dots.
+        if let frame = grown(rules.smallestFont) { return planned(frame, rules.smallestFont) }
         let largestFrame = [below, both].max { $0.area < $1.area } ?? home
         // No higher than what is left of the text, or one cut word could cover a whole column of the screen.
-        let shown = text.cut(smallest, largestFrame)
-        let height = text.height(smallest, largestFrame, shown) + rules.inset.height * 2
+        var least = smallest, shown = text.cut(least, largestFrame)
+        if shown == "…" { (least, shown) = (rules.smallestFont, text.cut(rules.smallestFont, largestFrame)) }
+        // The original says more than dots alone.
+        if shown == "…" { return nil }
+        let height = text.height(least, largestFrame, shown) + rules.inset.height * 2
         return planned(
             CGRect(
                 x: largestFrame.minX, y: largestFrame.minY, width: largestFrame.width,
-                height: min(largestFrame.height, max(home.height, height))), smallest, shown)
+                height: min(largestFrame.height, max(home.height, height))), least, shown)
     }
 
     /// The plain area ends close to the text on every side.

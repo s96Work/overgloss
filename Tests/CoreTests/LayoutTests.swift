@@ -361,6 +361,58 @@ struct LayoutTests {
         }
     }
 
+    @Test("149. the lines above and below don't change the background's colour, and it is plain up to the bubble's edge")
+    func tightLines() throws {
+        // Three lines of a comic. The space between them is lower than the frame that is looked at.
+        let grey = PixelColor(red: 0.3, green: 0.3, blue: 0.35)
+        var patches: [(CGRect, PixelColor)] = [(CGRect(x: 60, y: 20, width: 480, height: 260), .white)]
+        for row in 0..<3 {
+            for x in stride(from: CGFloat(150), to: 450, by: 12) {
+                // Small letters are mostly edges, half ink and half paper.
+                for (step, ink) in [0.75, 0.5, 0, 0, 0, 0.3, 0.6, 0.8].enumerated() {
+                    let color = PixelColor(red: ink, green: ink, blue: ink)
+                    patches.append((CGRect(x: x + CGFloat(step), y: 60 + CGFloat(row) * 60, width: 1, height: 57), color))
+                }
+            }
+        }
+        let source = FakePixels(width: 600, height: 300, color: grey, patches: patches)
+        let box = CGRect(x: 149, y: 118, width: 299, height: 62)
+        let colors = try #require(ColorSampler.colors(of: box, in: source))
+        #expect(colors == TextColors(text: .black, background: .white))
+        let plain = AppearanceReader.read(box, colors: colors, in: source).plain
+        #expect(abs(plain.minX - 60) < 3 && abs(plain.maxX - 540) < 3)
+    }
+
+    @Test("151. where the text only fits in the smallest size, it gets that size and isn't cut to dots across the screen")
+    func noLoneDots() throws {
+        // Two bubbles that touch, as Vision saw them. Dots make the letters of the line between them look too large.
+        let planner = LayoutPlanner(measurer: FakeMeasurer())
+        let between = LayoutPlanner.Original(id: 1, box: CGRect(x: 85, y: 210, width: 150, height: 31), lineHeight: 31, fontSize: 42)
+        let boxes = [original(2, CGRect(x: 60, y: 181, width: 250, height: 30)), between, original(3, CGRect(x: 60, y: 236, width: 250, height: 130))]
+        let plan = planner.plan([item(2, "Somebody left"), item(3, "And then they came back"), item(1, "a letter here")], originals: boxes, canvas: canvas)
+        let block = try #require(plan.first { $0.id == 1 })
+        #expect(!block.isCut && block.frame.width < 300, "\(block.text) \(block.frame) \(block.fontSize)")
+        // Without room for a single line the original stays.
+        let low = LayoutPlanner.Original(id: 1, box: CGRect(x: 85, y: 213, width: 150, height: 6), lineHeight: 6, fontSize: 9)
+        let rest = planner.plan(
+            [item(2, "Above"), item(3, "Below"), item(1, "a letter here")],
+            originals: [original(2, CGRect(x: 0, y: 181, width: 1000, height: 32)), low, original(3, CGRect(x: 0, y: 219, width: 1000, height: 130))],
+            canvas: canvas)
+        #expect(rest.map(\.id).sorted() == [2, 3])
+    }
+
+    @Test("152. text along the left edge of its bubble stays inside it too")
+    func leftInBubble() throws {
+        // The last line is short, so the lines share their left edge and not their middle.
+        let bubble = CGRect(x: 380, y: 180, width: 170, height: 130)
+        let lines = [(150, 0), (150, 30), (80, 60)].map { CGRect(x: 389, y: 199 + CGFloat($0.1), width: CGFloat($0.0), height: 30) }
+        let text = LayoutPlanner.Original(
+            id: 1, box: CGRect(x: 389, y: 199, width: 150, height: 90), lineHeight: 30, fontSize: 28, lines: lines, plain: bubble)
+        let block = try #require(planner.plan(
+            [item(1, "Nobody told me that the last ferry had already left the harbour yesterday")], originals: [text], canvas: canvas).first)
+        #expect(!block.isCut && bubble.contains(block.frame), "\(block.frame) \(block.fontSize)")
+    }
+
     @Test("the toolbar sits below the area, above it at the bottom of the screen, and never outside")
     func toolbar() {
         let size = CGSize(width: 300, height: 40)

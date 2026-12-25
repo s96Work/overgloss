@@ -34,6 +34,8 @@ public struct BlockGrouper: Sendable {
         /// for example between a title and its text.
         public var maxPitchRatio: CGFloat = 1.4
         public var maxColumnPitchRatio: CGFloat = 1.6
+        /// From one line to the next, in letters. Comics have about 1, menus 1.5 and more.
+        public var tightPitch: CGFloat = 1.15
         /// Enough of a difference when the lines also look as if they ended on purpose.
         public var minPitchRatio: CGFloat = 1.2
 
@@ -156,6 +158,9 @@ public struct BlockGrouper: Sendable {
             return ["니다", "세요", "니까", "까요", "어요", "아요", "해요", "네요", "시오"].contains(end)
         }
 
+        /// Also a single "…", which is how "……" is read now and then.
+        var endsInDots: Bool { line.text.last { !$0.isWhitespace }.map { "…⋯·・•‥".contains($0) } == true }
+
         /// Starts with a capital, in a line that isn't all capitals.
         var startsCapitalized: Bool {
             line.text.first { $0.isLetter || $0.isNumber }?.isUppercase == true && line.text.contains(where: \.isLowercase)
@@ -208,9 +213,11 @@ public struct BlockGrouper: Sendable {
             ? abs(last.rect.maxX - next.rect.maxX) : abs(last.rect.minX - next.rect.minX)
         guard shared > narrower * (isVertical ? rules.minVerticalOverlap : rules.minHorizontalOverlap) || edge <= em else { return nil }
 
-        // The next bubble, which touches this one and stands to its side.
+        // The next bubble, which touches this one and stands to its side. Nobody knows how wide dots are, so the
+        // letters of a line with dots look too wide.
         let steps = [next.rect.minX - last.rect.minX, next.rect.maxX - last.rect.maxX]
-        if last.endsSentence, steps.allSatisfy({ $0 > em * 1.5 }) || steps.allSatisfy({ $0 < -em * 1.5 }) { return nil }
+        let aside = (chain.map(\.em) + [next.em]).reduce(em, min) * 1.5
+        if last.endsSentence || last.endsInDots, steps.allSatisfy({ $0 > aside }) || steps.allSatisfy({ $0 < -aside }) { return nil }
 
         if let a = last.line.colors, let b = next.line.colors, a.text.distance(to: b.text) > rules.maxColorDistance {
             return nil
@@ -278,7 +285,7 @@ public struct BlockGrouper: Sendable {
 
     private func splitWhereEnded(_ chain: [Line]) -> [[Line]] {
         // In the bubbles of a comic, columns end where a phrase does. There are no vertical menus.
-        guard chain.count > 1, !chain[0].line.isVertical, !isBubble(chain) else { return [chain] }
+        guard chain.count > 1, !chain[0].line.isVertical, !isBubble(chain), !isTight(chain) else { return [chain] }
         let left = chain.map(\.rect.minX).min() ?? 0, right = chain.map(\.rect.maxX).max() ?? 0
         let widest = chain.map(\.rect.width).max() ?? 0
         let ended = zip(chain, chain.dropFirst()).map { line, next -> Bool in
@@ -319,6 +326,15 @@ public struct BlockGrouper: Sendable {
         let em = chain.map(\.em).max() ?? 0, middles = chain.map(\.rect.midX), widths = chain.map(\.rect.width)
         return (middles.max() ?? 0) - (middles.min() ?? 0) < em * 0.4 && (widths.max() ?? 0) - (widths.min() ?? 0) > em * 0.8
             && zip(chain, chain.dropFirst()).allSatisfy { Self.gap($0, $1, $1.rect.height) < $1.rect.height * 0.5 }
+    }
+
+    /// Lines in a script without spaces, no further apart than their letters are wide. Menus and lists have air between
+    /// their items; only the text of a comic is set like this.
+    private func isTight(_ chain: [Line]) -> Bool {
+        guard ScriptProfile(chain.map(\.line.text).joined()).dominant?.joinsWithoutSpaces == true else { return false }
+        // The smallest, because dots make the letters look wider.
+        let em = chain.map(\.em).min() ?? 0
+        return pitches(chain).allSatisfy { $0 < em * rules.tightPitch }
     }
 
     /// Menu items, table cells and the like can all be equally wide, so that none of them "ended early".

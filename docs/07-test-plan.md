@@ -224,6 +224,10 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 146. A frame of the live area waits for its turn, but not when a window came or moved there, nor in the second after that.
 147. Vision gets Chinese as the first language, whatever the user ticked before it.
 148. Lines with the same edges stay in one bubble, whatever their heights and however many letters the reader found.
+149. The lines above and below don't change the colour of the background, and it is plain up to the edge of the bubble.
+150. Lines set as tightly as only running text is are one text, also when all are equally wide and end in one dot sign. The next bubble doesn't join.
+151. Where the text only fits in the smallest size, it gets that size. Nothing is ever drawn as "…" alone; the original stays.
+152. Text along the left edge of its bubble stays inside it too.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

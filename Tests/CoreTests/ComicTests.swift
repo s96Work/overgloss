@@ -180,10 +180,10 @@ struct ComicTests {
         #expect(await texts(first) == ["我把钥匙放在厨房的桌子上面以后就走了⋯•"])
         #expect(await texts(second) == ["昨天晚上下大雨没人听见的…・・・・・所以今天早上才发现门是开着的"])
         #expect(await texts(first + second).count == 2)
-        // A menu with the same shape.
+        // A menu with the same shape. Its rows are higher than its letters, by half and more.
         #expect(await texts([
-            line("打开最近使用", y: 0, width: 360, height: 60), line("全部重新加载", y: 60, width: 360, height: 60),
-            line("显示所有窗口", y: 120, width: 360, height: 60),
+            line("打开最近使用", y: 0, width: 360, height: 60), line("全部重新加载", y: 90, width: 360, height: 60),
+            line("显示所有窗口", y: 180, width: 360, height: 60),
         ]).count == 3)
     }
 
@@ -210,6 +210,23 @@ struct ComicTests {
             TextLine(text: "바닷가 마을에서 온 편지", box: CGRect(x: 90, y: 50, width: 150, height: 15)),
         ]
         #expect(await texts(title).count == 2)
+    }
+
+    @Test("150. lines set as tightly as only running text is are one text, also when all are equally wide and end in one dot sign")
+    func tight() async {
+        func lines(_ words: [String], pitch: CGFloat) -> [TextLine] {
+            words.enumerated().map { TextLine(text: $1, box: CGRect(x: 169, y: 839 + CGFloat($0) * pitch, width: 300, height: 63)) }
+        }
+        let bubble = ["我哥是那个", "从前离开了", "村子再没有", "回来的⋯"]
+        #expect(await texts(lines(bubble, pitch: 60)).count == 1)
+        #expect(await texts(lines(["这是我的票", "根⋯"], pitch: 60)).count == 1)
+        // As far apart as the items of a menu.
+        #expect(await texts(lines(["新建文件夹", "打开文件夹", "关闭文件夹", "打印⋯"], pitch: 96)).count == 4)
+        // The next bubble starts to the side of the dots.
+        let next = lines(["昨天他才把", "钥匙给我了"], pitch: 60).map {
+            TextLine(text: $0.text, box: $0.box.offsetBy(dx: 120, dy: 235))
+        }
+        #expect(await texts(lines(bubble, pitch: 60) + next).count == 2)
     }
 
     @Test("143. a line that ends in a comma goes on")

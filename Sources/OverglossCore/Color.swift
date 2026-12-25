@@ -110,7 +110,7 @@ public enum ColorSampler {
             let patch = source.patch(in: outer, maxSide: 320), !patch.colors.isEmpty
         else { return nil }
 
-        // The background is the median colour of the frame just outside the text.
+        // The background is the usual colour of the frame just outside the text.
         let scaleX = CGFloat(patch.width) / outer.width, scaleY = CGFloat(patch.height) / outer.height
         let inner = CGRect(
             x: (box.minX - outer.minX) * scaleX, y: (box.minY - outer.minY) * scaleY,
@@ -124,7 +124,7 @@ public enum ColorSampler {
                 if isInside { inside.append(patch[x, y]) } else { frame.append(patch[x, y]) }
             }
         }
-        let background = median(frame.isEmpty ? patch.colors : frame)
+        let background = usual(frame.isEmpty ? patch.colors : frame)
 
         // The text colour is what differs most from it. Edge pixels are blends, so leave them out.
         let distances = inside.map { $0.distance(to: background) }
@@ -133,6 +133,19 @@ public enum ColorSampler {
         }
         let core = zip(inside, distances).filter { $0.1 >= farthest * 0.75 }.map(\.0)
         return TextColors(text: median(core), background: background)
+    }
+
+    /// The colour most of them nearly have. In a comic the lines are so close that the frame runs through the letters of
+    /// the next one, and the median of white paper and black ink is a grey. On a photo no colour is common, and the
+    /// median has to do.
+    private static func usual(_ colors: [PixelColor]) -> PixelColor {
+        func step(_ color: PixelColor) -> [Int] { [color.red, color.green, color.blue].map { Int($0 * 15.99) } }
+        // Of two that are equally common, the lighter one, so that the result never depends on the order.
+        guard let most = Dictionary(grouping: colors, by: step).values.max(by: { ($0.count, $0[0].luminance) < ($1.count, $1[0].luminance) }),
+            most.count * 4 > colors.count
+        else { return median(colors) }
+        let middle = median(most)
+        return median(colors.filter { $0.distance(to: middle) < 0.08 })
     }
 
     static func median(_ colors: [PixelColor]) -> PixelColor {
