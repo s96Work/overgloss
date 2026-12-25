@@ -220,6 +220,10 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 142. Two bubbles that touch are two texts, and dots in the middle of one don't take it apart. A menu of the same shape stays a menu.
 143. A line that ends in a full-width comma goes on.
 144. A column that starts lower, ends in dots or has small letters beside it stays in its bubble. The next bubble doesn't join.
+145. A translation stays inside its speech bubble, at every line height, and none is cut. Text that was wrapped to a width fits into that width, whatever the fraction of a point.
+146. A frame of the live area waits for its turn, but not when a window came or moved there, nor in the second after that.
+147. Vision gets Chinese as the first language, whatever the user ticked before it.
+148. Lines with the same edges stay in one bubble, whatever their heights and however many letters the reader found.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

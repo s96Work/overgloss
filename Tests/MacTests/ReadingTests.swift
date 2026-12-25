@@ -28,6 +28,15 @@ struct ReadingTests {
         return rate
     }
 
+    @Test("147. Vision tries Chinese first, whatever the user ticked before it")
+    func chineseLeads() {
+        func languages(_ hint: [String]) -> [String?] {
+            VisionTextRecognizer.makeRequest(hint: hint.map { LanguageTag(bcp47: $0) }).recognitionLanguages.map { $0.languageCode?.identifier }
+        }
+        #expect(languages(["bn", "en", "ko", "ja", "zh-Hans"]) == ["zh", "en", "ko", "ja"])
+        #expect(languages(["ja", "ko"]) == ["ja", "ko"])
+    }
+
     @Test("Vision reads Korean and English on this Mac")
     func languages() async {
         let languages = await VisionTextRecognizer().supportedLanguages()

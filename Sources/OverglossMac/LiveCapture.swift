@@ -28,10 +28,10 @@ public struct LiveCapture: FrameStreaming {
         // Only the newest frame matters.
         let (frames, output) = AsyncThrowingStream.makeStream(
             of: LiveFrame.self, throwing: (any Error).self, bufferingPolicy: .bufferingNewest(1))
-        let feed = LiveFeed(region: region, output: output, observe: observe)
+        let feed = LiveFeed(region: region, maxFPS: maxFPS, output: output, observe: observe)
         let starting = Task {
             do {
-                try await feed.start(maxFPS: maxFPS)
+                try await feed.start()
             } catch {
                 output.finish(throwing: LiveFeed.problem(error))
             }
@@ -61,13 +61,21 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     private var lastLook: ContinuousClock.Instant?
     /// The whole picture as it was last.
     private var plane: LumaPlane?
+    private var pace: FramePace
+    /// The newest frame, when it came too soon after the last look. `redrawn` counts from the last look: nil is everything.
+    private var waiting: (held: Held, redrawn: [CGRect]?, windows: [AppArea])?
+    private var isLookPlanned = false
+    private let start = ContinuousClock.now
+    /// So many frames a second are asked for, to see at once that another window came. Start value.
+    private static let windowFPS = 15
     /// Should macOS ever forget to report a change, we see it after this time.
     private static let longestTrust = Duration.seconds(2)
 
     init(
-        region: DisplayRegion, output: AsyncThrowingStream<LiveFrame, any Error>.Continuation,
+        region: DisplayRegion, maxFPS: Int, output: AsyncThrowingStream<LiveFrame, any Error>.Continuation,
         observe: @escaping @Sendable (LiveCapture.Report) -> Void
     ) {
+        pace = FramePace(maxFPS: maxFPS, area: CGRect(origin: .zero, size: region.pixels.size))
         self.region = region
         self.output = output
         self.observe = observe
@@ -85,7 +93,7 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         return .wrapping(error, as: .captureFailed)
     }
 
-    func start(maxFPS: Int) async throws {
+    func start() async throws {
         guard ScreenPermission.isGranted else { throw OverglossError.permissionMissing }
         let (display, ourselves) = try await find()
         let filter = SCContentFilter(display: display, excludingApplications: ourselves, exceptingWindows: [])
@@ -95,9 +103,9 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
             x: area.minX / scale, y: area.minY / scale, width: area.width / scale, height: area.height / scale)
         configuration.width = Int(area.width)
         configuration.height = Int(area.height)
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(maxFPS))
-        // We hold the newest one or two for reading, and the system needs some to draw in.
-        configuration.queueDepth = 5
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(Self.windowFPS))
+        // We hold the newest one or two for reading and one that waits, and the system needs some to draw in.
+        configuration.queueDepth = 6
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         configuration.colorSpaceName = CGColorSpace.sRGB
         configuration.showsCursor = false
@@ -140,7 +148,36 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         guard status == .complete, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return observe(LiveCapture.Report(hasPicture: false, dirty: 0))
         }
-        let rects = (info?[.dirtyRects] as? [NSDictionary])?.compactMap { CGRect(dictionaryRepresentation: $0) }
+        var rects = (info?[.dirtyRects] as? [NSDictionary])?.compactMap { CGRect(dictionaryRepresentation: $0) }
+        if let waiting { rects = waiting.redrawn.flatMap { before in rects.map { before + $0 } } }
+        // Looked up now, so that the picture and the windows show the same moment.
+        let windows = ScreenWindowList.areas(ScreenWindowList.windows(knownApps: &apps), on: region.display)
+            .map {
+                AppArea(
+                    frame: $0.frame.offsetBy(dx: -region.pixels.minX, dy: -region.pixels.minY), app: $0.app, isSystem: $0.isSystem, id: $0.id)
+            }
+        waiting = (Held(buffer: buffer), rects, windows)
+        lookInTime()
+    }
+
+    /// Now, or as soon as the last look is long enough ago.
+    private func lookInTime() {
+        guard let waiting else { return }
+        let wait = pace.wait(at: ContinuousClock.now - start, windows: waiting.windows)
+        if wait == .zero { return look() }
+        guard !isLookPlanned else { return }
+        isLookPlanned = true
+        queue.asyncAfter(deadline: .now() + wait / .seconds(1)) { [weak self] in
+            self?.isLookPlanned = false
+            self?.lookInTime()
+        }
+    }
+
+    /// Compares the newest frame with the one before, and passes it on when it looks different.
+    private func look() {
+        guard let (held, rects, windows) = waiting else { return }
+        waiting = nil
+        let buffer = held.buffer
         let size = region.pixels.size, all = max(1, size.width * size.height)
         let redrawn = min(1, (rects?.reduce(0) { $0 + $1.width * $1.height } ?? all) / all)
         // Reading every pixel is most of the work while nothing happens. macOS redraws small parts all the time.
@@ -154,13 +191,7 @@ private final class LiveFeed: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         }
         observe(LiveCapture.Report(hasPicture: true, dirty: Double(redrawn), isSame: isSame, redrawn: rects ?? []))
         guard !isSame, let luma = plane else { return }
-        // Looked up now, so that the picture and the windows show the same moment.
-        let windows = ScreenWindowList.areas(ScreenWindowList.windows(knownApps: &apps), on: region.display)
-            .map {
-                AppArea(
-                    frame: $0.frame.offsetBy(dx: -region.pixels.minX, dy: -region.pixels.minY), app: $0.app, isSystem: $0.isSystem, id: $0.id)
-            }
-        let held = Held(buffer: buffer), placement = ImagePlacement(display: region.display, origin: region.pixels.origin)
+        let placement = ImagePlacement(display: region.display, origin: region.pixels.origin)
         output.yield(
             LiveFrame(luma: luma, windows: windows) {
                 Self.image(held.buffer).map { CapturedImage(source: CGImagePixels($0), placement: placement, windows: windows) }

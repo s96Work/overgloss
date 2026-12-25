@@ -123,6 +123,34 @@ public struct LiveFrame: Sendable {
     }
 }
 
+/// Which frames are worth a look. macOS sends many a second while something moves. Most can wait for the next look, but
+/// not when another window came: the translations of the last one lie over it.
+public struct FramePace: Sendable {
+    private let interval: Duration
+    /// Windows elsewhere don't count.
+    private let area: CGRect
+    private var last: (time: Duration, windows: [AppArea])?
+    private var hurriesUntil = Duration.zero
+    /// The list of windows can be ahead of the picture, and windows fade and slide. Start value.
+    private static let hurry = Duration.seconds(1)
+
+    public init(maxFPS: Int, area: CGRect) {
+        interval = .seconds(1) / max(1, maxFPS)
+        self.area = area
+    }
+
+    /// Zero when the frame has to be looked at now. Otherwise the newest frame is due after this time.
+    public mutating func wait(at now: Duration, windows: [AppArea]) -> Duration {
+        let windows = AppArea.all(at: area, in: windows)
+        if let last {
+            if last.windows != windows { hurriesUntil = now + Self.hurry }
+            if now >= hurriesUntil, now < last.time + interval { return last.time + interval - now }
+        }
+        last = (now, windows)
+        return .zero
+    }
+}
+
 /// Delivers pictures of one area for as long as somebody listens.
 public protocol FrameStreaming: Sendable {
     /// Our own windows are never in the frames; when that can't be guaranteed, the stream throws. It may send

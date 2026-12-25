@@ -206,7 +206,7 @@ The display shortcut has no selector, and the window shortcut captures one windo
 
 ```mermaid
 flowchart LR
-    S["SCStream, one area,<br/>our own windows left out"] -->|"at most 4 a second"| C{"Pixels look<br/>different?"}
+    S["SCStream, one area,<br/>our own windows left out"] -->|"at most 4 a second,<br/>more when a window moved"| C{"Pixels look<br/>different?"}
     C -- No --> S
     C -- Yes --> W["Wait until it is quiet,<br/>or long enough"]
     W --> R["Read only the parts<br/>that changed"]

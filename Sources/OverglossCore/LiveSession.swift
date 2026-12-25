@@ -99,6 +99,8 @@ public actor LiveSession {
     private var jobs: [(ids: Set<Int>, task: Task<Void, Never>)] = []
     private var timer: Task<Void, Never>?
     private var isWorking = false
+    /// Without frames to follow, somebody else decides when `work` runs.
+    private var isRunning = false
     private let start = ContinuousClock.now
 
     public init(
@@ -128,7 +130,11 @@ public actor LiveSession {
     /// Follows the frames until they end or the task is cancelled, and forgets everything then.
     /// It can run again afterwards.
     public func run(_ frames: AsyncThrowingStream<LiveFrame, any Error>) async throws {
-        defer { forget() }
+        isRunning = true
+        defer {
+            isRunning = false
+            forget()
+        }
         for try await frame in frames {
             receive(frame, at: ContinuousClock.now - start)
             schedule()
@@ -137,7 +143,7 @@ public actor LiveSession {
 
     /// Sleeps until something is due. With nothing due, nothing runs at all.
     private func schedule() {
-        guard !isWorking else { return }
+        guard isRunning, !isWorking else { return }
         timer?.cancel()
         timer = nil
         guard let due else { return }
@@ -406,7 +412,8 @@ public actor LiveSession {
         let newest = frame
         forget()
         guard let newest else { return }
-        receive(newest, at: ContinuousClock.now - start)
+        // It has been standing still since it came, so nothing waits for it to settle once more.
+        receive(newest, at: arrival)
         schedule()
     }
 

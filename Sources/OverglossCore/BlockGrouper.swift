@@ -192,12 +192,13 @@ public struct BlockGrouper: Sendable {
         else { return nil }
 
         let isVertical = next.line.isVertical
-        let taller = max(last.rect.height, next.rect.height)
+        let taller = max(last.rect.height, next.rect.height), haveSameEdges = Self.haveSameEdges(last, next)
         guard
-            abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference
+            haveSameEdges
+                || abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference
                 || abs(last.em - next.em) <= max(last.em, next.em) * (isVertical ? rules.maxColumnWidthDifference : rules.maxLetterWidthDifference)
         else { return nil }
-        if (!isVertical && Self.areOfTwoSizes(last, next)) || Self.areTwoLanguages(last, next) { return nil }
+        if (!isVertical && !haveSameEdges && Self.areOfTwoSizes(last, next)) || Self.areTwoLanguages(last, next) { return nil }
 
         let shared = min(last.rect.maxX, next.rect.maxX) - max(last.rect.minX, next.rect.minX)
         let narrower = min(last.rect.width, next.rect.width)
@@ -224,6 +225,15 @@ public struct BlockGrouper: Sendable {
             guard indent > em * 0.5 else { return nil }
         }
         return gap
+    }
+
+    /// Lines of one bubble or paragraph, so their letters are equally large. Vision's boxes for them vary by a third in
+    /// height, and one letter too many or too few in a short line makes its letters look narrower or wider.
+    private static func haveSameEdges(_ a: Line, _ b: Line) -> Bool {
+        let near = min(a.em, b.em) * 0.4
+        return !a.line.isVertical && min(a.rect.width, b.rect.width) > max(a.em, b.em) * 4
+            && ScriptProfile(a.line.text + b.line.text).dominant?.joinsWithoutSpaces == true
+            && abs(a.rect.minX - b.rect.minX) < near && abs(a.rect.maxX - b.rect.maxX) < near
     }
 
     /// A title and the small line below it. The letters of these scripts are all equally wide, so that and the height

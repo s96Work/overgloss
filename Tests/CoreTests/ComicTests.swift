@@ -187,6 +187,31 @@ struct ComicTests {
         ]).count == 3)
     }
 
+    @Test("148. lines of a bubble with the same edges stay together, whatever the reader makes of their letters", arguments: [
+        ["那封信是昨天他", "才交给我的……", "还说一定要我来", "找找爸爸的旧屋"], ["那封信是昨天他", "才交给我的……", "还说定要我来", "找找爸爸的旧屋"],
+        ["那封信是昨天他", "才交给我的……", "还说一L定要我来", "找找爸爸的旧屋"], ["那封信是昨天他", "才交给我的…・・・・・", "还说一定要我来", "找找爸爸的旧"],
+    ])
+    func sameEdges(_ words: [String]) async {
+        // The heights Vision gave for lines of one size.
+        let heights: [CGFloat] = [56, 60, 70, 77]
+        for shift in 0..<4 {
+            for order: [CGFloat] in [heights, heights.reversed(), [77, 56, 70, 60]] {
+                let lines = words.enumerated().map { index, word in
+                    let height = order[(index + shift) % 4], middle = 1088 + 60 * CGFloat(index)
+                    return TextLine(
+                        text: word, box: CGRect(x: 312 + CGFloat(index % 2) * 6, y: middle - height / 2, width: 425, height: height))
+                }
+                #expect(await texts(lines).count == 1, "\(words) \(shift) \(order)")
+            }
+        }
+        // A title and the small line below it still differ.
+        let title = [
+            TextLine(text: "오늘의 소식", box: CGRect(x: 100, y: 20, width: 130, height: 26)),
+            TextLine(text: "바닷가 마을에서 온 편지", box: CGRect(x: 90, y: 50, width: 150, height: 15)),
+        ]
+        #expect(await texts(title).count == 2)
+    }
+
     @Test("143. a line that ends in a comma goes on")
     func commaAtEnd() async {
         let lines = [line("我昨天刚回来，", y: 0, width: 380, height: 60), line("外面的雪一直下到今天早", y: 62, width: 640, height: 60), line("上才停下来⋯⋯", y: 124, width: 400, height: 60)]

@@ -417,6 +417,22 @@ private struct Job {
             if let best { return planned(best.frame, best.size) }
         }
 
+        // In a speech bubble, smaller is better than over the edge.
+        if alignment == .center, !original.isLabel || original.isVertical, let plain = original.plain, isBubble(plain, around: original) {
+            let inner = plain.insetBy(dx: 1, dy: 1).union(home).intersection(canvas)
+            // Beside the original even a round bubble is wide enough. Its corners are not, so the full height comes second.
+            let row = CGRect(x: inner.minX, y: home.minY, width: inner.width, height: home.height)
+            for least in [comfortable, smallest] {
+                for limit in [row, inner] where !obstacles.contains(where: { $0.overlaps(limit) }) && text.fits(least, limit) {
+                    let size = text.largest(limit, least, largest)
+                    let height = min(limit.height, max(home.height, text.height(size, limit) + rules.inset.height * 2))
+                    let top = min(max(home.midY - height / 2, limit.minY), limit.maxY - height)
+                    func row(_ frame: CGRect) -> CGRect { CGRect(x: frame.minX, y: top, width: frame.width, height: height) }
+                    if let frame = text.narrowest(size, from: row(home), to: row(limit)) { return planned(frame, size) }
+                }
+            }
+        }
+
         // A label grows to the side first, so that it stays one line, unless it would get very long.
         // A paragraph grows down first. A vertical column has all its room beside it.
         let below = grownDown(home, obstacles, canvas)
@@ -485,6 +501,12 @@ private struct Job {
             CGRect(
                 x: largestFrame.minX, y: largestFrame.minY, width: largestFrame.width,
                 height: min(largestFrame.height, max(home.height, height))), smallest, shown)
+    }
+
+    /// The plain area ends close to the text on every side.
+    private func isBubble(_ plain: CGRect, around original: LayoutPlanner.Original) -> Bool {
+        let box = original.box, far = original.fontSize * LayoutFamilies.Rules.bubbleEdge
+        return max(box.minX - plain.minX, plain.maxX - box.maxX, box.minY - plain.minY, plain.maxY - box.maxY) < far
     }
 
     private func aligned(_ original: TextAlignmentSide, _ direction: WritingDirection) -> TextAlignmentSide {

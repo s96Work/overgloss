@@ -158,7 +158,7 @@ public struct SystemTextMeasurer: TextMeasuring {
     public func size(of text: String, style: TextStyle, width: CGFloat) -> CGSize {
         if style.isVertical {
             let size = OverlayText.columnSize(OverlayText.string(text, style: style), length: width)
-            return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+            return CGSize(width: roundedUp(size.width, within: width), height: size.height.rounded(.up))
         }
         let limit = CGSize(width: width, height: .greatestFiniteMagnitude)
         let whole = OverlayText.string(text, style: style)
@@ -171,6 +171,11 @@ public struct SystemTextMeasurer: TextMeasuring {
         where ScriptProfile(word).dominant?.joinsWithoutSpaces != true {
             widest = max(widest, NSAttributedString(string: String(word), attributes: attributes).size().width)
         }
-        return CGSize(width: widest.rounded(.up), height: whole.height.rounded(.up))
+        return CGSize(width: roundedUp(widest, within: width), height: whole.height.rounded(.up))
+    }
+
+    /// Text that fits must not become too wide for its line by rounding.
+    private func roundedUp(_ widest: CGFloat, within width: CGFloat) -> CGFloat {
+        widest <= width ? min(widest.rounded(.up), width) : widest.rounded(.up)
     }
 }

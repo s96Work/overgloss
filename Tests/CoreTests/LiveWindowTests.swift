@@ -235,4 +235,24 @@ struct LiveWindowTests {
         problems += sent.filter { $0.contains("Secret") }.map { "sent: \($0)" }
         return problems
     }
+
+    @Test("146. a frame waits for its turn, but not when another window came into the area")
+    func pace() {
+        let area = CGRect(x: 0, y: 0, width: 400, height: 300)
+        func window(_ id: UInt32, x: CGFloat = 0, isSystem: Bool = false) -> AppArea {
+            AppArea(frame: CGRect(x: x, y: 0, width: 400, height: 300), app: "app.\(id)", isSystem: isSystem, id: id)
+        }
+        var pace = FramePace(maxFPS: 4, area: area)
+        #expect(pace.wait(at: .zero, windows: [window(1)]) == .zero)
+        #expect(pace.wait(at: .milliseconds(70), windows: [window(1)]) == .milliseconds(180))
+        // Beside the area, and what macOS draws itself.
+        #expect(pace.wait(at: .milliseconds(100), windows: [window(9, isSystem: true), window(2, x: 500), window(1)]) == .milliseconds(150))
+        #expect(pace.wait(at: .milliseconds(140), windows: [window(2), window(1)]) == .zero)
+        #expect(pace.wait(at: .milliseconds(200), windows: [window(2, x: 30), window(1)]) == .zero, "dragged")
+        // The picture can be behind the list, and windows fade.
+        #expect(pace.wait(at: .milliseconds(270), windows: [window(2, x: 30), window(1)]) == .zero)
+        #expect(pace.wait(at: .milliseconds(1190), windows: [window(2, x: 30), window(1)]) == .zero)
+        #expect(pace.wait(at: .milliseconds(1240), windows: [window(2, x: 30), window(1)]) == .milliseconds(200))
+        #expect(pace.wait(at: .milliseconds(1440), windows: [window(2, x: 30), window(1)]) == .zero)
+    }
 }

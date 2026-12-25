@@ -159,6 +159,9 @@ extension WindowTests {
             let defaults = try #require(UserDefaults(suiteName: name))
             defer { defaults.removePersistentDomain(forName: name) }
             let model = AppModel(store: SettingsStore(defaults: defaults))
+            // Not the languages of the Mac the tests run on.
+            model.settings.target = .korean
+            model.settings.reads = [.english, .korean]
             await model.refresh()
             #expect(!model.translatable.isEmpty)
             #expect(model.sourceChoices.count > 5)

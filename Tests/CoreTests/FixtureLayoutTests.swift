@@ -283,4 +283,16 @@ struct FixtureLayoutTests {
             }
         }
     }
+
+    @Test("145. a translation stays inside its speech bubble", arguments: ["manga", "manhua"], [1.1, 1.2, 1.6])
+    func insideBubbles(name: String, lineHeight: CGFloat) async throws {
+        let fixture = try #require(ScreenFixture.pages.first { $0.name == name })
+        let (plan, blocks, placement) = try await Self.layout(Look(fixture: fixture, lineHeight: lineHeight))
+        for one in plan {
+            let original = try #require(blocks.first { $0.id == one.id }).block, box = placement.local(original.box)
+            let bubble = try #require(fixture.plates.last { $0.frame.contains(CGPoint(x: box.midX, y: box.midY)) }).frame
+            #expect(Self.holds(bubble, one.frame), "\(one.text) \(one.frame) in \(bubble), \(one.fontSize)")
+            #expect(!one.isCut)
+        }
+    }
 }
