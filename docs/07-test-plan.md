@@ -228,6 +228,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 150. Lines set as tightly as only running text is are one text, also when all are equally wide and end in one dot sign. The next bubble doesn't join.
 151. Where the text only fits in the smallest size, it gets that size. Nothing is ever drawn as "…" alone; the original stays.
 152. Text along the left edge of its bubble stays inside it too.
+153. A text whose original stays because nothing fits opens the side panel, where its translation can be read.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

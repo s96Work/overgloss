@@ -13,7 +13,7 @@ What changed for people who use Overgloss. Newest first. The numbers follow [sem
 - Comics: the lines of a speech bubble stay together, and stay in the middle of it. Japanese bubbles are listed from right to left.
 - Comics: translations stay inside their speech bubble. Before, they could stick out at the sides.
 - Comics: the patch behind a translation is as white as its bubble. Before, it could be grey.
-- Where there is no room for even one word of a translation, the original stays. Before, a wide patch with only "…" could cover it.
+- Where there is no room for even one word of a translation, the original stays and the side panel opens with the translation. Before, a wide patch with only "…" could cover it.
 - Chinese is read with fewer mistakes when Japanese or Korean is ticked too.
 - Text keeps closer to the width of the original.
 - Subtitles in two languages: the second language is no longer covered.
