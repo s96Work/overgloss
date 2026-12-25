@@ -558,31 +558,32 @@ public struct ScreenFixture: Sendable {
         let sections = ["정치", "경제", "사회", "문화", "과학", "날씨", "운동"]
         let cards = [["새로운 다리가 내년", "봄에 문을 연다"], ["올겨울 첫눈은 다음", "주에 내릴 듯"], ["시장 상인들이 만든", "작은 음악회"]]
         let most = ["바다 위의 태양광 마을", "아이들이 고른 올해의 책", "버스 시간표가 바뀝니다", "하루 만 보 걷기의 효과", "오래된 영화관의 마지막 밤"]
-        let pictures = [CGRect(x: 24, y: 86, width: 230, height: 136)] + cards.indices.map { CGRect(x: 24 + CGFloat($0) * 164, y: 246, width: 150, height: 76) }
+        let pictures: [CGRect] = [CGRect(x: 24, y: 86, width: 230, height: 136)] + cards.indices.map { CGRect(x: 24 + CGFloat($0) * 164, y: 246, width: 150, height: 76) }
         let red = PixelColor(red: 0.75, green: 0.1, blue: 0.1)
+        // One step at a time, because the compiler on Linux gives up on one long sum.
+        var elements: [Element] = [Element(text: "아침바다신문", origin: CGPoint(x: 24, y: 10), size: 22, isBold: true)]
+        elements += sections.enumerated().map { Element(text: $1, origin: CGPoint(x: 30 + CGFloat($0) * 58, y: 52), color: .white) }
+        elements += column(["강변 공원이 두 배로", "넓어진다"], x: 268, y: 86, step: 30, size: 22).map(bold)
+        elements += column(
+            ["시는 오래된 공장 터를 공원으로 바꾸기로", "했다. 공사는 내년 여름에 시작하며 나무", "천 그루를 새로 심을 계획이다."], x: 268, y: 152, step: 20, size: 13)
+        elements += column(["두 시간 전"], x: 268, y: 214, step: 0, size: 12)
+        for (index, time) in ["어제", "오늘 아침", "사흘 전"].enumerated() {
+            let x = 24 + CGFloat(index) * 164
+            elements += column(cards[index], x: x, y: 330, step: 19, size: 14).map(bold)
+            elements += column([time], x: x, y: 372, step: 0, size: 12)
+        }
+        elements.append(Element(text: "많이 본 뉴스", origin: CGPoint(x: 548, y: 86), size: 15, isBold: true))
+        elements += column(most, x: 570, y: 118, step: 32)
+        elements += column(["1", "2", "3", "4", "5"], x: 548, y: 115, step: 32, size: 17).map(bold)
+        elements.append(Element(text: "속보", origin: CGPoint(x: 34, y: 409), isBold: true, color: .white))
+        elements.append(Element(text: "남쪽 해안에 강한 바람, 배편 일부 취소", origin: CGPoint(x: 90, y: 409)))
+
+        var plates: [Plate] = [Plate(frame: CGRect(x: 0, y: 46, width: 760, height: 28), color: PixelColor(red: 0.1, green: 0.2, blue: 0.4), radius: 0)]
+        plates += pictures.map { Plate(frame: $0, color: PixelColor(red: 0.6, green: 0.7, blue: 0.75), radius: 0) }
+        plates.append(Plate(frame: CGRect(x: 24, y: 402, width: 712, height: 28), color: gray(0.92), radius: 0))
+        plates.append(Plate(frame: CGRect(x: 24, y: 402, width: 54, height: 28), color: red, radius: 0))
         return ScreenFixture(
-            name: "news", size: CGSize(width: 760, height: 440),
-            elements: [Element(text: "아침바다신문", origin: CGPoint(x: 24, y: 10), size: 22, isBold: true)]
-                + sections.enumerated().map { Element(text: $1, origin: CGPoint(x: 30 + CGFloat($0) * 58, y: 52), color: .white) }
-                + column(["강변 공원이 두 배로", "넓어진다"], x: 268, y: 86, step: 30, size: 22).map(bold)
-                + column(["시는 오래된 공장 터를 공원으로 바꾸기로", "했다. 공사는 내년 여름에 시작하며 나무", "천 그루를 새로 심을 계획이다."], x: 268, y: 152, step: 20, size: 13)
-                + column(["두 시간 전"], x: 268, y: 214, step: 0, size: 12)
-                + cards.enumerated().flatMap { index, title in
-                    column(title, x: 24 + CGFloat(index) * 164, y: 330, step: 19, size: 14).map(bold)
-                        + column([["어제", "오늘 아침", "사흘 전"][index]], x: 24 + CGFloat(index) * 164, y: 372, step: 0, size: 12)
-                }
-                + [Element(text: "많이 본 뉴스", origin: CGPoint(x: 548, y: 86), size: 15, isBold: true)]
-                + column(most, x: 570, y: 118, step: 32) + column(["1", "2", "3", "4", "5"], x: 548, y: 115, step: 32, size: 17).map(bold)
-                + [
-                    Element(text: "속보", origin: CGPoint(x: 34, y: 409), isBold: true, color: .white),
-                    Element(text: "남쪽 해안에 강한 바람, 배편 일부 취소", origin: CGPoint(x: 90, y: 409)),
-                ],
-            plates: [Plate(frame: CGRect(x: 0, y: 46, width: 760, height: 28), color: PixelColor(red: 0.1, green: 0.2, blue: 0.4), radius: 0)]
-                + pictures.map { Plate(frame: $0, color: PixelColor(red: 0.6, green: 0.7, blue: 0.75), radius: 0) }
-                + [
-                    Plate(frame: CGRect(x: 24, y: 402, width: 712, height: 28), color: gray(0.92), radius: 0),
-                    Plate(frame: CGRect(x: 24, y: 402, width: 54, height: 28), color: red, radius: 0),
-                ],
+            name: "news", size: CGSize(width: 760, height: 440), elements: elements, plates: plates,
             answers: [
                 "아침": "The Morning Sea Newspaper", "정치": "Politics", "경제": "Economy", "사회": "Society", "문화": "Culture", "과학": "Science",
                 "날씨": "Weather", "운동": "Sports", "강변": "The riverside park is going to be twice as large",
