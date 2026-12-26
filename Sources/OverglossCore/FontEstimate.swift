@@ -17,9 +17,11 @@ public enum FontEstimate {
         guard let ems = width(of: text) else {
             // Letters that join or stack have no width of their own, so the whole line is measured. The height of
             // such a line, in font sizes, runs from 0.6 in Hebrew to 1.5 in Burmese.
-            guard let measured = measurer?.size(of: text, style: TextStyle(fontSize: 100), width: 100_000).width, measured > 40
+            // Measured at a usual size, because the system font sets small letters wider apart than large ones.
+            let usual: CGFloat = 16
+            guard let measured = measurer?.size(of: text, style: TextStyle(fontSize: usual), width: 100_000).width, measured > usual * 0.4
             else { return height * 0.9 }
-            return min(max(length * 100 / measured, height * 0.5), height * 1.7)
+            return min(max(length * usual / measured, height * 0.5), height * 1.7)
         }
         guard ems > 0.4 else { return height * 0.9 }
         // A line such as "our own" has nothing above or below its middle, so its box is only half as high.

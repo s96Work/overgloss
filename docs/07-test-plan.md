@@ -232,6 +232,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 154. A line with dots doesn't make the letters of its bubble look larger.
 155. Small letters beside a column (furigana) are no text of their own. A column with room beside it or with Chinese characters is.
 156. The font size of the original is known to within 12% in scripts whose letters join or stack too.
+157. Labels, paragraphs and speech bubbles in 14 languages, at 10 to 20 points, keep their size to within 12%. Comics drawn at 0.8 to 2 times their size keep every translation whole, apart from the others and inside its bubble, in at least 9 points.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
