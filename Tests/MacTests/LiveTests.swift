@@ -583,7 +583,7 @@ extension WindowTests.ScreenTests {
                 for block in canvas.plan {
                     let original = last?.blocks.first { $0.id == block.id }?.block
                     print(
-                        "PLAN \(scene.name) \(block.text.prefix(14)) \(block.alignment) \(String(format: "%.1f of %.1f", block.fontSize, (original?.fontSize ?? 0) / 2)) \(block.style.isBold ? "bold" : "") \(block.frame.rounded) from \(original.map { image.placement.local($0.box).rounded } ?? "-")")
+                        "PLAN \(scene.name) \(block.text.prefix(14)) \(block.alignment) \(String(format: "%.1f of %.1f", block.fontSize, (original?.fontSize() ?? 0) / 2)) \(block.style.isBold ? "bold" : "") \(block.frame.rounded) from \(original.map { image.placement.local($0.box).rounded } ?? "-")")
                 }
             }
             print("OVERLAY \(scene.name): \(last?.blocks.map { "\($0.block.lines.count):\($0.block.text.prefix(12))" } ?? [])")

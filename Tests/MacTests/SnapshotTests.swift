@@ -157,8 +157,8 @@ extension WindowTests {
                 let isBold = fixture.elements.contains { $0.isBold && block.block.text.contains($0.text) }
                 let stroke = block.block.lines.compactMap { $0.appearance?.strokeWidth }.max() ?? 0
                 #expect(
-                    block.block.isBold == isBold,
-                    "\(block.block.text) \(stroke / block.block.fontSize) of \(block.block.fontSize)")
+                    block.block.isBold(fontSize: block.block.fontSize(SystemTextMeasurer())) == isBold,
+                    "\(block.block.text) \(stroke / block.block.fontSize(SystemTextMeasurer())) of \(block.block.fontSize(SystemTextMeasurer()))")
             }
             print("CUT \(name): \(canvas.cutBlocks.count)")
             try Approval.check(try render(canvas, dark: fixture.isDark), name)

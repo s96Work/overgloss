@@ -231,6 +231,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 153. A text whose original stays because nothing fits opens the side panel, where its translation can be read.
 154. A line with dots doesn't make the letters of its bubble look larger.
 155. Small letters beside a column (furigana) are no text of their own. A column with room beside it or with Chinese characters is.
+156. The font size of the original is known to within 12% in scripts whose letters join or stack too.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

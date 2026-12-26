@@ -17,6 +17,7 @@ What changed for people who use Overgloss. Newest first. The numbers follow [sem
 - Where there is no room for even one word of a translation, the original stays and the side panel opens with the translation. Before, a wide patch with only "…" could cover it.
 - Chinese is read with fewer mistakes when Japanese or Korean is ticked too.
 - Text keeps closer to the width of the original.
+- Translations from Hebrew, Hindi, Bengali, Thai, Burmese and other such languages have the size of the original. Before, they could be a third too small or too large.
 - Subtitles in two languages: the second language is no longer covered.
 - News sites: a title of two lines with the time below it is translated as one sentence.
 - Mission Control hides the translation of an area, a display or a window too.

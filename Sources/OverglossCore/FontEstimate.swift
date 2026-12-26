@@ -10,9 +10,18 @@ import CoreGraphics
 /// The width of known letters says more.
 public enum FontEstimate {
     /// In the same unit as `box`. The box belongs to one line.
-    public static func size(of text: String, box: CGRect, isVertical: Bool = false) -> CGFloat {
+    public static func size(
+        of text: String, box: CGRect, isVertical: Bool = false, measurer: (any TextMeasuring)? = nil
+    ) -> CGFloat {
         let length = isVertical ? box.height : box.width, height = isVertical ? box.width : box.height
-        guard let ems = width(of: text), ems > 0.4 else { return height * 0.9 }
+        guard let ems = width(of: text) else {
+            // Letters that join or stack have no width of their own, so the whole line is measured. The height of
+            // such a line, in font sizes, runs from 0.6 in Hebrew to 1.5 in Burmese.
+            guard let measured = measurer?.size(of: text, style: TextStyle(fontSize: 100), width: 100_000).width, measured > 40
+            else { return height * 0.9 }
+            return min(max(length * 100 / measured, height * 0.5), height * 1.7)
+        }
+        guard ems > 0.4 else { return height * 0.9 }
         // A line such as "our own" has nothing above or below its middle, so its box is only half as high.
         return min(max(length / ems, height * 0.65), height * 1.4)
     }
