@@ -39,7 +39,8 @@ public struct VisionTextRecognizer: TextRecognizing {
         return second + first.filter { line in !second.contains { $0.box.intersects(line.box) } }
     }
 
-    /// Detects the language itself; the languages the user reads come first in the list.
+    /// Detects the language itself; the languages the user reads come first in the list. Chinese leads them: behind
+    /// Japanese or Korean, Vision takes 对 for 対 and 这 for 送. Japanese, Korean and English are read as well as before.
     static func makeRequest(hint: [LanguageTag]) -> RecognizeTextRequest {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
@@ -48,7 +49,7 @@ public struct VisionTextRecognizer: TextRecognizing {
         request.minimumTextHeightFraction = 0
         let supported = request.supportedRecognitionLanguages
         let known = supported.map { LanguageTag(bcp47: $0.minimalIdentifier) }
-        let wanted = hint.compactMap { LanguageMatcher.variant(of: $0, in: known) }
+        let wanted = (hint.filter { $0.languageCode == "zh" } + hint.filter { $0.languageCode != "zh" }).compactMap { LanguageMatcher.variant(of: $0, in: known) }
         let languages = wanted.compactMap { tag in known.firstIndex(of: tag).map { supported[$0] } }
         if !languages.isEmpty { request.recognitionLanguages = languages }
         return request

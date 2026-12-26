@@ -206,6 +206,31 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 128. A plain grey window, whose shade is between those of the letters and their background, holds none of the letters.
 129. Made-up windows open, close, move, change and cover each other in 12 random orders, half of them with readings that take several frames. No translation is ever over a window that didn't have that text, none blinks while its text can be seen, nothing of an app that is never translated is sent, and once all is quiet everything is translated and nothing is due. `LIVE_FIRST` and `LIVE_SEEDS` choose other orders.
 130. A line that got a few letters longer in the same place is another text, and is translated again.
+131. Chinese goes to the local AI when it is ready, and to Apple otherwise. A selected cloud engine still comes first.
+132. The letters of a column are compared piece by piece from top to bottom. Letters under something as bright as they are count as hidden.
+133. On another page, the translations of the last one go with the next frame and never come back.
+134. One translation doesn't stay over a drawing that swallowed its letters.
+135. A narrow Chinese bubble that ends in `……` is one sentence. Menu items stay apart.
+136. The columns of a bubble belong together however long they are, and bubbles are read from the right.
+137. A line that the window in front cuts off keeps its original, in a live area and in a translated one, until all of it can be seen.
+138. Whole pages, in light and dark: a manga, a Chinese comic, subtitles, subtitles in two languages, a long article, a paper in two columns and a news site. Each bubble, title and paragraph is one block, no translation lies over another or over text that stays, and the live area lays them out without overlap too. The pages are `ScreenFixture.pages`; on the Mac they have approved pictures.
+139. Short Chinese lines close together around one middle are a bubble, also without a full stop.
+140. Two languages below each other are two texts. A few foreign words in a sentence are not.
+141. The small line below a title of two lines doesn't take the title apart.
+142. Two bubbles that touch are two texts, and dots in the middle of one don't take it apart. A menu of the same shape stays a menu.
+143. A line that ends in a full-width comma goes on.
+144. A column that starts lower, ends in dots or has small letters beside it stays in its bubble. The next bubble doesn't join.
+145. A translation stays inside its speech bubble, at every line height, and none is cut. Text that was wrapped to a width fits into that width, whatever the fraction of a point.
+146. A frame of the live area waits for its turn, but not when a window came or moved there, nor in the second after that.
+147. Vision gets Chinese as the first language, whatever the user ticked before it.
+148. Lines with the same edges stay in one bubble, whatever their heights and however many letters the reader found.
+149. The lines above and below don't change the colour of the background, and it is plain up to the edge of the bubble.
+150. Lines set as tightly as only running text is are one text, also when all are equally wide and end in one dot sign. The next bubble doesn't join.
+151. Where the text only fits in the smallest size, it gets that size. Nothing is ever drawn as "…" alone; the original stays.
+152. Text along the left edge of its bubble stays inside it too.
+153. A text whose original stays because nothing fits opens the side panel, where its translation can be read.
+154. A line with dots doesn't make the letters of its bubble look larger.
+155. Small letters beside a column (furigana) are no text of their own. A column with room beside it or with Chinese characters is.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

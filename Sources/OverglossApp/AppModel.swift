@@ -205,6 +205,9 @@ final class AppModel {
             || neededPairs.contains { support[$0] == .unsupported }
     }
 
+    /// The local AI may be asked, so it is worth loading it before the text is read. For Chinese it is only used, not needed.
+    var usesAI: Bool { needsAI || ([settings.target] + settings.reads).contains { $0.languageCode == "zh" } }
+
     /// Languages that can be both read and translated, for "languages I read".
     var sourceChoices: [LanguageTag] {
         translatable.filter { language in

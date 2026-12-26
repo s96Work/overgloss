@@ -243,4 +243,56 @@ struct FixtureLayoutTests {
         #expect(mixed["عام"]?.alignment == .right && mixed["الخصوصية"] != nil)
         #expect(mixed.values.allSatisfy { $0.frame.maxX < 320 })
     }
+
+    @Test("138. comics, subtitles, articles, papers and news: each piece of text is one block, and nothing overlaps in the live area",
+        arguments: ScreenFixture.pages.map(\.name))
+    func pages(name: String) async throws {
+        let fixture = try #require(ScreenFixture.pages.first { $0.name == name })
+        let (image, result) = await Self.screens.screen(fixture)
+        let blocks = try #require(result).blocks, translated = blocks.filter { $0.translation != nil }
+        // Every answer is used once. A piece that was split or joined has none, or takes another's.
+        #expect(translated.compactMap(\.translation).sorted() == fixture.answers.values.sorted())
+
+        if name == "subtitles-two-languages" {
+            #expect(blocks.contains { $0.translation == nil && $0.block.text == "雨がやんだら川まで歩こうか" })
+        }
+        // What was in the middle of its bubble stays there.
+        if name == "manhua" {
+            let plan = try await Self.layout(Look(fixture: fixture, lineHeight: 1.2)).plan
+            for one in plan {
+                let bubble = try #require(fixture.plates.last { $0.frame.contains(CGPoint(x: one.frame.midX, y: one.frame.midY)) })
+                #expect(one.alignment == .center && abs(one.frame.midX - bubble.frame.midX) < 2, "\(one.text) \(one.frame)")
+            }
+        }
+
+        var snapshot = LiveSnapshot(target: fixture.target)
+        snapshot.blocks = blocks
+        snapshot.placement = image.placement
+        snapshot.size = CGSize(width: fixture.size.width * 2, height: fixture.size.height * 2)
+        for lineHeight in [1.1, 1.2, 1.6, 1.95] {
+            var layout = LiveLayout(measurer: FakeMeasurer(lineHeightFactor: lineHeight))
+            _ = layout.update(snapshot, canvas: CGRect(origin: .zero, size: fixture.size))
+            #expect(layout.plan.count == translated.count)
+            for (index, one) in layout.plan.enumerated() {
+                for other in layout.plan.dropFirst(index + 1) {
+                    #expect(!Self.overlap(one.frame, other.frame), "\(one.text) and \(other.text)")
+                }
+                for state in blocks where state.id != one.id {
+                    #expect(!Self.overlap(one.frame, image.placement.local(state.block.box)), "\(one.text) over \(state.block.text)")
+                }
+            }
+        }
+    }
+
+    @Test("145. a translation stays inside its speech bubble", arguments: ["manga", "manhua"], [1.1, 1.2, 1.6])
+    func insideBubbles(name: String, lineHeight: CGFloat) async throws {
+        let fixture = try #require(ScreenFixture.pages.first { $0.name == name })
+        let (plan, blocks, placement) = try await Self.layout(Look(fixture: fixture, lineHeight: lineHeight))
+        for one in plan {
+            let original = try #require(blocks.first { $0.id == one.id }).block, box = placement.local(original.box)
+            let bubble = try #require(fixture.plates.last { $0.frame.contains(CGPoint(x: box.midX, y: box.midY)) }).frame
+            #expect(Self.holds(bubble, one.frame), "\(one.text) \(one.frame) in \(bubble), \(one.fontSize)")
+            #expect(!one.isCut)
+        }
+    }
 }

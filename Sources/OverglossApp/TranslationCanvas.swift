@@ -62,8 +62,8 @@ final class TranslationCanvas: NSView {
     var isPeeking = false {
         didSet { if isPeeking != oldValue { hideOrShow() } }
     }
-    /// Blocks whose translation had no room, even at the smallest size.
-    var cutBlocks: Set<Int> { Set(plan.filter(\.isCut).map(\.id)) }
+    /// Blocks whose translation had no room, even at the smallest size. Of some not even a part is drawn.
+    private(set) var cutBlocks: Set<Int> = []
     /// Blocks chosen in the side panel.
     var marked: Set<Int> = [] {
         didSet { if marked != oldValue { drawMarks() } }
@@ -73,6 +73,7 @@ final class TranslationCanvas: NSView {
         let states = snapshot.blocks.filter { $0.block.image == index }
         plan = layout.plan(states, placement: image.placement, canvas: bounds, area: region, keeping: plan)
         let planned = Dictionary(plan.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        cutBlocks = Set(states.filter { $0.translation != nil && planned[$0.id]?.isCut != false }.map(\.id))
         originals = Dictionary(
             states.map { ($0.id, image.placement.local($0.block.box)) }, uniquingKeysWith: { first, _ in first })
 

@@ -104,7 +104,7 @@ struct EngineSettings: View {
                 Text(
                     model.settings.usesCloud
                         ? "The text of every area you translate is sent to Anthropic, except from the apps below. A failure is never repaired by another engine without asking you."
-                        : "Automatic uses Apple Translation, and the local AI for languages Apple doesn’t have. Both work on this Mac and send nothing anywhere."
+                        : "Automatic uses Apple Translation, and the local AI for Chinese and for languages Apple doesn’t have. Both work on this Mac and send nothing anywhere."
                 )
                 .foregroundStyle(.secondary)
             }

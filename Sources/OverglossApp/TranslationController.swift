@@ -186,7 +186,7 @@ final class TranslationController {
         kept = [:]
         staysOnMac = false
         // Loading the model takes a moment, so it starts while the text is still being read.
-        if model.needsAI, !model.settings.usesCloud { Task { await model.ai.engine.prepare() } }
+        if model.usesAI, !model.settings.usesCloud { Task { await model.ai.engine.prepare() } }
         // A setting may have changed a moment ago. Its own message to the coordinator can still be on the way.
         await model.coordinator.use(model.captureRouter)
         guard !Task.isCancelled else { return }

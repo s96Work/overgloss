@@ -21,6 +21,9 @@ public struct BlockGrouper: Sendable {
         /// share. A line without tall letters has a flatter box at the same font size.
         public var maxLetterWidthDifference: CGFloat = 0.12
         public var minHorizontalOverlap: CGFloat = 0.5
+        /// Columns of one bubble can start and end anywhere, and small letters beside a column make its box wider.
+        public var minVerticalOverlap: CGFloat = 0.3
+        public var maxColumnWidthDifference: CGFloat = 0.3
         public var maxColorDistance: Double = 0.25
         /// Stacks narrower than this many full-width characters (about 25 Latin letters) are
         /// probably menu items or labels, so one line that ended on purpose separates them all.
@@ -30,6 +33,9 @@ public struct BlockGrouper: Sendable {
         /// Lines of a paragraph are evenly spaced. A distance this much larger than usual is a break,
         /// for example between a title and its text.
         public var maxPitchRatio: CGFloat = 1.4
+        public var maxColumnPitchRatio: CGFloat = 1.6
+        /// From one line to the next, in letters. Comics have about 1, menus 1.5 and more.
+        public var tightPitch: CGFloat = 1.15
         /// Enough of a difference when the lines also look as if they ended on purpose.
         public var minPitchRatio: CGFloat = 1.2
 
@@ -56,7 +62,10 @@ public struct BlockGrouper: Sendable {
     public func group(_ lines: [TextLine], image: Int = 0) async -> [TextBlock] { await group(lines, image: image, known: []) }
 
     func group(_ lines: [TextLine], image: Int = 0, known: [Known]) async -> [TextBlock] {
-        let usable = lines.filter { !$0.text.allSatisfy(\.isWhitespace) }
+        let columns = lines.filter(\.isVertical)
+        let usable = lines.filter { line in
+            !line.text.allSatisfy(\.isWhitespace) && !columns.contains { Self.isReading(line, of: $0) }
+        }
         var chains: [[Line]] = []
         for vertical in [false, true] {
             let sorted = usable.filter { $0.isVertical == vertical }.map(Line.init)
@@ -72,6 +81,16 @@ public struct BlockGrouper: Sendable {
                 TextBlock(id: blocks.count, image: image, lines: chain.map(\.line), text: text, box: box))
         }
         return blocks
+    }
+
+    /// Small letters close to the right of a column (furigana) say how to pronounce it. The reader takes a short one for
+    /// anything, also for a level line. They touch the column; the next column doesn't.
+    private static func isReading(_ small: TextLine, of column: TextLine) -> Bool {
+        let box = column.box
+        return small.box.width < box.width * 0.55 && small.box.height < box.height
+            && small.box.minX >= box.midX && small.box.minX < box.maxX + box.width * 0.15
+            && small.box.midY > box.minY && small.box.midY < box.maxY
+            && ScriptProfile(small.text).count(.han) == 0
     }
 
     /// Undoes what the rules decided differently about lines that were here before.
@@ -139,15 +158,21 @@ public struct BlockGrouper: Sendable {
             return (Line.units(word) + 0.3) * em
         }
 
-        /// "…" doesn't count: many menu items end in it.
+        /// "…" doesn't count: many menu items end in it. The long "……" of Chinese and Japanese does.
         var endsSentence: Bool {
             let text = line.text.reversed().drop { $0.isWhitespace || "\"'”’»）)」』".contains($0) }
             guard let last = text.first else { return false }
             if ".?!。？！؟।".contains(last) { return true }
+            if text.prefix(while: { "…⋯·・•‥".contains($0) }).count > 1 { return true }
+            // Chinese words that only end a sentence.
+            if "吧吗嗎呢啊呀嘛啦".contains(last) { return true }
             // Korean labels and messages often leave the full stop out.
             let end = String(text.prefix(2).reversed())
             return ["니다", "세요", "니까", "까요", "어요", "아요", "해요", "네요", "시오"].contains(end)
         }
+
+        /// Also a single "…", which is how "……" is read now and then.
+        var endsInDots: Bool { line.text.last { !$0.isWhitespace }.map { "…⋯·・•‥".contains($0) } == true }
 
         /// Starts with a capital, in a line that isn't all capitals.
         var startsCapitalized: Bool {
@@ -184,11 +209,14 @@ public struct BlockGrouper: Sendable {
             next.rect.midY - last.rect.midY > height * 0.5
         else { return nil }
 
-        let taller = max(last.rect.height, next.rect.height)
+        let isVertical = next.line.isVertical
+        let taller = max(last.rect.height, next.rect.height), haveSameEdges = Self.haveSameEdges(last, next)
         guard
-            abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference
-                || abs(last.em - next.em) <= max(last.em, next.em) * rules.maxLetterWidthDifference
+            haveSameEdges
+                || abs(last.rect.height - next.rect.height) <= taller * rules.maxHeightDifference
+                || abs(last.em - next.em) <= max(last.em, next.em) * (isVertical ? rules.maxColumnWidthDifference : rules.maxLetterWidthDifference)
         else { return nil }
+        if (!isVertical && !haveSameEdges && Self.areOfTwoSizes(last, next)) || Self.areTwoLanguages(last, next) { return nil }
 
         let shared = min(last.rect.maxX, next.rect.maxX) - max(last.rect.minX, next.rect.minX)
         let narrower = min(last.rect.width, next.rect.width)
@@ -196,7 +224,13 @@ public struct BlockGrouper: Sendable {
         let edge =
             next.isRightToLeft
             ? abs(last.rect.maxX - next.rect.maxX) : abs(last.rect.minX - next.rect.minX)
-        guard shared > narrower * rules.minHorizontalOverlap || edge <= em else { return nil }
+        guard shared > narrower * (isVertical ? rules.minVerticalOverlap : rules.minHorizontalOverlap) || edge <= em else { return nil }
+
+        // The next bubble, which touches this one and stands to its side. Nobody knows how wide dots are, so the
+        // letters of a line with dots look too wide.
+        let steps = [next.rect.minX - last.rect.minX, next.rect.maxX - last.rect.maxX]
+        let aside = (chain.map(\.em) + [next.em]).reduce(em, min) * 1.5
+        if last.endsSentence || last.endsInDots, steps.allSatisfy({ $0 > aside }) || steps.allSatisfy({ $0 < -aside }) { return nil }
 
         if let a = last.line.colors, let b = next.line.colors, a.text.distance(to: b.text) > rules.maxColorDistance {
             return nil
@@ -213,6 +247,42 @@ public struct BlockGrouper: Sendable {
         return gap
     }
 
+    /// Lines of one bubble or paragraph, so their letters are equally large. Vision's boxes for them vary by a third in
+    /// height, and one letter too many or too few in a short line makes its letters look narrower or wider.
+    private static func haveSameEdges(_ a: Line, _ b: Line) -> Bool {
+        let near = min(a.em, b.em) * 0.4
+        return !a.line.isVertical && min(a.rect.width, b.rect.width) > max(a.em, b.em) * 4
+            && ScriptProfile(a.line.text + b.line.text).dominant?.joinsWithoutSpaces == true
+            && abs(a.rect.minX - b.rect.minX) < near && abs(a.rect.maxX - b.rect.maxX) < near
+    }
+
+    /// A title and the small line below it. The letters of these scripts are all equally wide, so that and the height
+    /// together tell. Either alone can be chance.
+    private static func areOfTwoSizes(_ a: Line, _ b: Line) -> Bool {
+        guard [a, b].allSatisfy({ [.han, .kana, .hangul].contains(ScriptProfile($0.line.text).dominant) }),
+            // The reader returns any number of dots for "……".
+            !(a.line.text + b.line.text).contains(where: { "…⋯·・•‥".contains($0) })
+        else { return false }
+        func size(_ line: Line) -> CGFloat { FontEstimate.size(of: line.line.text, box: line.line.box, isVertical: line.line.isVertical) }
+        let (small, large) = size(a) < size(b) ? (a, b) : (b, a)
+        return size(small) < size(large) * 0.9 && small.rect.height < large.rect.height * 0.9
+    }
+
+    /// Subtitles in two languages have one below the other. A sentence can hold foreign words, but hardly a whole line of them.
+    private static func areTwoLanguages(_ a: Line, _ b: Line) -> Bool {
+        func script(_ line: Line) -> TextScript? {
+            let profile = ScriptProfile(line.line.text)
+            guard let script = profile.dominant, profile.letters >= 4 else { return nil }
+            // Names of programs and people are often in Latin letters.
+            if script == .latin, line.line.text.split(whereSeparator: \.isWhitespace).count < 4 { return nil }
+            let isEast = script == .han || script == .kana
+            let count = isEast ? profile.count(.han) + profile.count(.kana) : profile.count(script)
+            return count * 10 >= profile.letters * 9 ? (isEast ? .han : script) : nil
+        }
+        guard let one = script(a), let other = script(b) else { return false }
+        return one != other
+    }
+
     /// The room between two lines. A line without tall or deep letters has a flat box, which must not
     /// count as more room.
     private static func gap(_ upper: Line, _ lower: Line, _ height: CGFloat) -> CGFloat {
@@ -227,11 +297,12 @@ public struct BlockGrouper: Sendable {
     }
 
     private func splitWhereEnded(_ chain: [Line]) -> [[Line]] {
-        guard chain.count > 1 else { return [chain] }
+        // In the bubbles of a comic, columns end where a phrase does. There are no vertical menus.
+        guard chain.count > 1, !chain[0].line.isVertical, !isBubble(chain), !isTight(chain) else { return [chain] }
         let left = chain.map(\.rect.minX).min() ?? 0, right = chain.map(\.rect.maxX).max() ?? 0
         let widest = chain.map(\.rect.width).max() ?? 0
         let ended = zip(chain, chain.dropFirst()).map { line, next -> Bool in
-            if line.line.continuesOnNextLine != nil { return false }
+            if line.line.continuesOnNextLine != nil || line.line.text.hasSuffix("，") || line.line.text.hasSuffix("、") { return false }
             let edge = line.isRightToLeft ? line.rect.minX - left : right - line.rect.maxX
             return min(edge, widest - line.rect.width) > next.firstWordWidth
         }
@@ -261,14 +332,34 @@ public struct BlockGrouper: Sendable {
         (chain.map(\.rect.width).max() ?? 0) < (width ?? rules.labelWidth) * (chain.map(\.em).max() ?? 0)
     }
 
+    /// Close lines of different widths around one middle, in a script without spaces: a Chinese speech bubble.
+    /// Its lines end where a phrase does, often with no full stop at the end.
+    private func isBubble(_ chain: [Line]) -> Bool {
+        guard ScriptProfile(chain.map(\.line.text).joined()).dominant?.joinsWithoutSpaces == true else { return false }
+        let em = chain.map(\.em).max() ?? 0, middles = chain.map(\.rect.midX), widths = chain.map(\.rect.width)
+        return (middles.max() ?? 0) - (middles.min() ?? 0) < em * 0.4 && (widths.max() ?? 0) - (widths.min() ?? 0) > em * 0.8
+            && zip(chain, chain.dropFirst()).allSatisfy { Self.gap($0, $1, $1.rect.height) < $1.rect.height * 0.5 }
+    }
+
+    /// Lines in a script without spaces, no further apart than their letters are wide. Menus and lists have air between
+    /// their items; only the text of a comic is set like this.
+    private func isTight(_ chain: [Line]) -> Bool {
+        guard ScriptProfile(chain.map(\.line.text).joined()).dominant?.joinsWithoutSpaces == true else { return false }
+        // The smallest, because dots make the letters look wider.
+        let em = chain.map(\.em).min() ?? 0
+        return pitches(chain).allSatisfy { $0 < em * rules.tightPitch }
+    }
+
     /// Menu items, table cells and the like can all be equally wide, so that none of them "ended early".
     /// Then their words give them away.
     private func areLabels(_ chain: [Line]) -> Bool {
         if chain.contains(where: { $0.line.continuesOnNextLine != nil || $0.line.isVertical }) { return false }
         // One sentence that ends in the last line.
         if chain.last?.endsSentence == true, !chain.dropLast().contains(where: \.endsSentence) { return false }
-        if isNarrow(chain, under: rules.shortLabelWidth) { return true }
         let isSpaced = ScriptProfile(chain.map(\.line.text).joined()).dominant?.joinsWithoutSpaces != true
+        // Chinese and Japanese labels have no full stops. Where some lines have one, the others go on.
+        if !isSpaced, chain.contains(where: \.endsSentence), !chain.allSatisfy(\.endsSentence) { return false }
+        if isNarrow(chain, under: rules.shortLabelWidth) { return true }
         let words = chain.reduce(0) { $0 + $1.line.text.split(whereSeparator: \.isWhitespace).count }
         if isSpaced, words < chain.count * 2 { return true }
         return chain.dropFirst().allSatisfy(\.startsCapitalized)
@@ -303,7 +394,9 @@ public struct BlockGrouper: Sendable {
     private func splitAtWideGaps(_ chain: [Line]) -> [[Line]] {
         let pitches = pitches(chain)
         guard pitches.count > 1 else { return [chain] }
-        return cut(chain, at: pitches.map { $0 > usual(pitches) * rules.maxPitchRatio })
+        // Small letters beside a column move its middle.
+        let ratio = chain[0].line.isVertical ? rules.maxColumnPitchRatio : rules.maxPitchRatio
+        return cut(chain, at: pitches.map { $0 > usual(pitches) * ratio })
     }
 
     /// Whether every line but the last reaches the far edge, to within one character.
@@ -313,7 +406,7 @@ public struct BlockGrouper: Sendable {
         return chain.dropLast().allSatisfy { right - $0.rect.maxX <= em }
     }
 
-    /// Top to bottom, and left to right within a row.
+    /// Top to bottom, and within a row left to right, or right to left when most of the text runs downward.
     private func readingOrder(_ chains: [[Line]]) -> [[Line]] {
         let boxed = chains.filter { !$0.isEmpty }.map { chain in
             (chain: chain, first: chain[0].line.box)
@@ -326,7 +419,10 @@ public struct BlockGrouper: Sendable {
                 rows.append([item])
             }
         }
-        return rows.flatMap { row in row.sorted { $0.first.minX < $1.first.minX }.map(\.chain) }
+        let isFromRight = chains.count { $0.first?.line.isVertical == true } * 2 > chains.count
+        return rows.flatMap { row in
+            row.sorted { isFromRight ? $0.first.minX > $1.first.minX : $0.first.minX < $1.first.minX }.map(\.chain)
+        }
     }
 }
 

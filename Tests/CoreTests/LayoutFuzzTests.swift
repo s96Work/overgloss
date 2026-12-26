@@ -61,7 +61,13 @@ struct LayoutFuzzTests {
         for count in [items.count / 2, items.count] {
             plan = planner.plan(Array(items.prefix(count)), originals: originals, canvas: canvas, area: area, keeping: plan)
         }
-        #expect(plan.count == items.count)
+        // The original only stays where it is lower than one line of the smallest text, never because of a wide translation.
+        for item in items where !plan.contains(where: { $0.id == item.id }) {
+            guard let original = originals.first(where: { $0.id == item.id }) else { continue }
+            let line = measurer.size(of: item.text, style: TextStyle(fontSize: 9), width: 100_000).height + 2
+            #expect((original.isVertical ? original.box.width : original.box.height) < line, "\(item.text) has room in \(original.box)")
+        }
+        #expect(!plan.contains { $0.text == "…" })
         for (index, one) in plan.enumerated() {
             #expect(one.fontSize >= 9 && one.colors.text.contrast(with: one.colors.background) >= 4.49)
             #expect(FixtureLayoutTests.holds(canvas, one.frame))

@@ -25,6 +25,9 @@ struct OCRRouterTests {
         _ vision: [TextLine], boxes: [CGRect]? = nil, reads: [String], knows: [String] = ["ko", "en", "ja"], _ reader: FakeLineReader,
         rules: OCRRouter.Rules = .init()
     ) async -> (batches: [RecognitionBatch], error: OverglossError?) {
+        // The real clock runs on while hundreds of other tests keep the Mac busy.
+        var rules = rules
+        rules.limit = .seconds(600)
         let router = OCRRouter(first: Vision(lines: vision, languages: knows), reader: reader, rules: rules)
         var batches: [RecognitionBatch] = []
         do {

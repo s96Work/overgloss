@@ -159,6 +159,9 @@ extension WindowTests {
             let defaults = try #require(UserDefaults(suiteName: name))
             defer { defaults.removePersistentDomain(forName: name) }
             let model = AppModel(store: SettingsStore(defaults: defaults))
+            // Not the languages of the Mac the tests run on.
+            model.settings.target = .korean
+            model.settings.reads = [.english, .korean]
             await model.refresh()
             #expect(!model.translatable.isEmpty)
             #expect(model.sourceChoices.count > 5)
@@ -172,6 +175,10 @@ extension WindowTests {
             model.settings.target = LanguageTag(bcp47: "bn")
             #expect(model.canTranslateIntoTarget)
             #expect(model.needsAI)
+            // 131: the local AI is loaded early for Chinese too.
+            model.settings.target = .korean
+            model.settings.reads = [LanguageTag(bcp47: "zh-Hans")]
+            #expect(model.usesAI)
         }
 
         @Test("the area selector dims everything but the area")

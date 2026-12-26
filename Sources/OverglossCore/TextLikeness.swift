@@ -145,6 +145,8 @@ struct InkMask: Sendable, Equatable {
         case same
         /// The letters are there. Something as bright as they are is behind or beside them, so there could be more.
         case covered
+        /// Most of the place is as bright as the letters. Nobody could read them there, so nothing says that they stayed.
+        case hidden
         /// Other letters, or a few parts of these are gone.
         case unsure
         /// Much of it is gone.
@@ -166,6 +168,11 @@ struct InkMask: Sendable, Equatable {
             }
         }
         return nil
+    }
+
+    /// Whether about the same letters are `step` pixels further down. Text that is scrolling is often between two pixels.
+    func isRoughly(_ plane: LumaPlane, below step: Int) -> Bool {
+        verdict(plane, Int(box.minX), Int(box.minY) + step, stopsEarly: true, slack: 6) == .same
     }
 
     /// The same letters in other colours: the line was still fading in when its shape was taken.
@@ -191,29 +198,32 @@ struct InkMask: Sendable, Equatable {
     /// Looks at the line's own place.
     func verdict(_ plane: LumaPlane) -> Verdict { verdict(plane, Int(box.minX), Int(box.minY), stopsEarly: false) }
 
-    private func verdict(_ plane: LumaPlane, _ left: Int, _ top: Int, stopsEarly: Bool) -> Verdict {
+    private func verdict(_ plane: LumaPlane, _ left: Int, _ top: Int, stopsEarly: Bool, slack: Int = 1) -> Verdict {
         guard left >= 0, top >= 0, left + width <= plane.width, top + height <= plane.height else { return .gone }
         // Counted in strips half a line high wide, about one letter: a whole line could hide one other letter.
-        let strip = max(6, height / 2), limit = max(2, strip * height * 15 / 1000)
-        var lost = [Int](repeating: 0, count: width / strip + 1), added = lost, inks = lost, clears = lost, inkSum = lost, clearSum = lost
+        // The strips of a column lie one below the other.
+        let isColumn = height > width, across = min(width, height)
+        let strip = max(6, across / 2), limit = max(2, strip * across * 15 * slack / 1000)
+        var lost = [Int](repeating: 0, count: max(width, height) / strip + 1), added = lost, inks = lost, clears = lost, inkSum = lost, clearSum = lost
         plane.bytes.withUnsafeBufferPointer { bytes in
             for y in 0..<height {
                 let row = (top + y) * plane.width + left
                 for x in 0..<width {
                     let old = kinds[y * width + x]
                     if old == Kind.between { continue }
+                    let index = (isColumn ? y : x) / strip
                     let value = Int(bytes[row + x])
                     if old == Kind.ink {
-                        inks[x / strip] += 1
-                        inkSum[x / strip] += value
+                        inks[index] += 1
+                        inkSum[index] += value
                     } else {
-                        clears[x / strip] += 1
-                        clearSum[x / strip] += value
+                        clears[index] += 1
+                        clearSum[index] += value
                     }
                     let new = Self.kind(value, text, contrast)
                     if new == Kind.between || new == old { continue }
-                    if old == Kind.ink { lost[x / strip] += 1 } else { added[x / strip] += 1 }
-                    if stopsEarly, lost[x / strip] > limit || added[x / strip] > limit { return }
+                    if old == Kind.ink { lost[index] += 1 } else { added[index] += 1 }
+                    if stopsEarly, lost[index] > limit || added[index] > limit { return }
                 }
             }
         }
@@ -224,7 +234,10 @@ struct InkMask: Sendable, Equatable {
             lost[index] = inks[index]
         }
         let isLost = lost.contains { $0 > limit }, isMore = added.contains { $0 > limit }
-        if !isLost { return isMore ? .covered : .same }
+        if !isLost {
+            guard isMore else { return .same }
+            return added.reduce(0, +) * 4 > clears.reduce(0, +) * 3 ? .hidden : .covered
+        }
         // Another text in the same place hits about half of the old letters by chance.
         return lost.reduce(0, +) * 4 > inks.reduce(0, +) ? .gone : .unsure
     }

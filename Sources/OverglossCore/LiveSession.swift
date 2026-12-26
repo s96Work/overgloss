@@ -99,6 +99,8 @@ public actor LiveSession {
     private var jobs: [(ids: Set<Int>, task: Task<Void, Never>)] = []
     private var timer: Task<Void, Never>?
     private var isWorking = false
+    /// Without frames to follow, somebody else decides when `work` runs.
+    private var isRunning = false
     private let start = ContinuousClock.now
 
     public init(
@@ -128,7 +130,11 @@ public actor LiveSession {
     /// Follows the frames until they end or the task is cancelled, and forgets everything then.
     /// It can run again afterwards.
     public func run(_ frames: AsyncThrowingStream<LiveFrame, any Error>) async throws {
-        defer { forget() }
+        isRunning = true
+        defer {
+            isRunning = false
+            forget()
+        }
         for try await frame in frames {
             receive(frame, at: ContinuousClock.now - start)
             schedule()
@@ -137,7 +143,7 @@ public actor LiveSession {
 
     /// Sleeps until something is due. With nothing due, nothing runs at all.
     private func schedule() {
-        guard !isWorking else { return }
+        guard isRunning, !isWorking else { return }
         timer?.cancel()
         timer = nil
         guard let due else { return }
@@ -202,6 +208,7 @@ public actor LiveSession {
         guard changes.add(frame.luma) else { return }
         done.changedFrames += 1
         settler.changed(at: now)
+        dropLastPage(frame.luma, at: now)
         // Only news counts. A line that no reading can settle must not keep us reading.
         let wasLost = isTextLost
         isTextLost = text.isLost(in: frame.luma)
@@ -217,6 +224,8 @@ public actor LiveSession {
         former = hasOthers ? before : nil
         watched.removeAll { $0.until < now }
         guard hasOthers || !watched.isEmpty else { return }
+        // A line that was cut off may be whole now.
+        if hasOthers { isUngrouped = true }
         // Text that was left out because of its app may be another app's now, even when it looks the same.
         let freed = withheld.filter { AppArea.all(at: $0, in: before) != AppArea.all(at: $0, in: windows) }
         if !freed.isEmpty {
@@ -235,7 +244,28 @@ public actor LiveSession {
             snapshot.scene += 1
             self.place = nil
         }
-        guard hasLost else { return }
+        if hasLost { removeBlocks(at: gone, now) }
+    }
+
+    /// The page of a comic was turned, or another website opened: most of the picture is new and most lines are gone.
+    /// Their translations would lie over the new page until it was read. Text that scrolls is still there.
+    private func dropLastPage(_ plane: LumaPlane, at now: Duration) {
+        guard text.lines.count >= Self.pageLines else { return }
+        let tiles = changes.unread()
+        guard tiles.count(where: { $0 }) * 2 > tiles.count, text.isMostlyLost(in: plane), !text.hasScrolled(in: plane) else { return }
+        var gone: [CGRect] = []
+        _ = text.forget { line, verdict in
+            guard verdict(plane) != .same else { return false }
+            gone.append(line.box)
+            return true
+        }
+        removeBlocks(at: gone, now)
+    }
+
+    /// Fewer can be a subtitle over a moving picture: two lines, each read in two pieces.
+    private static let pageLines = 5
+
+    private func removeBlocks(at gone: [CGRect], _ now: Duration) {
         isUngrouped = true
         readAgain(at: gone, after: now)
         snapshot.blocks.removeAll { !isStillThere($0.block) }
@@ -266,7 +296,7 @@ public actor LiveSession {
         let isInSight = isNew || earlier.contains(where: \.isInSight)
         switch verdict() {
         case .same: break
-        case .covered, nil: if isInSight { return false }
+        case .covered, .hidden, nil: if isInSight { return false }
         case .unsure, .gone: return false
         }
         if hasOthers { self.watched.append(Watch(box: box, until: arrival + Self.watching, isInSight: isNew)) }
@@ -382,7 +412,8 @@ public actor LiveSession {
         let newest = frame
         forget()
         guard let newest else { return }
-        receive(newest, at: ContinuousClock.now - start)
+        // It has been standing still since it came, so nothing waits for it to settle once more.
+        receive(newest, at: arrival)
         schedule()
     }
 
@@ -525,7 +556,7 @@ public actor LiveSession {
             let isOpen = state.status == .waiting && jobs.contains { $0.ids.contains(state.id) }
             if isOpen, state.block.source.language == block.source.language { return state }
             let staysOriginal =
-                !Translatable.isWorthTranslating(block.text)
+                !Translatable.isWorthTranslating(block.text) || AppArea.cuts(block, in: image.windows)
                 || (hasKnownText && TranslationCoordinator.isStray(block))
                 || block.source.language?.isSameLanguage(as: preferences.target) == true
             var block = block

@@ -4,9 +4,22 @@ What changed for people who use Overgloss. Newest first. The numbers follow [sem
 
 ## Not released yet
 
-- Live area: when you switch to another window, the translations of the one before no longer stay on top of it. Mission Control hides the live area.
+- Live area: when you switch to another window, the translations of the one before go at once. Mission Control hides the live area.
 - Live area: when a window of an app that is never translated goes away, the text below it is translated. Before, it could stay as it was until something in it changed.
 - Live area: when a few letters are added to a line, its translation follows. Before, it could stay the one of the shorter line.
+- Live area: when the page of a comic is turned, the old translations go at once.
+- A line that another window cuts off is no longer translated in pieces.
+- Chinese is translated by the local AI once its model is on the Mac. Without the model, Apple Translation does it as before.
+- Comics: the lines of a speech bubble stay together, and stay in the middle of it. Japanese bubbles are listed from right to left.
+- Comics: translations stay inside their speech bubble. Before, they could stick out at the sides.
+- Comics: the small letters beside Japanese columns, which say how to read them, are no longer translated by themselves.
+- Comics: the patch behind a translation is as white as its bubble. Before, it could be grey.
+- Where there is no room for even one word of a translation, the original stays and the side panel opens with the translation. Before, a wide patch with only "…" could cover it.
+- Chinese is read with fewer mistakes when Japanese or Korean is ticked too.
+- Text keeps closer to the width of the original.
+- Subtitles in two languages: the second language is no longer covered.
+- News sites: a title of two lines with the time below it is translated as one sentence.
+- Mission Control hides the translation of an area, a display or a window too.
 
 ## 0.9.0
 

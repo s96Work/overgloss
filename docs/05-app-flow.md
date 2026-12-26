@@ -44,7 +44,7 @@ flowchart TD
 2. Drag over the text. `Esc` cancels. `Return` takes the whole display. With the keyboard, an arrow key places an area, arrows move it, `⇧` with arrows resizes it (add `⌥` for single points) and `Return` translates it. `Space` switches to picking a window and back.
 3. Blocks show a light shimmer, then the translation, in reading order.
 4. A small toolbar shows the languages (*Japanese to English*) and the engine (*Hy-MT3 · On-device*). Its buttons: show the original, side panel, read aloud, copy (`⌘C`, or `⇧⌘C` for the original), languages, rules for this app, close.
-5. Close with `Esc`, a click outside, or by scrolling or switching apps or Spaces. After translating a whole display, any click outside the toolbar closes it.
+5. Close with `Esc`, a click outside, or by scrolling or switching apps or Spaces. Mission Control hides it. After translating a whole display, any click outside the toolbar closes it.
 
 The overlay keeps the frozen picture under the translations. A menu that was open when the shortcut was pressed has closed by then, and the translations would otherwise float over something else.
 
@@ -110,10 +110,11 @@ Off until it is turned on in Settings, *Privacy*. Then the menu has *History…*
 1. Choose *Live Area…* in the menu, then drag over subtitles or a chat. `Space` and a click take a window's place instead, and `Return` without a selection the whole display. The area stays where it is when the window moves.
 2. A thin border marks the area. Clicks and keys go to the app below. The menu bar icon is filled.
 3. New text is translated once it stops changing. Until then the original shows, without a shimmer. Only finished translations appear, never half-written ones, because each new word would be a flicker.
-4. A translation stays exactly as it is until its text changes. When the text moves, as in a chat, the translation moves along. There is one exception: a long translation that had grown over a free place is laid out again when text appears there.
-5. When another window comes to the front, or a window moves or closes, the translations of the text that was there go at once, with the next frame or the one after, before anything is read. A translation stays while its text can still be seen in the same place, for example when the window gets larger. What is there now is then read and translated. Mission Control hides the live area.
-6. The badge beside the area names the languages, or says that it waits for text, translates, or finds nothing to translate. Its buttons, and two items in the menu, pause and stop. Pausing ends the capture, removes the translations and forgets the text. Live mode also pauses while the display sleeps, the screen is locked or another user is active, and goes on by itself afterwards, unless the user had paused it.
-7. It stops when the display changes or goes away, when the user ends the capture in the menu bar, and with *Forget Now* in Settings.
+4. When most of the picture changes at once and most of its text is gone, as when the page of a comic is turned, all those translations go with the next frame.
+5. A translation stays exactly as it is until its text changes. When the text moves, as in a chat, the translation moves along. There is one exception: a long translation that had grown over a free place is laid out again when text appears there.
+6. When another window comes to the front, or a window moves or closes, the translations of the text that was there go at once, with the next frame or the one after, before anything is read. A translation stays while its text can still be seen in the same place, for example when the window gets larger. What is there now is then read and translated. Mission Control hides the live area. A line that a window in front cuts off keeps its original until all of it can be seen.
+7. The badge beside the area names the languages, or says that it waits for text, translates, or finds nothing to translate. Its buttons, and two items in the menu, pause and stop. Pausing ends the capture, removes the translations and forgets the text. Live mode also pauses while the display sleeps, the screen is locked or another user is active, and goes on by itself afterwards, unless the user had paused it.
+8. It stops when the display changes or goes away, when the user ends the capture in the menu bar, and with *Forget Now* in Settings.
 
 One area at a time. An area across two displays keeps the part on the display that has more of it. A one-shot translation can be made meanwhile; its overlay is on top.
 

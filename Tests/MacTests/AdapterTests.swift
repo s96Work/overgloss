@@ -112,6 +112,17 @@ struct AdapterTests {
         #expect(two.height >= one.height * 2 - 1)
     }
 
+    @Test("145. text that was wrapped to a width fits into it, whatever the fraction of a point")
+    func measuredWidth() {
+        let measurer = SystemTextMeasurer(), text = "Somebody left a note, and it says to wait here"
+        for step in 0..<40 {
+            let width = 70 + CGFloat(step) * 0.27
+            for size in [9, 10.2, 12] as [CGFloat] {
+                #expect(measurer.size(of: text, style: TextStyle(fontSize: size), width: width).width <= width, "\(size) in \(width)")
+            }
+        }
+    }
+
     @Test("copying puts the text on the pasteboard")
     @MainActor func pasteboard() {
         let board = NSPasteboard(name: NSPasteboard.Name("app.overgloss.tests"))

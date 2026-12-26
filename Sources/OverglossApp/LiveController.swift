@@ -123,7 +123,7 @@ final class LiveController {
             }
         }
         observe()
-        if model.needsAI { Task { await model.ai.engine.prepare() } }
+        if model.usesAI { Task { await model.ai.engine.prepare() } }
         run()
         announce("Live area on. The menu bar item pauses and stops it.")
         changed()
@@ -306,7 +306,7 @@ final class LiveController {
             await session.use(router)
             await session.use(preferences)
         }
-        if model.needsAI { Task { await model.ai.engine.prepare() } }
+        if model.usesAI { Task { await model.ai.engine.prepare() } }
     }
 
     private func perform(_ action: LiveBadge.Action) {

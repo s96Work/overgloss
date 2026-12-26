@@ -64,6 +64,27 @@ struct LiveText {
     /// True when the letters of a line aren't there any more.
     func isLost(in plane: LumaPlane) -> Bool { entries.contains { $0.mask?.verdict(plane) == .gone } }
 
+    /// True when only a few lines are still to be seen.
+    func isMostlyLost(in plane: LumaPlane) -> Bool {
+        let lost = entries.count { entry in
+            switch entry.mask?.verdict(plane) {
+            case .same, .covered, nil: false
+            case .hidden, .unsure, .gone: true
+            }
+        }
+        return lost * 2 > entries.count
+    }
+
+    /// True when two of the lines are the same distance further up or down now.
+    func hasScrolled(in plane: LumaPlane) -> Bool {
+        let middle = plane.bounds.midY
+        // Those in the middle stay inside the longest.
+        let some = entries.filter { $0.mask != nil }.sorted { abs($0.line.box.midY - middle) < abs($1.line.box.midY - middle) }.prefix(4)
+        return (-plane.height...plane.height).contains { step in
+            some.lazy.filter { $0.mask?.isRoughly(plane, below: step) == true }.prefix(2).count == 2
+        }
+    }
+
     /// Text that was still fading in when it was read looks pale. Gives these lines the colour they have now.
     mutating func refreshColors(of lines: [TextLine], in plane: LumaPlane) -> [TextLine] {
         lines.map { line in

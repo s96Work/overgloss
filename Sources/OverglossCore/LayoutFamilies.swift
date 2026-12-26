@@ -26,6 +26,8 @@ struct LayoutFamilies {
         static let sameMiddle: CGFloat = 0.35
         /// Text that is centred has edges at least this far apart. Otherwise nobody can tell.
         static let differentEdge: CGFloat = 0.6
+        /// The room between text and the edge of its speech bubble is at most this.
+        static let bubbleEdge: CGFloat = 5
         static let columnGap: CGFloat = 3.2
         /// Titles and captions line up over a larger distance.
         static let edgeGap: CGFloat = 6
@@ -108,6 +110,11 @@ struct LayoutFamilies {
                 return (values.max() ?? 0) - (values.min() ?? 0)
             }
             let size = original.fontSize
+            // In a speech bubble. The lines of a paragraph start at one edge and end anywhere.
+            if spread(\.midX) < size * Rules.sameMiddle, let plain = original.plain {
+                let left = original.box.minX - plain.minX, right = plain.maxX - original.box.maxX
+                if max(left, right) < size * Rules.bubbleEdge, abs(left - right) <= size * Rules.sameEdge { return .center }
+            }
             if original.isRightToLeft, spread(\.maxX) < size * Rules.differentEdge { return .right }
             if spread(\.minX) < size * Rules.differentEdge { return .left }
             if spread(\.midX) < size * Rules.sameMiddle { return .center }

@@ -148,6 +148,27 @@ extension WindowTests {
             #expect(overlay.sidePanelView == nil && overlay.sidePanel.list.rows.isEmpty)
         }
 
+        @Test("153. a text whose original stays because nothing fits opens the side panel, where its translation can be read")
+        func noRoom() async throws {
+            let (overlay, panel, opened) = try await open(.article)
+            defer { overlay.close() }
+            #expect(overlay.sidePanelView == nil)
+            // Three points of text between two lines as wide as the picture.
+            let wide = opened.images[0].size.width
+            let boxes = [CGRect(x: 0, y: 0, width: wide, height: 60), CGRect(x: 40, y: 62, width: 300, height: 6), CGRect(x: 0, y: 70, width: wide, height: 60)]
+            var snapshot = opened
+            snapshot.blocks = boxes.enumerated().map { id, box in
+                BlockState(
+                    block: TextBlock(id: id, image: 0, lines: [TextLine(text: "글자", box: box)], text: "글자", box: box),
+                    status: .translated("Letters \(id)", .apple))
+            }
+            overlay.show(snapshot)
+            let canvas = try #require(panel.contentView?.subviews.compactMap { $0 as? TranslationCanvas }.first)
+            #expect(canvas.plan.map(\.id).sorted() == [0, 2])
+            #expect(overlay.sidePanelView != nil)
+            #expect(overlay.sidePanel.list.rows.contains { $0.translation == "Letters 1" })
+        }
+
         @Test("clicks and scrolling on the side panel don't close the overlay")
         func panelMouse() async throws {
             let (overlay, panel, _) = try await open(.article, style: .sidePanel, isWholeDisplay: true)

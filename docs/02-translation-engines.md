@@ -2,12 +2,12 @@
 
 ## Recommendation
 
-Apple Translation wherever it supports the language pair, and Hy-MT3 where it doesn't. Both run on the Mac, so the app can switch between them by itself. It never moves to a less private tier by itself.
+Apple Translation wherever it supports the language pair, and Hy-MT3 where it doesn't, and for Chinese once its model is there. Both run on the Mac, so the app can switch between them by itself. It never moves to a less private tier by itself.
 
 | Tier | Engine | Data leaves the Mac? | Default |
 |---|---|---|---|
 | **1. On-device** | Apple Translation | No | **Yes** |
-| **2. On-device AI** | Hy-MT3 7B where the Mac is fast enough, otherwise 1.8B | No, after the model download | Used when Apple lacks the pair; offered as a download |
+| **2. On-device AI** | Hy-MT3 7B where the Mac is fast enough, otherwise 1.8B | No, after the model download | Used when Apple lacks the pair, and for Chinese; offered as a download |
 | **3. Cloud, own key** | Claude Opus 5.6, or Haiku 5.5 | Yes, recognised text only | **Off** |
 
 ## What we compared on
