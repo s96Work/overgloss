@@ -2,7 +2,7 @@
 
 **Overgloss** translates whatever is on your screen. Press a shortcut, pick an area, a window or the whole display, and the translation appears on top of the original text.
 
-**Status: version 0.9.0.** All phases of the [plan](08-implementation-plan.md) are written: [Apple's languages](08-implementation-plan.md#status-of-phase-1), the [local AI](08-implementation-plan.md#status-of-phase-2a), [more scripts](08-implementation-plan.md#status-of-phase-2b), the [overlay](08-implementation-plan.md#status-of-phase-3), the [live area](08-implementation-plan.md#status-of-phase-5), the [glossary, history, reading aloud and cloud engine](08-implementation-plan.md#status-of-phase-6), and the [release](08-implementation-plan.md#status-of-phase-4). It ran only on GitHub's hosted Macs so far. Version 1.0 waits for people who use it.
+**Status: version 0.9.1.** All phases of the [plan](08-implementation-plan.md) are written: [Apple's languages](08-implementation-plan.md#status-of-phase-1), the [local AI](08-implementation-plan.md#status-of-phase-2a), [more scripts](08-implementation-plan.md#status-of-phase-2b), the [overlay](08-implementation-plan.md#status-of-phase-3), the [live area](08-implementation-plan.md#status-of-phase-5), the [glossary, history, reading aloud and cloud engine](08-implementation-plan.md#status-of-phase-6), and the [release](08-implementation-plan.md#status-of-phase-4). It ran only on GitHub's hosted Macs so far. Version 1.0 waits for people who use it.
 
 ## Where to find what
 
@@ -50,7 +50,7 @@
 11. [Setup guide](11-setup.md): from the download to a complete removal
 12. [Check it on your Mac](12-check-on-your-mac.md): what only a person at a real Mac can find out
 
-Also: the [spike results](spikes/README.md), which hold what phase 0 measured, and the [release notes](releases/0.9.0.md). Documents 1 and 2 are the research from before the first line of code; the others describe what exists. Research date: 22 December 2026.
+Also: the [spike results](spikes/README.md), which hold what phase 0 measured, and the release notes of [0.9.1](releases/0.9.1.md) and [0.9.0](releases/0.9.0.md). Documents 1 and 2 are the research from before the first line of code; the others describe what exists. Research date: 22 December 2026.
 
 ## Decisions made
 
