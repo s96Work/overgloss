@@ -1,6 +1,6 @@
 # 12. Check it on your Mac
 
-Overgloss 0.9.0 was built and tested on GitHub's hosted Macs. They have no real graphics processor, no Apple translation languages, one display at normal resolution, and nobody sitting in front of them. This list is what only a person at a real Mac can find out. It collects the "not checked" lists of the [plan](08-implementation-plan.md).
+Overgloss 0.9.0 was built and tested on GitHub's hosted Macs. 0.9.1 was also used on one real Mac, for comics, live areas and switching windows. The hosted ones have no real graphics processor, no Apple translation languages, one display at normal resolution, and nobody sitting in front of them. This list is what only a person at a real Mac can find out. It collects the "not checked" lists of the [plan](08-implementation-plan.md).
 
 **How to use it.** Go from top to bottom. Part 1 is the most important: it takes the first evening. The others can wait, and you can stop after any item. For each one, write down *works*, or what happened instead.
 
