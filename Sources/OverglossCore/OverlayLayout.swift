@@ -39,13 +39,20 @@ public struct OverlayLayout {
 
 extension TextBlock {
     /// Long lines say more about the font than short ones.
-    private var longestLine: TextLine? { lines.max { $0.text.count < $1.text.count } }
+    private var longestLine: TextLine? { measurable.max { $0.text.count < $1.text.count } }
+
+    /// Without the lines that hold "……", if there are others. Nobody knows how wide dots are, and the reader returns any
+    /// number of them.
+    private var measurable: [TextLine] {
+        let clear = lines.filter { line in !["…", "⋯", "‥", "・・", "··", "••"].contains { line.text.contains($0) } }
+        return clear.isEmpty ? lines : clear
+    }
 
     /// The size the text was probably drawn in, in the picture's pixels.
     var fontSize: CGFloat {
         guard let longest = longestLine else { return lineHeight }
         // Short lines say little. Of the others the middle one, since a box can be cut off.
-        let sizes = lines.filter { $0.text.count * 2 >= longest.text.count }
+        let sizes = measurable.filter { $0.text.count * 2 >= longest.text.count }
             .map { FontEstimate.size(of: $0.text, box: $0.box, isVertical: $0.isVertical) }.sorted()
         return sizes[sizes.count / 2]
     }

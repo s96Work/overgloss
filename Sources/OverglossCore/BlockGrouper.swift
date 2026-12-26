@@ -62,7 +62,10 @@ public struct BlockGrouper: Sendable {
     public func group(_ lines: [TextLine], image: Int = 0) async -> [TextBlock] { await group(lines, image: image, known: []) }
 
     func group(_ lines: [TextLine], image: Int = 0, known: [Known]) async -> [TextBlock] {
-        let usable = lines.filter { !$0.text.allSatisfy(\.isWhitespace) }
+        let columns = lines.filter(\.isVertical)
+        let usable = lines.filter { line in
+            !line.text.allSatisfy(\.isWhitespace) && !columns.contains { Self.isReading(line, of: $0) }
+        }
         var chains: [[Line]] = []
         for vertical in [false, true] {
             let sorted = usable.filter { $0.isVertical == vertical }.map(Line.init)
@@ -78,6 +81,16 @@ public struct BlockGrouper: Sendable {
                 TextBlock(id: blocks.count, image: image, lines: chain.map(\.line), text: text, box: box))
         }
         return blocks
+    }
+
+    /// Small letters close to the right of a column (furigana) say how to pronounce it. The reader takes a short one for
+    /// anything, also for a level line. They touch the column; the next column doesn't.
+    private static func isReading(_ small: TextLine, of column: TextLine) -> Bool {
+        let box = column.box
+        return small.box.width < box.width * 0.55 && small.box.height < box.height
+            && small.box.minX >= box.midX && small.box.minX < box.maxX + box.width * 0.15
+            && small.box.midY > box.minY && small.box.midY < box.maxY
+            && ScriptProfile(small.text).count(.han) == 0
     }
 
     /// Undoes what the rules decided differently about lines that were here before.

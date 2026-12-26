@@ -229,6 +229,32 @@ struct ComicTests {
         #expect(await texts(lines(bubble, pitch: 60) + next).count == 2)
     }
 
+    @Test("154. a line with dots doesn't make the letters of its bubble look larger")
+    func dotsAndFont() async throws {
+        let bubble = [line("她是我的", x: 328, y: 619, width: 237, height: 60), line("姐姐⋯⋯", x: 326, y: 684, width: 245, height: 64)]
+        let block = try #require(await BlockGrouper().group(bubble).first)
+        #expect(block.lines.count == 2 && abs(block.fontSize - 59) < 3, "\(block.fontSize)")
+        // Nothing else to go by.
+        #expect(try #require(await BlockGrouper().group([bubble[1]]).first).fontSize > 0)
+    }
+
+    @Test("155. small letters beside a column tell how to read it and are no text of their own")
+    func furigana() async {
+        func column(_ text: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, vertical: Bool = true) -> TextLine {
+            line(text, x: x, y: y, width: width, height: height, vertical: vertical)
+        }
+        // Places as Vision returned them for a real page, with other words. It takes a short one for a level line.
+        let bubble = [column("花屋さんは", 463, 587, 35, 121), column("毎日開店だよ", 418, 581, 38, 191), column("日曜以外休まないの", 374, 584, 31, 249)]
+        let small = [column("まいにちかい", 450, 613, 19, 95), column("いがい", 406, 645, 15, 63), column("4", 406, 616, 12, 25, vertical: false)]
+        #expect(await texts(bubble + small) == ["花屋さんは毎日開店だよ日曜以外休まないの"])
+        // A small column with room beside it, one with Chinese characters and one as large as the rest stay.
+        #expect(await texts([bubble[1], column("ちいさなこえ", 520, 613, 19, 95)]).count == 2)
+        #expect(await texts([bubble[1], column("東京都", 450, 613, 19, 60)]).count == 2)
+        #expect(await texts([bubble[0], bubble[1]]).count == 1)
+        // The first column of a bubble whose second one is in larger letters. It doesn't touch it.
+        #expect(await texts([column("だったらまず", 83, 434, 29, 220), column("私と走ろう！！", 22, 433, 52, 263)]).joined().contains("だったらまず"))
+    }
+
     @Test("143. a line that ends in a comma goes on")
     func commaAtEnd() async {
         let lines = [line("我昨天刚回来，", y: 0, width: 380, height: 60), line("外面的雪一直下到今天早", y: 62, width: 640, height: 60), line("上才停下来⋯⋯", y: 124, width: 400, height: 60)]

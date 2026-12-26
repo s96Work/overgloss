@@ -12,6 +12,7 @@ What changed for people who use Overgloss. Newest first. The numbers follow [sem
 - Chinese is translated by the local AI once its model is on the Mac. Without the model, Apple Translation does it as before.
 - Comics: the lines of a speech bubble stay together, and stay in the middle of it. Japanese bubbles are listed from right to left.
 - Comics: translations stay inside their speech bubble. Before, they could stick out at the sides.
+- Comics: the small letters beside Japanese columns, which say how to read them, are no longer translated by themselves.
 - Comics: the patch behind a translation is as white as its bubble. Before, it could be grey.
 - Where there is no room for even one word of a translation, the original stays and the side panel opens with the translation. Before, a wide patch with only "…" could cover it.
 - Chinese is read with fewer mistakes when Japanese or Korean is ticked too.

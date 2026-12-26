@@ -229,6 +229,8 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 151. Where the text only fits in the smallest size, it gets that size. Nothing is ever drawn as "…" alone; the original stays.
 152. Text along the left edge of its bubble stays inside it too.
 153. A text whose original stays because nothing fits opens the side panel, where its translation can be read.
+154. A line with dots doesn't make the letters of its bubble look larger.
+155. Small letters beside a column (furigana) are no text of their own. A column with room beside it or with Chinese characters is.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {
