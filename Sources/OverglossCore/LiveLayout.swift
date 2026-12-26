@@ -58,7 +58,7 @@ public struct LiveLayout {
         let area = placement.local(CGRect(origin: .zero, size: snapshot.size))
         let next = layout.plan(
             states, placement: placement, canvas: canvas, area: area, keeping: plan.compactMap { kept[$0.id] },
-            centred: centred(states.filter { homes[$0.id] == nil }.map { OverlayLayout.original($0.block, placement) }, in: area)
+            centred: centred(states.filter { homes[$0.id] == nil }.map { OverlayLayout.original($0.block, placement, measurer: layout.measurer) }, in: area)
         ).map { block in
             // Labels that belong together share the size of the smallest. Here a new one must not redraw the others.
             guard let before = kept[block.id], before.frame == block.frame, before.fullText == block.fullText else { return block }

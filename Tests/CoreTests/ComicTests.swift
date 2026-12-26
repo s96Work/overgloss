@@ -233,9 +233,9 @@ struct ComicTests {
     func dotsAndFont() async throws {
         let bubble = [line("她是我的", x: 328, y: 619, width: 237, height: 60), line("姐姐⋯⋯", x: 326, y: 684, width: 245, height: 64)]
         let block = try #require(await BlockGrouper().group(bubble).first)
-        #expect(block.lines.count == 2 && abs(block.fontSize - 59) < 3, "\(block.fontSize)")
+        #expect(block.lines.count == 2 && abs(block.fontSize() - 59) < 3, "\(block.fontSize())")
         // Nothing else to go by.
-        #expect(try #require(await BlockGrouper().group([bubble[1]]).first).fontSize > 0)
+        #expect(try #require(await BlockGrouper().group([bubble[1]]).first).fontSize() > 0)
     }
 
     @Test("155. small letters beside a column tell how to read it and are no text of their own")

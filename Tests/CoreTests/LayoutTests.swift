@@ -477,6 +477,6 @@ struct LayoutTests {
         let block = TextBlock(
             id: 0, image: 0, lines: lines, text: texts.joined(separator: " "), box: CGRect(x: 0, y: 0, width: 600, height: 138),
             source: .unknown)
-        #expect(abs(block.fontSize - 30) < 2)
+        #expect(abs(block.fontSize() - 30) < 2)
     }
 }

@@ -136,7 +136,7 @@ struct LocalAISelfTest {
         say("  the Dock takes \(shot.dock.map { "\($0)" } ?? "nothing"), \(onDock) blocks on it")
         // Sizes only, never text: they show why labels in one row are drawn in different sizes.
         for state in last?.blocks.prefix(12) ?? [] {
-            let original = OverlayLayout.original(state.block, shot.placement), box = original.box
+            let original = OverlayLayout.original(state.block, shot.placement, measurer: SystemTextMeasurer()), box = original.box
             say(
                 "  BLOCK \(state.id): x \(Int(box.minX)) y \(Int(box.minY)) w \(Int(box.width)) h \(Int(box.height)), "
                     + String(format: "font %.1f", original.fontSize) + (original.isBold ? ", bold" : "")

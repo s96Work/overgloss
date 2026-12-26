@@ -176,6 +176,28 @@ struct AdapterTests {
         #expect(panel.canBecomeKey && !panel.canBecomeMain)
     }
 
+    @Test("156. the font size of the original is known in scripts whose letters join or stack too")
+    func originalSize() {
+        // One after the other: asked for many fonts at once, macOS's font service stopped answering.
+        let texts = [
+            "The library opens at nine", "図書館は九時に開きます", "도서관은 아홉 시에 엽니다", "تفتح المكتبة في التاسعة", "لائبریری نو بجے کھلتی ہے",
+            "הספרייה נפתחת בתשע", "पुस्तकालय नौ बजे खुलता है", "গ্রন্থাগার নয়টায় খোলে", "ਲਾਇਬ੍ਰੇਰੀ ਨੌਂ ਵਜੇ ਖੁੱਲ੍ਹਦੀ ਹੈ", "પુસ્તકાલય નવ વાગ્યે ખુલે છે",
+            "நூலகம் ஒன்பது மணிக்கு திறக்கும்", "గ్రంథాలయం తొమ్మిదికి తెరుస్తారు", "ಗ್ರಂಥಾಲಯ ಒಂಬತ್ತಕ್ಕೆ ತೆರೆಯುತ್ತದೆ", "വായനശാല ഒൻപതിന് തുറക്കും",
+            "පුස්තකාලය නවයට විවෘත වේ", "ห้องสมุดเปิดเก้าโมงเช้า", "ຫໍສະໝຸດເປີດເກົ້າໂມງ", "បណ្ណាល័យបើកម៉ោងប្រាំបួន", "စာကြည့်တိုက် ကိုးနာရီဖွင့်သည်",
+        ]
+        for (text, size) in texts.flatMap({ text in [CGFloat(26), 40, 72].map { (text, $0) } }) {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size)]))
+            let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            // Readers leave a little room around the letters.
+            let box = CGRect(x: 100, y: 100, width: ink.width + size * 0.1, height: ink.height + size * 0.1)
+            let block = TextBlock(id: 1, image: 0, lines: [TextLine(text: text, box: box)], text: text, box: box)
+            let placement = ImagePlacement(display: DisplayGeometry(id: 1, frame: CGRect(x: 0, y: 0, width: 1800, height: 1169), scale: 2))
+            let found = OverlayLayout.original(block, placement, measurer: SystemTextMeasurer()).fontSize * 2
+            // Large letters of the system font stand closer together.
+            #expect(abs(found / size - 1) < 0.12, "\(text) \(size): \(found)")
+        }
+    }
+
     @Test("asking for a download and having it are different things")
     func downloadOutcome() {
         #expect(DownloadOutcome(support: .ready, wasRefused: false) == .ready)

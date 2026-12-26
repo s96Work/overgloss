@@ -1,6 +1,6 @@
 import AppKit
 @testable import OverglossCore
-import OverglossTestSupport
+@testable import OverglossTestSupport
 import Testing
 
 @testable import OverglossApp
@@ -157,8 +157,8 @@ extension WindowTests {
                 let isBold = fixture.elements.contains { $0.isBold && block.block.text.contains($0.text) }
                 let stroke = block.block.lines.compactMap { $0.appearance?.strokeWidth }.max() ?? 0
                 #expect(
-                    block.block.isBold == isBold,
-                    "\(block.block.text) \(stroke / block.block.fontSize) of \(block.block.fontSize)")
+                    block.block.isBold(fontSize: block.block.fontSize(SystemTextMeasurer())) == isBold,
+                    "\(block.block.text) \(stroke / block.block.fontSize(SystemTextMeasurer())) of \(block.block.fontSize(SystemTextMeasurer()))")
             }
             print("CUT \(name): \(canvas.cutBlocks.count)")
             try Approval.check(try render(canvas, dark: fixture.isDark), name)
@@ -184,6 +184,115 @@ extension WindowTests {
                         let shared = block.frame.intersection(other.frame)
                         #expect(shared.isNull || shared.width < 0.02 || shared.height < 0.02, "\(block.text) and \(other.text)")
                     }
+                }
+            }
+        }
+
+        /// The box of the ink with a little room around it, as readers return it.
+        private func inkBoxes(_ fixture: ScreenFixture) -> [CGRect] {
+            zip(fixture.elements, fixture.drawnBoxes).map { element, box in
+                let font = element.isBold ? NSFont.boldSystemFont(ofSize: element.size) : NSFont.systemFont(ofSize: element.size)
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: element.text, attributes: [.font: font]))
+                let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+                let height = ink.height + element.size * 0.1
+                return element.isVertical ? box : CGRect(x: box.minX, y: box.midY - height / 2, width: ink.width + element.size * 0.1, height: height)
+            }
+        }
+
+        /// Words that take about as much room as the original.
+        private func words(_ width: CGFloat, _ size: CGFloat) -> String {
+            let all = "The small shop near the old bridge opens again every morning and closes late in the evening".split(separator: " ")
+            var text = "It"
+            for index in 0..<200 {
+                let next = "\(text) \(all[index % all.count])"
+                if SystemTextMeasurer().size(of: next, style: TextStyle(fontSize: size), width: 100_000).width > width { break }
+                text = next
+            }
+            return text
+        }
+
+        @Test("157. small and large text in every script keeps its size: labels, paragraphs and speech bubbles")
+        func sizesOnOnePage() async throws {
+            // The language, a label, a sentence, and the two lines of a bubble.
+            let texts = [
+                ["de", "Einstellungen", "Der kleine Laden öffnet morgens um neun", "Wo hast du", "das gefunden"],
+                ["hi", "फ़ोटो देखें", "पुस्तकालय सुबह नौ बजे खुलता है", "तुमने यह", "कहाँ पाया"], ["bn", "ছবি দেখুন", "গ্রন্থাগার সকাল নয়টায় খোলে", "তুমি এটা", "কোথায় পেলে"],
+                ["ur", "تصاویر دیکھیں", "لائبریری صبح نو بجے کھلتی ہے", "تمہیں یہ", "کہاں ملا"], ["ar", "عرض الصور", "تفتح المكتبة أبوابها في التاسعة", "أين وجدت", "هذا الشيء"],
+                ["he", "הצגת תמונות", "הספרייה הגדולה שליד הגשר נפתחת בתשע בבוקר", "איפה מצאת", "את הדבר"], ["th", "ดูรูปภาพ", "ห้องสมุดเปิดเก้าโมงเช้าทุกวัน", "เธอเจอสิ่งนี้", "ที่ไหนกัน"],
+                ["my", "ဓာတ်ပုံကြည့်ရန်", "စာကြည့်တိုက် ကိုးနာရီဖွင့်သည်", "ဒါကို ဘယ်မှာ", "တွေ့ခဲ့တာလဲ"], ["km", "មើលរូបភាព", "បណ្ណាល័យបើកម៉ោងប្រាំបួន", "អ្នករកឃើញ", "នៅកន្លែងណា"],
+                ["te", "ఫోటోలు చూడండి", "గ్రంథాలయం ఉదయం తొమ్మిదికి తెరుస్తారు", "ఇది నీకు", "ఎక్కడ దొరికింది"], ["ta", "படங்களைக் காண்க", "நூலகம் காலை ஒன்பது மணிக்கு திறக்கும்", "இதை எங்கே", "கண்டுபிடித்தாய்"],
+                ["ko", "사진 보기", "도서관은 아침 아홉 시에 문을 엽니다", "그걸 어디서", "찾았어요"], ["ja", "写真を見る", "図書館は毎朝九時に開きます", "それをどこで", "見つけたの"],
+                ["zh-Hans", "查看照片", "图书馆每天早上九点开门", "你在哪里", "找到它的"],
+            ]
+            var pages: [ScreenFixture] = []
+            for (text, size) in texts.flatMap({ text in [CGFloat(10), 12, 14, 20].map { (text, $0) } }) {
+                var page = ScreenFixture(name: "\(text[0]) \(size)", size: CGSize(width: 44 * size, height: 26 * size), reads: [LanguageTag(bcp47: text[0])], elements: [], answers: [:])
+                page.elements = [.init(text: text[1], origin: CGPoint(x: 2 * size, y: size), size: size)]
+                for row in 0..<3 { page.elements.append(.init(text: text[2], origin: CGPoint(x: 2 * size, y: (5 + CGFloat(row) * 1.5) * size), size: size)) }
+                for row in 0..<2 {
+                    let place = CGPoint(x: 12 * size, y: (16 + CGFloat(row) * 1.3) * size)
+                    page.elements.append(.init(text: text[3 + row], origin: place, size: size, anchor: .center))
+                }
+                page.plates = [
+                    .init(frame: CGRect(x: 0, y: 13 * size, width: 44 * size, height: 13 * size), color: PixelColor(red: 0.62, green: 0.68, blue: 0.74), radius: 0),
+                    .init(frame: CGRect(x: 6 * size, y: 14.6 * size, width: 12 * size, height: 6 * size), color: .white, radius: 1.8 * size),
+                ]
+                pages.append(page)
+            }
+            for page in pages {
+                let boxes = inkBoxes(page), size = page.elements[0].size, sentence = page.elements[1].text
+                let answers = [
+                    page.elements[0].text: words(boxes[0].width, size), sentence: words(boxes[1].width, size),
+                    // Lines that are one paragraph are one text.
+                    "\(sentence) \(sentence)": words(boxes[1].width * 2.6, size), sentence + sentence: words(boxes[1].width * 2.6, size),
+                    page.elements[4].text: words(boxes[4].width, size), page.elements[5].text: words(boxes[5].width, size),
+                ]
+                let asked = ScreenFixture(name: page.name, size: page.size, reads: page.reads, elements: page.elements, plates: page.plates, answers: answers)
+                let image = page.drawn(), all = CGRect(origin: .zero, size: page.size)
+                let snapshot = try #require(await asked.run(image, lines: asked.lines(boxes)))
+                let plan = OverlayLayout(measurer: SystemTextMeasurer()).plan(snapshot.blocks, placement: image.placement, canvas: all, area: all)
+                #expect(plan.count == snapshot.blocks.count && plan.count >= 3, "\(page.name): \(plan.map(\.fullText))")
+                for (index, block) in plan.enumerated() {
+                    let share = block.fontSize / size
+                    #expect(share > 0.88 && share < 1.12 && block.fontSize >= 9, "\(page.name): \(block.fontSize) \(block.fullText)")
+                    #expect(!block.isCut, "\(page.name): \(block.text)")
+                    #expect(all.contains(block.frame) && !plan[(index + 1)...].contains { $0.frame.insetBy(dx: 0.1, dy: 0.1).intersects(block.frame) })
+                    #expect(block.colors.background.contrast(with: .white) < 1.1, "\(page.name): \(block.colors)")
+                    if block.frame.midY > 13 * size { #expect(page.plates[1].frame.contains(block.frame), "\(page.name): \(block.frame)") }
+                }
+            }
+        }
+
+        @Test("157. comics drawn smaller and larger: nothing overlaps, is cut or leaves its bubble", arguments: [ScreenFixture.manga, .manhua])
+        func comicSizes(comic: ScreenFixture) async throws {
+            for scale in [CGFloat(0.8), 1, 1.4, 2] {
+                func scaled(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x * scale, y: point.y * scale) }
+                var page = comic
+                page.size = CGSize(width: comic.size.width * scale, height: comic.size.height * scale)
+                page.elements = comic.elements.map {
+                    .init(text: $0.text, origin: scaled($0.origin), size: $0.size * scale, isBold: $0.isBold, isVertical: $0.isVertical, anchor: $0.anchor)
+                }
+                page.plates = comic.plates.map {
+                    let size = CGSize(width: $0.frame.width * scale, height: $0.frame.height * scale)
+                    return .init(frame: CGRect(origin: scaled($0.frame.origin), size: size), color: $0.color, radius: $0.radius * scale)
+                }
+                let image = page.drawn(), all = CGRect(origin: .zero, size: page.size)
+                let snapshot = try #require(await page.run(image, lines: page.lines(inkBoxes(page))))
+                let plan = OverlayLayout(measurer: SystemTextMeasurer()).plan(snapshot.blocks, placement: image.placement, canvas: all, area: all)
+                #expect(plan.count == comic.answers.count)
+                for (index, block) in plan.enumerated() {
+                    let name = "\(comic.name) x\(scale): \(block.fullText)"
+                    let original = page.elements.filter { block.frame.contains(CGPoint(x: $0.origin.x - ($0.isVertical ? $0.size / 2 : 0), y: $0.origin.y + $0.size / 2)) }
+                    let size = try #require(original.first?.size, "\(name)")
+                    #expect(block.fontSize >= 9 && block.fontSize < max(9.01, size * 1.12), "\(name): \(block.fontSize) of \(size)")
+                    #expect(!block.isCut, "\(name): \(block.text)")
+                    #expect(!plan[(index + 1)...].contains { $0.frame.insetBy(dx: 0.1, dy: 0.1).intersects(block.frame) }, "\(name)")
+                    // The last plate that holds the text is its bubble.
+                    let middle = CGPoint(x: block.frame.midX, y: block.frame.midY)
+                    let bubble = try #require(page.plates.last { $0.frame.contains(middle) })
+                    // A word in the smallest size is wider than the narrowest caption.
+                    if bubble.frame.width < 27 { continue }
+                    #expect(bubble.frame.insetBy(dx: -1, dy: -1).contains(block.frame), "\(name): \(block.frame) in \(bubble.frame)")
                 }
             }
         }
