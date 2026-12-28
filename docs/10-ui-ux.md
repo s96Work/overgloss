@@ -37,9 +37,10 @@ The icon is a speech bubble with a letter. It is filled while a live area is on,
 | Entry | Shown |
 |---|---|
 | Translate Area `⌃⌥T`, Translate Display `⌃⌥F`, Translate Window `⌃⌥W` | Always |
+| Translate Last Area Again `⌃⌥R` | Always, below *Translate Area*. Grey until an area was chosen |
 | Pick a Window…, Allow Screen Recording… | Without the permission |
-| Live Area… | When none is on |
-| Pause or Resume Live Area, Stop Live Area | While one is on |
+| Live Area… `⌃⌥L` | When none is on |
+| Pause or Resume Live Area `⌃⌥L`, Stop Live Area `⌃⌥⇧L` | While one is on |
 | Translate into (language) | Always. A submenu with Apple's targets, and *More with Local AI* |
 | Send Text to Claude | While the cloud engine is set up. A tick shows whether it is used. Without the tick, the engine chosen before is used again |
 | History… | While the history is on or has entries |
@@ -142,7 +143,7 @@ A window of 560 × 510 points with seven steps: welcome, target language, permis
 | Engines | *Translate with*: Automatic, Local AI for everything, or Claude once it is set up. The local AI models with size, state and speed. The cloud engine |
 | Glossary | Search, table, *Add…*, *Edit…*, *Remove*, *Import…*, *Export* |
 | Overlay | *Show translations*: on the original or in a side panel. The rules for single apps |
-| Shortcuts | Area, display, window. Click, then press the new keys. *Delete* removes one |
+| Shortcuts | Area, last area, display, window, start or pause the live area, stop it. Setup shows only area, display and window. Click, then press the new keys. *Delete* removes one |
 | Privacy | What stays on this Mac, or what leaves it; *Forget Now*; the history: on or off, days, show, delete |
 | About | Version, licence, source code, third-party licences, *Report a problem* |
 

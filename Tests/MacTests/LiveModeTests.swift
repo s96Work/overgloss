@@ -172,8 +172,7 @@ extension WindowTests.ScreenTests {
         let menu = StatusMenu(
             model: model, live: live,
             actions: StatusMenu.Actions(
-                translateArea: {}, translateDisplay: {}, translateWindow: {}, pickContent: {}, openSettings: {}, openSetup: {},
-                reportProblem: {}))
+                perform: { _ in }, hasLastArea: { false }, pickContent: {}, openSettings: {}, openSetup: {}, reportProblem: {}))
         func titles() -> [String] {
             let items = NSMenu()
             menu.menuNeedsUpdate(items)
@@ -184,12 +183,23 @@ extension WindowTests.ScreenTests {
             overlayPanels.forEach { $0.onCancel() }
         }
         #expect(titles() == ["Live Area…"])
+        // Every entry that has a shortcut shows it, and there is no last area yet.
+        let shown = NSMenu()
+        menu.menuNeedsUpdate(shown)
+        #expect(shown.items.filter { !$0.keyEquivalent.isEmpty }.map(\.title) == [
+            "Translate Area", "Translate Last Area Again", "Translate Display", "Translate Window", "Live Area…", "Settings…", "Quit Overgloss",
+        ])
+        shown.update()
+        #expect(shown.items.first { $0.title == "Translate Last Area Again" }?.isEnabled == false)
+        // Its shortcut without a live area does nothing.
+        live.stopByUser()
+        #expect(!live.isRunning)
 
         // From the menu, with a real drag. The upper part of the picture stays out.
         let area = CGRect(x: 170, y: 290, width: 660, height: 100), around = film.area.insetBy(dx: -40, dy: -70)
         film.show(Self.order[0])
         if CGPreflightPostEventAccess() {
-            live.start()
+            live.toggle()
             let isSelecting = await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
             try #require(isSelecting)
             #expect(await wait { self.ownWindows().contains { $0.level == 100 } })
@@ -333,14 +343,14 @@ extension WindowTests.ScreenTests {
             mouse(.leftMouseUp, button)
             #expect(await wait(3) { live.isPaused }, "the pause button at \(button) of \(panel.frame)")
         }
-        if !live.isPaused { live.togglePause() }
+        if !live.isPaused { live.toggle() }
         #expect(await wait(5) { canvas.plan.isEmpty })
         #expect(titles() == ["Resume Live Area", "Stop Live Area"])
         await pump(0.5)
         try photograph(around, "live-area-paused")
         _ = frames.take()
         print("LIVEMODE paused: processor \(await share(of: 10))%, \(frames.take())")
-        live.togglePause()
+        live.toggle()
         #expect(await wait(10) { canvas.plan.map(\.fullText) == [ocean] })
         #expect(await engine.jobs.count == jobs, "it was translated before")
 
@@ -362,7 +372,7 @@ extension WindowTests.ScreenTests {
         model.settings.target = LanguageTag(bcp47: "fr")
         #expect(await wait(10) { live.badge.title == "Live: Korean to French" })
 
-        live.stop()
+        live.stopByUser()
         #expect(!live.isRunning && titles() == ["Live Area…"])
         #expect(!NSApp.windows.contains { $0 is LivePanel && $0.isVisible })
         await pump(1)

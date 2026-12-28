@@ -13,6 +13,8 @@ final class TranslationController {
     private var generation: Int?
     private var again: () -> Void = {}
     private var startedJobs = 0
+    /// What was last chosen with the selector: a place on the screen, whatever is there now. Not kept on disk.
+    private(set) var lastArea: LastArea?
     /// Another selector may be open.
     var willStart: () -> Void = {}
     /// What the overlay shows. Gone with it.
@@ -77,15 +79,13 @@ final class TranslationController {
             let open = openWindows()
             guard !Task.isCancelled, let outcome = await selector.select(on: shots, windows: open), !Task.isCancelled
             else { return }
+            let displays = shots.map(\.placement.display)
+            remember(outcome, on: displays)
             switch outcome {
             case .display(let id):
                 await run(shots.filter { $0.placement.display.id == id }, isWholeDisplay: true)
             case .area(let area):
-                let displays = shots.map(\.placement.display)
-                let parts = SelectionPlanner.regions(for: area, on: displays).compactMap { region in
-                    shots.first { $0.placement.display.id == region.display.id }?.cropped(to: region.pixels)
-                }
-                await run(parts, isWholeDisplay: false)
+                await run(Self.parts(SelectionPlanner.regions(for: area, on: displays), of: shots), isWholeDisplay: false)
             case .window(let window):
                 if let part = Self.part(of: window, in: shots, windows: open) {
                     await run([part], isWholeDisplay: false)
@@ -93,6 +93,36 @@ final class TranslationController {
                     try await run(window)
                 }
             }
+        }
+    }
+
+    /// The same place as last time, without the selector. When there is none yet, or its display changed, the
+    /// user chooses one.
+    func translateLastArea() {
+        guard let last = lastArea else { return translateArea() }
+        restart { [weak self] in self?.translateLastArea() } work: { [weak self] in
+            guard let self else { return }
+            let shots = try await model.capture.snapshot(.allDisplays)
+            guard !Task.isCancelled else { return }
+            guard let regions = last.regions(on: shots.map(\.placement.display)) else { return translateArea() }
+            await run(Self.parts(regions, of: shots), isWholeDisplay: last.isWholeDisplay)
+        }
+    }
+
+    private func remember(_ outcome: AreaSelector.Outcome, on displays: [DisplayGeometry]) {
+        let place: CGRect? =
+            switch outcome {
+            case .area(let area): area
+            // Where it is now. The place doesn't follow it.
+            case .window(let window): window.frame
+            case .display(let id): displays.first { $0.id == id }?.frame
+            }
+        lastArea = place.flatMap { LastArea($0, on: displays) } ?? lastArea
+    }
+
+    private static func parts(_ regions: [DisplayRegion], of shots: [CapturedImage]) -> [CapturedImage] {
+        regions.compactMap { region in
+            shots.first { $0.placement.display.id == region.display.id }?.cropped(to: region.pixels)
         }
     }
 

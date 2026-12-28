@@ -374,6 +374,16 @@ The code for F15, F16, F17, F20 and F21 is written.
 
 **Known limits:** a glossary entry inside a sentence does nothing with Apple Translation. Korean endings other than particles, and plurals in any language, don't match. A Korean suffix that looks like a particle still does: 경기도, the province, counts as 경기. The history doesn't encrypt its file, and can't recognise passwords. While the app isn't running, nothing expires.
 
+## Phase 7: easier to use every day
+
+What users of similar apps ask for most, from a look at the market in December 2026. One release, 0.10.0.
+
+1. Translate the last area again, with one shortcut (F22).
+2. Shortcuts to start, pause and stop the live area (F23).
+3. The interface in Korean.
+
+**Done when** all three work on the hosted Mac, and a Korean speaker has read every Korean text.
+
 ## Risks
 
 | Risk | Likelihood | Impact | Response |

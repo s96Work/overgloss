@@ -16,18 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu = StatusMenu(
             model: model, live: live,
             actions: StatusMenu.Actions(
-                translateArea: { [weak self] in self?.translation.translateArea() },
-                translateDisplay: { [weak self] in self?.translation.translateDisplay() },
-                translateWindow: { [weak self] in self?.translation.translateWindow() },
+                perform: { [weak self] in self?.perform($0) },
+                hasLastArea: { [weak self] in self?.translation.lastArea != nil },
                 pickContent: { [weak self] in self?.translation.pickContent() },
                 openSettings: { [weak self] in self?.windows.showSettings() },
                 openSetup: { [weak self] in self?.windows.showSetup() },
                 reportProblem: { [weak self] in self?.windows.showSettings(.about, isReporting: true) }))
-        model.shortcutActions = (
-            area: { [weak self] in self?.translation.translateArea() },
-            display: { [weak self] in self?.translation.translateDisplay() },
-            window: { [weak self] in self?.translation.translateWindow() }
-        )
+        model.perform = { [weak self] in self?.perform($0) }
         model.showHistory = { [weak self] in self?.windows.showHistory() }
         model.registerShortcuts()
         Task {
@@ -35,6 +30,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if model.settings.usesCloud { await model.cloud.readKeyEarly() }
         }
         if model.settings.setupStep != .done { windows.showSetup() }
+    }
+
+    /// A shortcut or its menu entry.
+    private func perform(_ action: ShortcutAction) {
+        switch action {
+        case .area: translation.translateArea()
+        case .lastArea: translation.translateLastArea()
+        case .display: translation.translateDisplay()
+        case .window: translation.translateWindow()
+        case .live: live.toggle()
+        case .stopLive: live.stopByUser()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

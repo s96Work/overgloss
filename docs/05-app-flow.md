@@ -54,6 +54,12 @@ A second shortcut (`⌃⌥F`) skips the selection. It uses the display under the
 
 The local AI writes word by word, and the overlay shows the words as they come.
 
+### Translate the last area again
+
+`⌃⌥R`, or *Translate Last Area Again* in the menu, translates the same place once more without dragging: the next page of a comic, the next line of a game. It takes what is there now. After a window or a whole display was chosen in the selector, it is the place where that was.
+
+Without a last area, for example right after the start of the app, the shortcut opens the selector, and the menu entry is grey. The selector also opens when a display of that area was removed or changed.
+
 ### Translate one window
 
 - A third shortcut (`⌃⌥W`), or *Translate Window* in the menu, takes the front window of the app you are in.
@@ -107,20 +113,20 @@ Off until it is turned on in Settings, *Privacy*. Then the menu has *History…*
 
 ## Live area
 
-1. Choose *Live Area…* in the menu, then drag over subtitles or a chat. `Space` and a click take a window's place instead, and `Return` without a selection the whole display. The area stays where it is when the window moves.
+1. Press `⌃⌥L` or choose *Live Area…* in the menu, then drag over subtitles or a chat. `Space` and a click take a window's place instead, and `Return` without a selection the whole display. The area stays where it is when the window moves.
 2. A thin border marks the area. Clicks and keys go to the app below. The menu bar icon is filled.
 3. New text is translated once it stops changing. Until then the original shows, without a shimmer. Only finished translations appear, never half-written ones, because each new word would be a flicker.
 4. When most of the picture changes at once and most of its text is gone, as when the page of a comic is turned, all those translations go with the next frame.
 5. A translation stays exactly as it is until its text changes. When the text moves, as in a chat, the translation moves along. There is one exception: a long translation that had grown over a free place is laid out again when text appears there.
 6. When another window comes to the front, or a window moves or closes, the translations of the text that was there go at once, with the next frame or the one after, before anything is read. A translation stays while its text can still be seen in the same place, for example when the window gets larger. What is there now is then read and translated. Mission Control hides the live area. A line that a window in front cuts off keeps its original until all of it can be seen.
-7. The badge beside the area names the languages, or says that it waits for text, translates, or finds nothing to translate. Its buttons, and two items in the menu, pause and stop. Pausing ends the capture, removes the translations and forgets the text. Live mode also pauses while the display sleeps, the screen is locked or another user is active, and goes on by itself afterwards, unless the user had paused it.
+7. The badge beside the area names the languages, or says that it waits for text, translates, or finds nothing to translate. Its buttons, and two items in the menu, pause and stop. So do shortcuts: `⌃⌥L` pauses and resumes, `⌃⌥⇧L` stops. Pausing ends the capture, removes the translations and forgets the text. Live mode also pauses while the display sleeps, the screen is locked or another user is active, and goes on by itself afterwards, unless the user had paused it.
 8. It stops when the display changes or goes away, when the user ends the capture in the menu bar, and with *Forget Now* in Settings.
 
 One area at a time. An area across two displays keeps the part on the display that has more of it. A one-shot translation can be made meanwhile; its overlay is on top.
 
 What differs from a one-shot translation:
 
-- There is no shortcut, and holding `⌥` does nothing: a panel that lets clicks through gets no keys.
+- Holding `⌥`, `Esc` and the other keys of the overlay do nothing: a panel that lets clicks through gets no keys. Only the global shortcuts work.
 - Unread text brings no hint to add a language. A missing download for a ticked language is offered in the badge.
 - The glossary counts, and an entry changed meanwhile counts at once. Nothing goes into the history.
 - The cloud engine is never used, also while it is on.
@@ -189,7 +195,7 @@ stateDiagram-v2
     [*] --> Idle
     Idle --> Capturing: any shortcut
     Capturing --> Selecting: area shortcut
-    Capturing --> Recognising: display shortcut
+    Capturing --> Recognising: display or last-area shortcut
     Selecting --> Idle: Esc
     Selecting --> Recognising: area chosen
     Recognising --> Translating: text found

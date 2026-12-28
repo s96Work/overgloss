@@ -6,9 +6,8 @@ import OverglossMac
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
     struct Actions {
-        let translateArea: () -> Void
-        let translateDisplay: () -> Void
-        let translateWindow: () -> Void
+        let perform: (ShortcutAction) -> Void
+        let hasLastArea: () -> Bool
         let pickContent: () -> Void
         let openSettings: () -> Void
         let openSetup: () -> Void
@@ -53,44 +52,58 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        menu.addItem(entry("Translate Area", #selector(translateArea), model.settings.areaShortcut))
-        menu.addItem(entry("Translate Display", #selector(translateDisplay), model.settings.displayShortcut))
-        menu.addItem(entry("Translate Window", #selector(translateWindow), model.settings.windowShortcut))
+        menu.addItem(entry("Translate Area", .area))
+        // Without an action macOS shows it in grey.
+        let last = entry("Translate Last Area Again", .lastArea)
+        if !actions.hasLastArea() { last.action = nil }
+        menu.addItem(last)
+        menu.addItem(entry("Translate Display", .display))
+        menu.addItem(entry("Translate Window", .window))
         if !model.isPermitted {
-            menu.addItem(entry("Pick a Window…", #selector(pickContent), nil))
-            menu.addItem(entry("Allow Screen Recording…", #selector(openSetup), nil))
+            menu.addItem(entry("Pick a Window…", #selector(pickContent)))
+            menu.addItem(entry("Allow Screen Recording…", #selector(openSetup)))
         }
         menu.addItem(.separator())
         if live.isRunning {
-            menu.addItem(entry(live.isPaused ? "Resume Live Area" : "Pause Live Area", #selector(pauseLive), nil))
-            menu.addItem(entry("Stop Live Area", #selector(stopLive), nil))
+            menu.addItem(entry(live.isPaused ? "Resume Live Area" : "Pause Live Area", .live))
+            menu.addItem(entry("Stop Live Area", .stopLive))
         } else {
-            menu.addItem(entry("Live Area…", #selector(startLive), nil))
+            menu.addItem(entry("Live Area…", .live))
         }
         menu.addItem(.separator())
         menu.addItem(targetMenu())
         if model.settings.cloud.isOn {
-            let cloud = entry("Send Text to Claude", #selector(toggleCloud), nil)
+            let cloud = entry("Send Text to Claude", #selector(toggleCloud))
             cloud.state = model.settings.usesCloud ? .on : .off
             menu.addItem(cloud)
         }
         menu.addItem(.separator())
         if model.settings.history.isOn || model.history.hasEntries {
-            menu.addItem(entry("History…", #selector(openHistory), nil))
+            menu.addItem(entry("History…", #selector(openHistory)))
         }
-        let settings = entry("Settings…", #selector(openSettings), nil)
+        let settings = entry("Settings…", #selector(openSettings))
         settings.keyEquivalent = ","
         menu.addItem(settings)
-        menu.addItem(entry("Setup Guide…", #selector(openSetup), nil))
-        menu.addItem(entry("Report a Problem…", #selector(reportProblem), nil))
+        menu.addItem(entry("Setup Guide…", #selector(openSetup)))
+        menu.addItem(entry("Report a Problem…", #selector(reportProblem)))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Overgloss", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    private func entry(_ title: String, _ action: Selector, _ shortcut: Shortcut?) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: shortcut?.menuKey ?? "")
+    private func entry(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
-        if let shortcut { item.keyEquivalentModifierMask = shortcut.eventModifiers }
+        return item
+    }
+
+    /// Something that has a global shortcut, and shows it.
+    private func entry(_ title: String, _ action: ShortcutAction) -> NSMenuItem {
+        let item = entry(title, #selector(perform(_:)))
+        item.representedObject = action
+        if let shortcut = model.settings[action], !model.settings.duplicateShortcuts.contains(action) {
+            item.keyEquivalent = shortcut.menuKey
+            item.keyEquivalentModifierMask = shortcut.eventModifiers
+        }
         return item
     }
 
@@ -128,14 +141,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func translateArea() { actions.translateArea() }
-    @objc private func translateDisplay() { actions.translateDisplay() }
-    @objc private func translateWindow() { actions.translateWindow() }
+    @objc private func perform(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? ShortcutAction else { return }
+        actions.perform(action)
+    }
     @objc private func pickContent() { actions.pickContent() }
     @objc private func openHistory() { model.showHistory() }
-    @objc private func startLive() { live.start() }
-    @objc private func pauseLive() { live.togglePause() }
-    @objc private func stopLive() { live.stop() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openSetup() { actions.openSetup() }
     @objc private func reportProblem() { actions.reportProblem() }

@@ -293,8 +293,8 @@ private struct ShortcutsStep: View {
     var body: some View {
         StepHeader(
             symbol: "keyboard", title: "Your shortcuts",
-            text: "They work in every app. Click one to change it.")
-        Card { ForEach(AppModel.ShortcutSlot.allCases, id: \.self) { ShortcutRow(model: model, slot: $0) } }
+            text: "They work in every app. Click one to change it. Settings has more.")
+        Card { ForEach(ShortcutAction.first, id: \.self) { ShortcutRow(model: model, action: $0) } }
     }
 }
 

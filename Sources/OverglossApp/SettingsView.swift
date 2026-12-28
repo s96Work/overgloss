@@ -101,7 +101,7 @@ private struct ShortcutSettings: View {
     var body: some View {
         Form {
             Section {
-                ForEach(AppModel.ShortcutSlot.allCases, id: \.self) { ShortcutRow(model: model, slot: $0) }
+                ForEach(ShortcutAction.allCases, id: \.self) { ShortcutRow(model: model, action: $0) }
             } footer: {
                 Text("Click a shortcut, then press the new keys. Use Control, Option or Command. Delete removes it.")
                     .foregroundStyle(.secondary)

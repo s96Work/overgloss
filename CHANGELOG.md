@@ -2,6 +2,14 @@
 
 What changed for people who use Overgloss. Newest first. The numbers follow [semantic versioning](https://semver.org).
 
+## 0.10.0
+
+Not released yet.
+
+- New: *Translate Last Area Again* (`⌃⌥R`) translates the same place once more, without dragging. Good for the next page of a comic or the next line of a game.
+- New: shortcuts for the live area. `⌃⌥L` starts it, and then pauses and resumes it. `⌃⌥⇧L` stops it.
+- All shortcuts can be changed in Settings, *Shortcuts*. If you already use one of the new ones for something else, yours stays.
+
 ## 0.9.1
 
 Fixes from using it on a real Mac.

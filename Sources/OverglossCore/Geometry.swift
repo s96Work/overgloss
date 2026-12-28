@@ -112,6 +112,29 @@ public enum SelectionPlanner {
     }
 }
 
+/// Where the last translated area was. A place only, never what was in it, and only in memory.
+public struct LastArea: Sendable, Equatable {
+    private let area: CGRect
+    /// The displays it touched, as they were.
+    private let displays: [DisplayGeometry]
+
+    /// Nil when nothing of it is on a display.
+    public init?(_ area: CGRect, on displays: [DisplayGeometry]) {
+        let regions = SelectionPlanner.regions(for: area, on: displays)
+        guard !regions.isEmpty else { return nil }
+        self.area = area
+        self.displays = regions.map(\.display)
+    }
+
+    public var isWholeDisplay: Bool { displays.count == 1 && displays[0].frame == area }
+
+    /// The same place now. Nil when one of its displays went or changed, because nobody knows what is there then.
+    public func regions(on current: [DisplayGeometry]) -> [DisplayRegion]? {
+        guard displays.allSatisfy(current.contains) else { return nil }
+        return SelectionPlanner.regions(for: area, on: current.filter(displays.contains))
+    }
+}
+
 extension CGRect {
     /// The smallest whole-number rectangle that contains this one, ignoring rounding noise.
     func roundedOut() -> CGRect {

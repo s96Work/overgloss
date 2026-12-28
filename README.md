@@ -52,7 +52,8 @@ The [setup guide](docs/11-setup.md) has every step: checking the download, the p
 | Translate the window in front | `⌃⌥W` |
 | See the original | Hold `⌥` |
 | Search in a list of originals and translations | `⌘F` |
-| Follow subtitles or a chat while they change | *Live Area…* in the menu, then drag |
+| Translate the same place again, such as the next page of a comic | `⌃⌥R` |
+| Follow subtitles or a chat while they change | `⌃⌥L`, then drag. `⌃⌥L` again pauses it, `⌃⌥⇧L` stops it |
 | Copy the translation, or the original | `⌘C`, `⇧⌘C` |
 | Read the translation aloud, or the original | `⌘R`, `⇧⌘R`, or the speaker button |
 | Close | `Esc`, scroll, or click elsewhere. A live area has its own buttons for pause and stop |

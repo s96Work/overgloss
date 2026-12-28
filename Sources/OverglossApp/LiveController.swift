@@ -56,6 +56,18 @@ final class LiveController {
 
     // MARK: - Starting and stopping
 
+    /// The shortcut: starts one, then pauses it and goes on.
+    func toggle() {
+        if isRunning { togglePause() } else { start() }
+    }
+
+    /// The shortcut and the menu. Without a live area there is nothing to say, but an open selector goes.
+    func stopByUser() {
+        let wasRunning = isRunning
+        stop()
+        if wasRunning { announce("Live area stopped.") }
+    }
+
     /// Lets the user drag over an area, or choose a window or a display, and follows it from then on.
     func start() {
         stop()

@@ -40,6 +40,8 @@ All of them are built, and in 0.9.0. The priorities are the ones from planning. 
 | F19 | OCR for scripts Apple does not read, such as Bengali | Must | 2b |
 | F20 | History, off by default, text only, stored locally, with an expiry | Could | 6 |
 | F21 | Read aloud, with the voices on the Mac | Could | 6 |
+| F22 | Translate the last area again, without dragging | Should | 7 |
+| F23 | Shortcuts to start, pause and stop the live area | Should | 7 |
 
 ### Not doing
 

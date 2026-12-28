@@ -200,7 +200,7 @@ sequenceDiagram
     Overlay->>Coord: Forget pictures and text
 ```
 
-The display shortcut has no selector, and the window shortcut captures one window. A change of target or source language, and a finished download of a translation language, translate the text that was read before again. A new *reading* language reads the picture again.
+*Translate Last Area Again* has no selector either: `TranslationController` keeps the place of the last choice (`LastArea`), captures anew and cuts the same place out. The display shortcut has no selector, and the window shortcut captures one window. A change of target or source language, and a finished download of a translation language, translate the text that was read before again. A new *reading* language reads the picture again.
 
 ## Live mode
 
@@ -560,6 +560,9 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D72 | A live area belongs to its place on the screen, not to a window | The owner's choice, 25 December 2026. It translates whatever is there, so switching windows or moving one under it needs no new area. The other way, hiding while another window is in front and following the window when it moves, was not built |
 | D73 | Chinese, from or into it, goes to Hy-MT3 as soon as its model is on the Mac | The owner's choice, 25 December 2026. Without the model, Apple translates Chinese as before. A selected cloud engine still comes first, and live mode still has none |
 | D74 | A line that a window in front cuts off, which ends within half a letter of it, keeps its original | Half a sentence is translated wrongly, and the translation would grow over that window. The price: a whole line that happens to end right at that window stays as it is too |
+| D75 | The last area is a place on the screen, kept only until the app quits | It works like a live area: whatever is there now is translated, also where a window was clicked. Only the place is remembered, never the picture or the text. When one of its displays went or changed, nobody knows what is there, so the selector opens instead of translating the wrong place |
+| D76 | One shortcut starts, pauses and resumes the live area, and a second one stops it | Pausing is what people need most often, for example to see the original. One shortcut for everything would need a long press or a double press, which nobody finds |
+| D77 | After an update, a new action gets its default shortcut only if the user didn't choose those keys for something else | What the user set up must go on working. The new action then has no shortcut until it gets one in Settings |
 
 ### Changes made for the release
 

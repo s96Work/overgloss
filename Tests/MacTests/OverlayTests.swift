@@ -251,7 +251,7 @@ extension WindowTests {
             #expect(AppNames.name(of: "app.overgloss.does.not.exist") == "app.overgloss.does.not.exist")
         }
 
-        @Test("three shortcuts can't be the same")
+        @Test("two shortcuts can't be the same, and keys that one action gives up go to another")
         func shortcuts() throws {
             let name = "app.overgloss.tests.shortcuts"
             let defaults = try #require(UserDefaults(suiteName: name))
@@ -260,7 +260,18 @@ extension WindowTests {
             model.settings.windowShortcut = model.settings.areaShortcut
             model.registerShortcuts()
             defer { model.pauseShortcuts() }
-            #expect(model.shortcutProblems[.window] != nil && model.shortcutProblems[.area] == nil)
+            #expect(Array(model.shortcutProblems.keys) == [.window])
+            // The first action comes first in line, and takes what the last one had.
+            model.settings.windowShortcut = nil
+            let last = model.settings[.stopLive]
+            model.settings[.stopLive] = nil
+            model.settings[.area] = last
+            #expect(model.shortcutProblems.isEmpty)
+            var swapped = model.settings
+            swapped[.lastArea] = model.settings[.live]
+            swapped[.live] = model.settings[.lastArea]
+            model.settings = swapped
+            #expect(model.shortcutProblems.isEmpty)
         }
     }
 }

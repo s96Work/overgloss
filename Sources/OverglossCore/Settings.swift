@@ -35,6 +35,20 @@ public struct Shortcut: Sendable, Equatable, Hashable, Codable {
     public static let translateDisplay = Shortcut(keyCode: 0x03, modifiers: [.control, .option])
     /// ⌃⌥W
     public static let translateWindow = Shortcut(keyCode: 0x0D, modifiers: [.control, .option])
+    /// ⌃⌥R, for repeat
+    public static let translateLastArea = Shortcut(keyCode: 0x0F, modifiers: [.control, .option])
+    /// ⌃⌥L
+    public static let liveArea = Shortcut(keyCode: 0x25, modifiers: [.control, .option])
+    /// ⌃⌥⇧L
+    public static let stopLiveArea = Shortcut(keyCode: 0x25, modifiers: [.control, .option, .shift])
+}
+
+/// What a global shortcut can do, in the order of the settings. The raw value names its slot in the system call.
+public enum ShortcutAction: UInt32, Sendable, CaseIterable {
+    case area = 1, lastArea = 4, display = 2, window = 3
+    /// Starts a live area, and then pauses and resumes it.
+    case live = 5
+    case stopLive = 6
 }
 
 public enum SetupStep: String, Sendable, Codable, CaseIterable {
@@ -57,6 +71,9 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var areaShortcut: Shortcut? = .translateArea
     public var displayShortcut: Shortcut? = .translateDisplay
     public var windowShortcut: Shortcut? = .translateWindow
+    public var lastAreaShortcut: Shortcut? = .translateLastArea
+    public var liveShortcut: Shortcut? = .liveArea
+    public var stopLiveShortcut: Shortcut? = .stopLiveArea
     public var displayStyle: DisplayStyle = .inPlace
     public var appRules: [AppRule] = []
     public var glossary = Glossary()
@@ -77,6 +94,32 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     public init() {}
 
+    public subscript(_ action: ShortcutAction) -> Shortcut? {
+        get { self[keyPath: Self.path(action)] }
+        set { self[keyPath: Self.path(action)] = newValue }
+    }
+
+    public var shortcuts: [ShortcutAction: Shortcut] {
+        ShortcutAction.allCases.reduce(into: [:]) { $0[$1] = self[$1] }
+    }
+
+    /// Actions whose shortcut an earlier one has too. They don't get it.
+    public var duplicateShortcuts: Set<ShortcutAction> {
+        var used: Set<Shortcut> = []
+        return Set(ShortcutAction.allCases.filter { action in self[action].map { !used.insert($0).inserted } ?? false })
+    }
+
+    private static func path(_ action: ShortcutAction) -> WritableKeyPath<AppSettings, Shortcut?> {
+        switch action {
+        case .area: \.areaShortcut
+        case .lastArea: \.lastAreaShortcut
+        case .display: \.displayShortcut
+        case .window: \.windowShortcut
+        case .live: \.liveShortcut
+        case .stopLive: \.stopLiveShortcut
+        }
+    }
+
     public var preferences: LanguagePreferences {
         var preferences = LanguagePreferences(target: target, reads: reads, appRules: appRules, glossary: glossary, neverSend: cloud.neverSend)
         // Said with every capture, so that turning the cloud off counts from this moment on.
@@ -94,6 +137,16 @@ public struct AppSettings: Sendable, Equatable, Codable {
         areaShortcut = Self.shortcut(values, .areaShortcut, defaults.areaShortcut)
         displayShortcut = Self.shortcut(values, .displayShortcut, defaults.displayShortcut)
         windowShortcut = Self.shortcut(values, .windowShortcut, defaults.windowShortcut)
+        lastAreaShortcut = Self.shortcut(values, .lastAreaShortcut, defaults.lastAreaShortcut)
+        liveShortcut = Self.shortcut(values, .liveShortcut, defaults.liveShortcut)
+        stopLiveShortcut = Self.shortcut(values, .stopLiveShortcut, defaults.stopLiveShortcut)
+        // Newer than the first three. After an update they must not take what the user chose for another action.
+        let newer: [(ShortcutAction, CodingKeys)] = [
+            (.lastArea, .lastAreaShortcut), (.live, .liveShortcut), (.stopLive, .stopLiveShortcut),
+        ]
+        for (action, key) in newer where !values.contains(key) {
+            if ShortcutAction.allCases.contains(where: { $0 != action && self[$0] == self[action] }) { self[action] = nil }
+        }
         displayStyle = (try? values.decode(DisplayStyle.self, forKey: .displayStyle)) ?? defaults.displayStyle
         appRules = ((try? values.decode([Tolerant<AppRule>].self, forKey: .appRules)) ?? []).compactMap(\.value)
         glossary = (try? values.decode(Glossary.self, forKey: .glossary)) ?? defaults.glossary
@@ -117,6 +170,9 @@ public struct AppSettings: Sendable, Equatable, Codable {
         try values.encode(areaShortcut, forKey: .areaShortcut)
         try values.encode(displayShortcut, forKey: .displayShortcut)
         try values.encode(windowShortcut, forKey: .windowShortcut)
+        try values.encode(lastAreaShortcut, forKey: .lastAreaShortcut)
+        try values.encode(liveShortcut, forKey: .liveShortcut)
+        try values.encode(stopLiveShortcut, forKey: .stopLiveShortcut)
         try values.encode(displayStyle, forKey: .displayStyle)
         try values.encode(appRules, forKey: .appRules)
         try values.encode(glossary, forKey: .glossary)
@@ -131,6 +187,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case target, reads, areaShortcut, displayShortcut, windowShortcut, displayStyle, appRules, setupStep
+        case lastAreaShortcut, liveShortcut, stopLiveShortcut
         case engine, macEngine, aiModel, aiSpeeds, glossary, history, cloud
     }
 
