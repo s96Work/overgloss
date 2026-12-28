@@ -92,6 +92,7 @@ enum Korean {
             "이 영역에 알림이나 위젯이 있어서 클라우드로 아무것도 보내지 않고 이 Mac에서 번역했습니다.",
         "Overgloss couldn’t tell which apps are in this area, so nothing was sent to the cloud. This was done on your Mac.":
             "이 영역에 어떤 앱이 있는지 알 수 없어서 클라우드로 아무것도 보내지 않고 이 Mac에서 번역했습니다.",
+        "Original: {1}": "원문: {1}",
         "1 block translated.": "텍스트 1개를 번역했습니다.",
         "{1} blocks translated.": "텍스트 {1}개를 번역했습니다.",
         "Sent to {1}.": "{1}(으로/로) 전송되었습니다.",
@@ -443,7 +444,7 @@ enum Korean {
         "How long it is kept": "보관 기간",
         "What it costs": "비용",
         "Anthropic charges your own account: {1} for 2,000 characters with {2}. This is an estimate.":
-            "Anthropic이 사용자의 계정에 청구합니다. {2} 기준으로 2,000자에 약 {1}입니다. 이 금액은 추정치입니다.",
+            "Anthropic이 사용자의 계정에 청구합니다. {2} 기준으로 2,000자에 {1}입니다. 이 금액은 추정치입니다.",
         "What stays here": "전송되지 않는 내용",
         "Live areas, and areas with Messages, a password manager or a notification in them. Email addresses, phone and card numbers and common kinds of keys are replaced before sending, but this can’t find everything.":
             "실시간 영역과 메시지, 암호 관리 앱 또는 알림이 포함된 영역입니다. 이메일 주소, 전화번호, 카드 번호와 흔한 형식의 키는 보내기 전에 다른 문자로 바꾸지만, 모두 찾아내지는 못합니다.",
@@ -493,6 +494,8 @@ enum Korean {
         "Count on Anthropic keeping the text for up to 30 days, unless your organisation has a special agreement.":
             "조직이 특별 계약을 맺지 않았다면 Anthropic이 텍스트를 최대 30일 동안 보관한다고 생각하세요.",
         "Nothing yet": "아직 없음",
+        "less than $0.01": "$0.01 미만",
+        "about {1}": "약 {1}",
         "1 request, {1} characters, {2}": "요청 1회, {1}자, {2}",
         "{1} requests, {2} characters, {3}": "요청 {1}회, {2}자, {3}",
         "Allow sending text from {1}": "{1}의 텍스트 전송 허용",
@@ -577,7 +580,8 @@ enum Korean {
         let end: Substring.Index
 
         func after(_ value: String) -> String {
-            // Quotes and brackets are not spoken.
+            // Quotes are not spoken, nor is what stands in brackets at the end: 영어(영국)를.
+            let value = Self.spoken(value)
             guard let last = value.last(where: { $0.isLetter || $0.isNumber }), let scalar = last.unicodeScalars.first else { return both }
             switch scalar.value {
             case 0xAC00...0xD7A3:
@@ -588,10 +592,21 @@ enum Korean {
                 // 영 일 이 삼 사 오 육 칠 팔 구
                 if closed == "으로", "178".contains(last) { return open }
                 return "013678".contains(last) ? closed : open
-            case 0x41...0x5A where isSpelledOut(value, last): return "LMNR".contains(last) ? (last == "L" && closed == "으로" ? open : closed) : open
+            case 0x41...0x5A where isSpelledOut(value, last):
+                // 엘 엠 엔 알. The first and the last end like 말.
+                if closed == "으로", "LR".contains(last) { return open }
+                return "LMNR".contains(last) ? closed : open
             // How an English name sounds is anybody's guess, so both, as Korean software usually writes it.
             default: return both
             }
+        }
+
+        private static func spoken(_ value: String) -> String {
+            // The names of files and apps can come with their letters taken apart.
+            let whole = value.precomposedStringWithCanonicalMapping
+            guard whole.last == ")", let open = whole.lastIndex(of: "("), whole[..<open].contains(where: { $0.isLetter || $0.isNumber })
+            else { return whole }
+            return String(whole[..<open])
         }
 
         private var both: String { closed == "으로" ? "(으)로" : "\(closed)(\(open))" }

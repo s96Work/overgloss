@@ -60,7 +60,7 @@ extension BlockList.Row {
 public enum BlockSpeech {
     public static func text(translation: String, original: String) -> String {
         let end = translation.last.map { ".!?。！？…:".contains($0) } == true ? " " : ". "
-        return "\(translation)\(end)Original: \(original)"
+        return "\(translation)\(end)" + tr("Original: \(original)")
     }
 }
 

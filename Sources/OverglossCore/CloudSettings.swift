@@ -160,8 +160,9 @@ public struct CloudUsage: Sendable, Equatable, Codable {
 
     public static func text(dollars: Double) -> String {
         if dollars <= 0 { return "$0.00" }
-        if dollars < 0.01 { return "less than $0.01" }
+        if dollars < 0.01 { return tr("less than $0.01") }
         let cents = Int((dollars * 100).rounded())
-        return "about $\(cents / 100).\(cents % 100 < 10 ? "0" : "")\(cents % 100)"
+        let amount = "$\(cents / 100).\(cents % 100 < 10 ? "0" : "")\(cents % 100)"
+        return tr("about \(amount)")
     }
 }

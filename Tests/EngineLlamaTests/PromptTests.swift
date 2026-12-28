@@ -124,6 +124,12 @@ struct PromptTests {
         #expect(!PromptBuilder.isShort("ファイルを保存できませんでした。もう一度やり直してください。"))
     }
 
+    @Test("166: the question to the local AI is the same when the app speaks Korean")
+    func questionInKorean() throws {
+        let english = try builder().plain("Save")
+        #expect(try InterfaceLanguage.$scoped.withValue(.korean) { try builder().plain("Save") } == english)
+    }
+
     @Test("long text is cut at good places and nothing is lost")
     func pieces() {
         let text = (0..<60).map { "Sentence number \($0) says something of medium length." }.joined(separator: " ")

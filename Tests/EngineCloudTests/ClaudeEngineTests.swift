@@ -41,6 +41,17 @@ struct ClaudeEngineTests {
 
     // MARK: - The request
 
+    @Test("166: the request to Claude is the same when the app speaks Korean")
+    func requestInKorean() throws {
+        func body() throws -> Data {
+            try ClaudeRequest(
+                model: .haiku, source: .english, target: LanguageTag(bcp47: "zh-Hant"), blocks: [.init(id: 1, text: "Save")],
+                terms: [GlossaryTerm(term: "Save", translation: "儲存")]).body()
+        }
+        let english = try body()
+        #expect(try InterfaceLanguage.$scoped.withValue(.korean) { try body() } == english)
+    }
+
     @Test("71: the request is exactly this and nothing more", arguments: CloudModel.allCases)
     func request(model: CloudModel) async throws {
         let claude = FakeClaude()
