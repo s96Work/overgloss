@@ -179,7 +179,8 @@ The sheet shows everything that *Copy* puts on the clipboard. Its link opens a f
 
 | Keys | Where | What |
 |---|---|---|
-| `⌃⌥T`, `⌃⌥F`, `⌃⌥W` | Everywhere. Can be changed or removed | Translate an area, the display, the front window |
+| `⌃⌥T`, `⌃⌥R`, `⌃⌥F`, `⌃⌥W` | Everywhere. Can be changed or removed | Translate an area, the last area again, the display, the front window |
+| `⌃⌥L`, `⌃⌥⇧L` | Everywhere. Can be changed or removed | Start, pause or resume the live area; stop it |
 | `Space`, arrows, `⇧`, `⌥`, `Return`, `Tab`, `Esc` | Selector | See [Selector](#selector). `Tab` and arrows go through the windows |
 | Hold `⌥` | Overlay | Show the original |
 | `⌘C`, `⇧⌘C` | Overlay, side panel | Copy the translation, the original |
@@ -190,7 +191,7 @@ The sheet shows everything that *Copy* puts on the clipboard. Its link opens a f
 | `⌘W` | Overlay | Close |
 | `Delete` | History, glossary | Delete the chosen entries |
 
-A live area has no keys, because a panel that lets clicks through gets none. Its commands are in the badge and in the menu.
+A live area has no keys of its own, because a panel that lets clicks through gets none. Its commands are in the badge, in the menu and on the two global shortcuts.
 
 ## Look: colours, sizes, motion
 

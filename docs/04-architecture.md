@@ -324,6 +324,7 @@ flowchart LR
 | Picture of the screen | Memory of the app; single lines in the helper | | Until the overlay closes. In live mode until the next one |
 | Text and translations | Memory | | Until the overlay closes, or live mode pauses or stops |
 | Finished translations (cache) | Memory, up to 2,000 | | Until the app quits, or *Forget Now* |
+| Place of the last area, for *Translate Last Area Again* | Memory. Numbers only, nothing that was there | | Until the app quits |
 | Copied text | Clipboard, marked for this Mac only | Clipboard managers can see it | Until something else is copied |
 | Settings, glossary, app rules, count of cloud use | App preferences, under the key `settings` | In the app's container | Until changed |
 | The user's Claude key | Login keychain, service `app.overgloss.mac.claude` | Never synced. macOS lets the app read it by its signature | Until removed, which turns the engine off |

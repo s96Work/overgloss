@@ -15,7 +15,7 @@ Text that cannot be selected cannot be pasted into a translator: images, video, 
 
 ## Features
 
-All of them are built, and in 0.9.0. The priorities are the ones from planning. **Must**: 1.0 does not ship without it. **Should**: planned for 1.0. **Could**: planned for later, and done anyway.
+All of them are built. F1 to F21 are in 0.9.0, F22 and F23 come with 0.10.0. The priorities are the ones from planning. **Must**: 1.0 does not ship without it. **Should**: planned for 1.0. **Could**: planned for later, and done anyway.
 
 | ID | Feature | Priority | Phase |
 |---|---|---|---|
