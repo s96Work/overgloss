@@ -8,7 +8,7 @@ A macOS menu bar app that translates text on your screen, on your Mac. Press a s
 
 *From our tests, with a made-up page and a prepared translation.*
 
-**Status: 0.9.1.** Every feature planned for 1.0 is written, but it has been used on only one real Mac so far. The other tests ran on GitHub's hosted Macs. That is why it is 0.9. If you try it, please [say what happens](https://github.com/s96Work/overgloss/issues/new/choose).
+**Status: 0.10.0.** Every feature planned for 1.0 is written, but it has been used on only one real Mac so far. The other tests ran on GitHub's hosted Macs. That is why it isn't 1.0 yet. If you try it, please [say what happens](https://github.com/s96Work/overgloss/issues/new/choose).
 
 ## What it does
 

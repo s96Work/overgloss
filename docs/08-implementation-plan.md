@@ -384,6 +384,10 @@ What users of similar apps ask for most, from a look at the market in December 2
 
 **Done when** all three work on the hosted Mac, and a Korean speaker has read every Korean text.
 
+### Status of phase 7
+
+All three are written and work on the hosted Mac: 673 tests pass, and pictures of every window in Korean show no text that is cut off. **Open:** a Korean speaker has not read the texts yet, and nobody has tried the new shortcuts on a real Mac.
+
 ## Risks
 
 | Risk | Likelihood | Impact | Response |
