@@ -66,18 +66,18 @@ struct CloudOffer: View {
     var body: some View {
         Section {
             LabeledContent {
-                Button("Set Up…") { isSettingUp = true }.accessibilityLabel("Set up the cloud engine")
+                Button(tr("Set Up…")) { isSettingUp = true }.accessibilityLabel(tr("Set up the cloud engine"))
             } label: {
-                Text("Claude, with your own key")
-                Text("Off. Nothing is sent.")
+                Text(tr("Claude, with your own key"))
+                Text(tr("Off. Nothing is sent."))
             }
             if let problem = model.cloud.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
         } header: {
-            Text("Cloud engine")
+            Text(tr("Cloud engine"))
         } footer: {
-            Text("Optional. It can translate better, but sends the text of the area to Anthropic and costs money on your own account. You see the details before you turn it on.")
+            Text(tr("Optional. It can translate better, but sends the text of the area to Anthropic and costs money on your own account. You see the details before you turn it on."))
                 .foregroundStyle(.secondary)
         }
     }
@@ -105,45 +105,45 @@ struct CloudSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Translate with Claude in the cloud").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text(tr("Translate with Claude in the cloud")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 10) {
-                fact("text.viewfinder", "What is sent", "The text Overgloss reads in the area you translate, and the glossary entries in it. Never the picture. Overgloss doesn’t add which app it is from.")
-                fact("building.2", "To whom", "Only to Anthropic, the company behind Claude. Overgloss has no server and sees nothing.")
-                fact("clock", "How long it is kept", retention)
-                fact("dollarsign.circle", "What it costs", "Anthropic charges your own account: \(price) for 2,000 characters with \(choice.name). This is an estimate.")
-                fact("lock", "What stays here", "Live areas, and areas with Messages, a password manager or a notification in them. Email addresses, phone and card numbers and common kinds of keys are replaced before sending, but this can’t find everything.")
+                fact("text.viewfinder", tr("What is sent"), tr("The text Overgloss reads in the area you translate, and the glossary entries in it. Never the picture. Overgloss doesn’t add which app it is from."))
+                fact("building.2", tr("To whom"), tr("Only to Anthropic, the company behind Claude. Overgloss has no server and sees nothing."))
+                fact("clock", tr("How long it is kept"), retention)
+                fact("dollarsign.circle", tr("What it costs"), tr("Anthropic charges your own account: \(price) for 2,000 characters with \(choice.name). This is an estimate."))
+                fact("lock", tr("What stays here"), tr("Live areas, and areas with Messages, a password manager or a notification in them. Email addresses, phone and card numbers and common kinds of keys are replaced before sending, but this can’t find everything."))
             }
             Divider()
-            Picker("Model", selection: $choice) {
-                Text("Claude Opus 5.6, the best").tag(CloudModel.opus)
-                Text("Claude Haiku 5.5, fast and cheap").tag(CloudModel.haiku)
+            Picker(tr("Model"), selection: $choice) {
+                Text(tr("Claude Opus 5.6, the best")).tag(CloudModel.opus)
+                Text(tr("Claude Haiku 5.5, fast and cheap")).tag(CloudModel.haiku)
             }
             .disabled(isChecking || isDone)
             VStack(alignment: .leading, spacing: 4) {
-                SecureField("Your Claude API key", text: $key, prompt: Text("Paste your key"))
+                SecureField(tr("Your Claude API key"), text: $key, prompt: Text(tr("Paste your key")))
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
-                    .accessibilityLabel("Your Claude API key")
+                    .accessibilityLabel(tr("Your Claude API key"))
                     .disabled(isChecking || isDone)
                     .onSubmit { if canTry { turnOn() } }
                 HStack {
-                    Text("Kept in the login keychain of this Mac.").foregroundStyle(.secondary)
+                    Text(tr("Kept in the login keychain of this Mac.")).foregroundStyle(.secondary)
                     Spacer()
-                    ConsoleLink(title: "Get a key", target: .keys)
+                    ConsoleLink(title: tr("Get a key"), target: .keys)
                 }
                 .font(.callout)
             }
-            Toggle("I want the text of areas I translate to be sent to Anthropic", isOn: $agrees)
+            Toggle(tr("I want the text of areas I translate to be sent to Anthropic"), isOn: $agrees)
                 .disabled(isChecking || isDone)
             state
             HStack {
-                ConsoleLink(title: "How Anthropic keeps data", target: .retention).font(.callout)
+                ConsoleLink(title: tr("How Anthropic keeps data"), target: .retention).font(.callout)
                 Spacer()
                 if isDone {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                    Button(tr("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Test Key and Turn On") { turnOn() }.keyboardShortcut(.defaultAction).disabled(!canTry)
+                    Button(tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(tr("Test Key and Turn On")) { turnOn() }.keyboardShortcut(.defaultAction).disabled(!canTry)
                 }
             }
         }
@@ -164,25 +164,25 @@ struct CloudSetupView: View {
     }
 
     private var retention: String {
-        let rest = "It is not used to train models unless you allow that at Anthropic. Text its safety checks flag can be kept longer."
+        let rest = tr("It is not used to train models unless you allow that at Anthropic. Text its safety checks flag can be kept longer.")
         switch choice {
-        case .opus: return "With Claude Opus 5.6, Anthropic keeps the text for up to 30 days, and this can’t be turned off. \(rest)"
-        case .haiku: return "Count on up to 30 days. Only organisations with a special agreement can have Claude Haiku 5.5 without that. \(rest)"
+        case .opus: return tr("With Claude Opus 5.6, Anthropic keeps the text for up to 30 days, and this can’t be turned off. \(rest)")
+        case .haiku: return tr("Count on up to 30 days. Only organisations with a special agreement can have Claude Haiku 5.5 without that. \(rest)")
         }
     }
 
     @ViewBuilder private var state: some View {
         switch model.cloud.check {
-        case .idle: Text("The test sends one fixed sentence, nothing from your screen.").font(.callout).foregroundStyle(.secondary)
+        case .idle: Text(tr("The test sends one fixed sentence, nothing from your screen.")).font(.callout).foregroundStyle(.secondary)
         case .checking:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Trying the key…")
+                Text(tr("Trying the key…"))
             }
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
         case .works(let text):
-            Label("The key works: “\(text)”. Claude is on.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label(tr("The key works: “\(text)”. Claude is on."), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -204,7 +204,7 @@ struct CloudSetupView: View {
             guard await model.cloud.tryKey(pasted, model: choice, target: model.settings.target), !Task.isCancelled else { return }
             key = ""
             model.turnOnCloud(choice)
-            announce("Claude is on.")
+            announce(tr("Claude is on."))
         }
     }
 }
@@ -219,53 +219,53 @@ struct CloudSections: View {
 
     var body: some View {
         Section {
-            Picker("Model", selection: choice) {
+            Picker(tr("Model"), selection: choice) {
                 ForEach(CloudModel.allCases, id: \.self) { Text($0.name).tag($0) }
             }
-            LabeledContent("Your key") {
+            LabeledContent(tr("Your key")) {
                 HStack {
-                    Button("Change…") { isChangingKey = true }.accessibilityLabel("Change your Claude key")
-                    Button("Remove and Turn Off…") { isAskingToRemove = true }
+                    Button(tr("Change…")) { isChangingKey = true }.accessibilityLabel(tr("Change your Claude key"))
+                    Button(tr("Remove and Turn Off…")) { isAskingToRemove = true }
                 }
             }
-            LabeledContent("Sent this month") {
+            LabeledContent(tr("Sent this month")) {
                 Text(sent).multilineTextAlignment(.trailing)
             }
         } header: {
             Text("Claude")
         } footer: {
-            Text("\(retention) The cost is estimated from the list prices. Set a spending limit in the Claude Console to be safe. A live area is never sent.")
+            Text(tr("\(retention) The cost is estimated from the list prices. Set a spending limit in the Claude Console to be safe. A live area is never sent."))
                 .foregroundStyle(.secondary)
         }
-        .confirmationDialog("Remove your Claude key and turn the cloud engine off?", isPresented: $isAskingToRemove) {
-            Button("Remove and Turn Off", role: .destructive) { Task { await model.turnOffCloud() } }
+        .confirmationDialog(tr("Remove your Claude key and turn the cloud engine off?"), isPresented: $isAskingToRemove) {
+            Button(tr("Remove and Turn Off"), role: .destructive) { Task { await model.turnOffCloud() } }
         } message: {
-            Text("The key is deleted from this Mac. It stays valid until you delete it in the Claude Console.")
+            Text(tr("The key is deleted from this Mac. It stays valid until you delete it in the Claude Console."))
         }
         .sheet(isPresented: $isChangingKey) { CloudSetupView(model: model) }
-        .confirmationDialog("Use Claude Opus 5.6?", isPresented: $isAskingAboutRetention) {
-            Button("Use Opus 5.6") { model.settings.cloud.agreeToRetention(with: .opus) }
+        .confirmationDialog(tr("Use Claude Opus 5.6?"), isPresented: $isAskingAboutRetention) {
+            Button(tr("Use Opus 5.6")) { model.settings.cloud.agreeToRetention(with: .opus) }
         } message: {
-            Text("With this model, Anthropic keeps the text you send for up to 30 days. This can’t be turned off. It also costs about 40 times as much as Haiku 5.5.")
+            Text(tr("With this model, Anthropic keeps the text you send for up to 30 days. This can’t be turned off. It also costs about 40 times as much as Haiku 5.5."))
         }
         Section {
             LabeledContent {
-                Text("Always").foregroundStyle(.secondary)
+                Text(tr("Always")).foregroundStyle(.secondary)
             } label: {
-                Text("Password managers")
-                Text("1Password, Apple Passwords, Bitwarden and others")
+                Text(tr("Password managers"))
+                Text(tr("1Password, Apple Passwords, Bitwarden and others"))
             }
             ForEach(model.settings.cloud.neverSend, id: \.self) { row($0) }
-            Menu("Add an App…") {
+            Menu(tr("Add an App…")) {
                 ForEach(running, id: \.self) { app in Button(AppNames.name(of: app)) { add(app) } }
                 Divider()
-                Button("Other…") { isChoosingApp = true }
+                Button(tr("Other…")) { isChoosingApp = true }
             }
             .fixedSize()
         } header: {
-            Text("Never sent to the cloud")
+            Text(tr("Never sent to the cloud"))
         } footer: {
-            Text("When a window of one of these apps is in the area, even behind another one, all of it is translated on this Mac. So is an area with a notification or a widget in it.")
+            Text(tr("When a window of one of these apps is in the area, even behind another one, all of it is translated on this Mac. So is an area with a notification or a widget in it."))
                 .foregroundStyle(.secondary)
         }
         .fileImporter(isPresented: $isChoosingApp, allowedContentTypes: [.application]) { result in
@@ -288,14 +288,16 @@ struct CloudSections: View {
 
     private var retention: String {
         model.settings.cloud.model.needsRetention
-            ? "Anthropic keeps text sent to Claude Opus 5.6 for up to 30 days."
-            : "Count on Anthropic keeping the text for up to 30 days, unless your organisation has a special agreement."
+            ? tr("Anthropic keeps text sent to Claude Opus 5.6 for up to 30 days.")
+            : tr("Count on Anthropic keeping the text for up to 30 days, unless your organisation has a special agreement.")
     }
 
     private var sent: String {
         let total = model.settings.cloud.usage.total(), cost = CloudUsage.text(dollars: model.settings.cloud.usage.dollars())
-        guard total.requests > 0 else { return "Nothing yet" }
-        return "\(total.requests.formatted()) \(total.requests == 1 ? "request" : "requests"), \(total.characters.formatted()) characters, \(cost)"
+        guard total.requests > 0 else { return tr("Nothing yet") }
+        let characters = total.characters.formatted()
+        return total.requests == 1
+            ? tr("1 request, \(characters) characters, \(cost)") : tr("\(total.requests.formatted()) requests, \(characters) characters, \(cost)")
     }
 
     /// Apps with windows that aren't on the list yet.
@@ -324,8 +326,8 @@ struct CloudSections: View {
             .accessibilityHidden(true)
             Text(name)
             Spacer()
-            Button("Remove") { model.settings.cloud.neverSend.removeAll { $0 == app } }
-                .accessibilityLabel("Allow sending text from \(name)")
+            Button(tr("Remove")) { model.settings.cloud.neverSend.removeAll { $0 == app } }
+                .accessibilityLabel(tr("Allow sending text from \(name)"))
         }
     }
 }

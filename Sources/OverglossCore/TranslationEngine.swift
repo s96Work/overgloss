@@ -14,10 +14,10 @@ public struct EngineID: Hashable, Sendable, Codable, RawRepresentable {
 
     public var displayName: String {
         switch self {
-        case .apple: "Apple Translation"
+        case .apple: tr("Apple Translation")
         case .hyMT3: "Hy-MT3"
         case .claude: "Claude"
-        case .glossary: "Your Glossary"
+        case .glossary: tr("Your Glossary")
         default: rawValue
         }
     }

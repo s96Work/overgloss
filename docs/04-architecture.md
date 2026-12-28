@@ -200,7 +200,7 @@ sequenceDiagram
     Overlay->>Coord: Forget pictures and text
 ```
 
-The display shortcut has no selector, and the window shortcut captures one window. A change of target or source language, and a finished download of a translation language, translate the text that was read before again. A new *reading* language reads the picture again.
+*Translate Last Area Again* has no selector either: `TranslationController` keeps the place of the last choice (`LastArea`), captures anew and cuts the same place out. The display shortcut has no selector, and the window shortcut captures one window. A change of target or source language, and a finished download of a translation language, translate the text that was read before again. A new *reading* language reads the picture again.
 
 ## Live mode
 
@@ -324,6 +324,7 @@ flowchart LR
 | Picture of the screen | Memory of the app; single lines in the helper | | Until the overlay closes. In live mode until the next one |
 | Text and translations | Memory | | Until the overlay closes, or live mode pauses or stops |
 | Finished translations (cache) | Memory, up to 2,000 | | Until the app quits, or *Forget Now* |
+| Place of the last area, for *Translate Last Area Again* | Memory. Numbers only, nothing that was there | | Until the app quits |
 | Copied text | Clipboard, marked for this Mac only | Clipboard managers can see it | Until something else is copied |
 | Settings, glossary, app rules, count of cloud use | App preferences, under the key `settings` | In the app's container | Until changed |
 | The user's Claude key | Login keychain, service `app.overgloss.mac.claude` | Never synced. macOS lets the app read it by its signature | Until removed, which turns the engine off |
@@ -393,6 +394,14 @@ flowchart LR
 - Apple's languages are asked from macOS while the app runs, so a new one appears by itself.
 - For the local AI, add the code and the name the model knows to `HyLanguages.swift`.
 - Check that its letters have room: `OverlayText.extraRoom` and the test "what is drawn stays inside what was measured".
+
+**A language for the interface**
+
+1. Copy the table in `Korean.swift` in `OverglossCore`, translate the right side of each line, and add the language and its table to `InterfaceLanguage`. `{1}` and `{2}` are values, such as a name; they may change places.
+2. Add its code to `CFBundleLocalizations` in `Resources/Info.plist`, add a folder such as `Resources/ko.lproj`, and name that folder in `scripts/build-app.sh` and the language in `scripts/check-dmg.sh`.
+3. Let tests 164 and 167 go through the new table too: today they know only the Korean one. Test 164 says what is missing, but not whether two values changed places. Test 167 makes pictures of every window; look at them for text that is cut off.
+
+New text in the code is written as `tr("Text with \(value)")`. Without it, or without a Korean line, test 164 or 165 fails.
 
 **A language to read**
 
@@ -560,6 +569,12 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D72 | A live area belongs to its place on the screen, not to a window | The owner's choice, 25 December 2026. It translates whatever is there, so switching windows or moving one under it needs no new area. The other way, hiding while another window is in front and following the window when it moves, was not built |
 | D73 | Chinese, from or into it, goes to Hy-MT3 as soon as its model is on the Mac | The owner's choice, 25 December 2026. Without the model, Apple translates Chinese as before. A selected cloud engine still comes first, and live mode still has none |
 | D74 | A line that a window in front cuts off, which ends within half a letter of it, keeps its original | Half a sentence is translated wrongly, and the translation would grow over that window. The price: a whole line that happens to end right at that window stays as it is too |
+| D75 | The last area is a place on the screen, kept only until the app quits | It works like a live area: whatever is there now is translated, also where a window was clicked. Only the place is remembered, never the picture or the text. When one of its displays went or changed, nobody knows what is there, so the selector opens instead of translating the wrong place |
+| D76 | One shortcut starts, pauses and resumes the live area, and a second one stops it | Pausing is what people need most often, for example to see the original. One shortcut for everything would need a long press or a double press, which nobody finds |
+| D77 | After an update, a new action gets its default shortcut only if the user didn't choose those keys for something else | What the user set up must go on working. The new action then has no shortcut until it gets one in Settings |
+| D78 | The texts of the interface are translated by our own table in Core (`tr`, `Korean`), not by macOS's `.strings` files | A Linux test can then check in minutes that every text in the code has a Korean one with the same values, and that none is left over. macOS's lookup would also not work in our tests, where the main bundle isn't the app. The price: a translator edits a Swift file |
+| D79 | The app follows macOS: its first language, or the one chosen for Overgloss in System Settings. There is no switch of our own | People look for it there, and every Mac app does it this way |
+| D80 | Problem reports, logs and the name of the key in the keychain stay English | Whoever reads a report must understand it, and a renamed keychain item would be lost |
 
 ### Changes made for the release
 

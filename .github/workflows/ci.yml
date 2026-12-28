@@ -75,7 +75,7 @@ jobs:
     name: App on macOS
     # Mac minutes are limited, so pull requests and pushes to main don't use any.
     needs: changes
-    if: always() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true')
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mac == 'true') }}
     runs-on: macos-26
     timeout-minutes: 60
     env:

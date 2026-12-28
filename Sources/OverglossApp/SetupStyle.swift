@@ -1,3 +1,4 @@
+import OverglossCore
 import SwiftUI
 
 /// Holds a setup step's controls, all as wide as the page.
@@ -37,7 +38,7 @@ struct StepDots: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(index + 1) of \(count)")
+        .accessibilityLabel(tr("Step \(index + 1) of \(count)"))
     }
 }
 

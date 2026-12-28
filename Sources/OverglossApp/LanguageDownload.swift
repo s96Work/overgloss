@@ -76,7 +76,7 @@ struct LanguagePairRow: View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent(pair.title) { status }
             if outcome == .failed, model.support[pair] == .needsDownload, request == nil {
-                Text("Not downloaded yet. Check your connection and try again.")
+                Text(tr("Not downloaded yet. Check your connection and try again."))
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
@@ -97,18 +97,18 @@ struct LanguagePairRow: View {
     @ViewBuilder private var status: some View {
         switch model.support[pair] {
         case .ready?:
-            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label(tr("Ready"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .needsDownload?:
             if request != nil || outcome == .running {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Downloading…").foregroundStyle(.secondary)
+                    Text(tr("Downloading…")).foregroundStyle(.secondary)
                 }
             } else {
-                Button("Download…") { request = pair }.accessibilityLabel("Download \(pair.title)")
+                Button(tr("Download…")) { request = pair }.accessibilityLabel(tr("Download \(pair.title)"))
             }
         case .unsupported?:
-            Text("Not available").foregroundStyle(.secondary)
+            Text(tr("Not available")).foregroundStyle(.secondary)
         case nil:
             ProgressView().controlSize(.small)
         }
@@ -135,10 +135,10 @@ struct DownloadWindowView: View {
             Text(message).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if outcome != .failed { ProgressView().controlSize(.small) }
             HStack {
-                Button(outcome == .running ? "Close" : "Cancel", role: .cancel) { finished(false) }
+                Button(outcome == .running ? tr("Close") : tr("Cancel"), role: .cancel) { finished(false) }
                     .keyboardShortcut(.cancelAction)
                 if outcome == .failed {
-                    Button("Try Again") {
+                    Button(tr("Try Again")) {
                         outcome = nil
                         request = pair
                     }.keyboardShortcut(.defaultAction)
@@ -164,10 +164,10 @@ struct DownloadWindowView: View {
 
     private var message: String {
         switch outcome {
-        case .failed: "The languages aren’t downloaded yet. Check your connection and try again."
-        case .running: "macOS is downloading these languages. The translation appears when they are ready."
+        case .failed: tr("The languages aren’t downloaded yet. Check your connection and try again.")
+        case .running: tr("macOS is downloading these languages. The translation appears when they are ready.")
         case .ready, nil:
-            "macOS asks before it downloads these languages. After that, translating works without a connection."
+            tr("macOS asks before it downloads these languages. After that, translating works without a connection.")
         }
     }
 }

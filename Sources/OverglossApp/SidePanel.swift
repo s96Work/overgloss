@@ -81,31 +81,31 @@ struct SidePanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                TextField("Search", text: $model.query, prompt: Text("Search"))
+                TextField(tr("Search"), text: $model.query, prompt: Text(tr("Search")))
                     .textFieldStyle(.roundedBorder)
                     .focused($focus, equals: .search)
-                    .accessibilityLabel("Search original and translation")
+                    .accessibilityLabel(tr("Search original and translation"))
                 ReadAloudMenu(speech: model.speech) { perform(.read(original: $0)) }
                     .menuStyle(.borderlessButton)
                     .buttonStyle(.borderless)
                     .disabled(model.visible.isEmpty && !model.speech.isReading)
                 Menu {
-                    Button("Copy Translation") { perform(.copy(model.text(original: false))) }
-                    Button("Copy Original") { perform(.copy(model.text(original: true))) }
+                    Button(tr("Copy Translation")) { perform(.copy(model.text(original: false))) }
+                    Button(tr("Copy Original")) { perform(.copy(model.text(original: true))) }
                 } label: {
-                    Label("Copy", systemImage: "doc.on.doc").labelStyle(.iconOnly)
+                    Label(tr("Copy"), systemImage: "doc.on.doc").labelStyle(.iconOnly)
                 } primaryAction: {
                     perform(.copy(model.text(original: false)))
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .disabled(model.visible.isEmpty)
-                .help(model.selection.isEmpty ? "Copy all rows (⌘C)" : "Copy the chosen rows (⌘C)")
-                .accessibilityLabel("Copy")
+                .help(model.selection.isEmpty ? tr("Copy all rows (⌘C)") : tr("Copy the chosen rows (⌘C)"))
+                .accessibilityLabel(tr("Copy"))
                 Button { perform(.close) } label: { Image(systemName: "sidebar.right") }
                     .buttonStyle(.borderless)
-                    .help("Hide the side panel")
-                    .accessibilityLabel("Hide the side panel")
+                    .help(tr("Hide the side panel"))
+                    .accessibilityLabel(tr("Hide the side panel"))
             }
             .padding(12)
             Divider()
@@ -114,7 +114,7 @@ struct SidePanelView: View {
         .floating(RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Originals and translations")
+        .accessibilityLabel(tr("Originals and translations"))
         // A task also runs when the list has just appeared: ⌘F opens it and searches in one go.
         .task(id: model.searchRequests) { if model.searchRequests > 0 { focus = .search } }
         .task(id: model.rowRequests) { if model.rowRequests > 0 { focus = .rows } }
@@ -127,7 +127,7 @@ struct SidePanelView: View {
                 if model.isWorking {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(model.query.isEmpty ? "Nothing translated yet." : "No matches.").foregroundStyle(.secondary)
+                    Text(model.query.isEmpty ? tr("Nothing translated yet.") : tr("No matches.")).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -135,15 +135,15 @@ struct SidePanelView: View {
             List(visible, selection: $model.selection) { row in
                 SidePanelRow(row: row)
                     .contextMenu {
-                        Button("Copy Translation") { perform(.copy(row.translation ?? row.original)) }
-                        Button("Copy Original") { perform(.copy(row.original)) }
+                        Button(tr("Copy Translation")) { perform(.copy(row.translation ?? row.original)) }
+                        Button(tr("Copy Original")) { perform(.copy(row.original)) }
                         Divider()
                         if model.speech.isReading {
-                            Button("Stop Reading") { model.speech.stop() }
+                            Button(tr("Stop Reading")) { model.speech.stop() }
                         } else {
-                            Button("Read Translation Aloud") { perform(.readRow(row.id, original: false)) }
+                            Button(tr("Read Translation Aloud")) { perform(.readRow(row.id, original: false)) }
                                 .disabled(row.translation == nil)
-                            Button("Read Original Aloud") { perform(.readRow(row.id, original: true)) }
+                            Button(tr("Read Original Aloud")) { perform(.readRow(row.id, original: true)) }
                         }
                     }
             }
@@ -164,14 +164,14 @@ private struct SidePanelRow: View {
             } else if let problem = row.problem {
                 Text(problem).italic()
             } else {
-                Text("Translating…").foregroundStyle(.secondary)
+                Text(tr("Translating…")).foregroundStyle(.secondary)
             }
             line(row.original).font(.callout).foregroundStyle(.secondary)
         }
         .padding(.vertical, 5)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            BlockSpeech.text(translation: row.translation ?? row.problem ?? "Translating…", original: row.original))
+            BlockSpeech.text(translation: row.translation ?? row.problem ?? tr("Translating…"), original: row.original))
     }
 
     private func line(_ text: String) -> some View { DirectedText(text).fixedSize(horizontal: false, vertical: true) }

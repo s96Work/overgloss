@@ -11,36 +11,20 @@ struct LanguagePair: Hashable, Identifiable {
     let source: LanguageTag
     let target: LanguageTag
     var id: Self { self }
-    var title: String { "\(source.displayName()) to \(target.displayName())" }
+    var title: String { tr("\(source.displayName()) to \(target.displayName())") }
 }
 
 /// What the whole app shares: settings, permission, languages and the services behind them.
 @MainActor
 @Observable
 final class AppModel {
-    enum ShortcutSlot: UInt32, CaseIterable {
-        case area = 1, display = 2, window = 3
-        var title: String {
-            switch self {
-            case .area: "Translate an area"
-            case .display: "Translate the display"
-            case .window: "Translate the front window"
-            }
-        }
-    }
-
     var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
             // First, and on the spot: what is no longer allowed doesn't leave, whoever is still working on it.
             cloud.rules.use(settings)
             store.save(settings)
-            if settings.areaShortcut != oldValue.areaShortcut
-                || settings.displayShortcut != oldValue.displayShortcut
-                || settings.windowShortcut != oldValue.windowShortcut
-            {
-                registerShortcuts()
-            }
+            if settings.shortcuts != oldValue.shortcuts { registerShortcuts() }
             if settings.history != oldValue.history { history.use(settings.history) }
             if settings.aiModel != oldValue.aiModel { ai.choose(settings.aiModel) }
             let orderChanged = settings.engine != oldValue.engine || settings.usesCloud != oldValue.usesCloud
@@ -72,13 +56,12 @@ final class AppModel {
     let reading: ReadingLibrary
     let history: HistoryModel
     let cloud: CloudAccount
-    private(set) var shortcutProblems: [ShortcutSlot: String] = [:]
+    private(set) var shortcutProblems: [ShortcutAction: String] = [:]
 
     @ObservationIgnored let log: DiagnosticsLog
     @ObservationIgnored let coordinator: TranslationCoordinator
     @ObservationIgnored let capture: any ScreenCapturing
-    @ObservationIgnored var shortcutActions: (area: () -> Void, display: () -> Void, window: () -> Void) =
-        ({}, {}, {})
+    @ObservationIgnored var perform: (ShortcutAction) -> Void = { _ in }
     @ObservationIgnored var showHistory: () -> Void = {}
     /// For the menu bar icon, which shows whether text goes to the cloud.
     @ObservationIgnored var engineChanged: () -> Void = {}
@@ -264,40 +247,20 @@ final class AppModel {
 
     // MARK: - Shortcuts
 
-    func shortcut(_ slot: ShortcutSlot) -> Shortcut? {
-        switch slot {
-        case .area: settings.areaShortcut
-        case .display: settings.displayShortcut
-        case .window: settings.windowShortcut
-        }
-    }
-
-    func setShortcut(_ shortcut: Shortcut?, for slot: ShortcutSlot) {
-        switch slot {
-        case .area: settings.areaShortcut = shortcut
-        case .display: settings.displayShortcut = shortcut
-        case .window: settings.windowShortcut = shortcut
-        }
-    }
-
     func registerShortcuts() {
+        // All of them first. One action may get the keys that another had until now.
+        HotKeyCenter.shared.removeAll()
         shortcutProblems = [:]
-        var used: Set<Shortcut> = []
-        for slot in ShortcutSlot.allCases {
-            if let shortcut = shortcut(slot), !used.insert(shortcut).inserted {
-                shortcutProblems[slot] = "Another action uses the same shortcut."
+        let duplicates = settings.duplicateShortcuts
+        for action in ShortcutAction.allCases {
+            guard !duplicates.contains(action) else {
+                shortcutProblems[action] = tr("Another action uses the same shortcut.")
+                continue
             }
-            let isDuplicate = shortcutProblems[slot] != nil
             do {
-                try HotKeyCenter.shared.set(isDuplicate ? nil : shortcut(slot), slot: slot.rawValue) { [weak self] in
-                    switch slot {
-                    case .area: self?.shortcutActions.area()
-                    case .display: self?.shortcutActions.display()
-                    case .window: self?.shortcutActions.window()
-                    }
-                }
+                try HotKeyCenter.shared.set(settings[action], slot: action.rawValue) { [weak self] in self?.perform(action) }
             } catch {
-                shortcutProblems[slot] = "Another app already uses this shortcut. Choose a different one."
+                shortcutProblems[action] = tr("Another app already uses this shortcut. Choose a different one.")
             }
         }
     }

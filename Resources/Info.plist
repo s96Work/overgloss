@@ -14,6 +14,11 @@
 	<string>app.overgloss.mac</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ko</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>Overgloss</string>
 	<key>CFBundlePackageType</key>

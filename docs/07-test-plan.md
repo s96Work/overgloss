@@ -233,6 +233,17 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 155. Small letters beside a column (furigana) are no text of their own. A column with room beside it or with Chinese characters is.
 156. The font size of the original is known to within 12% in scripts whose letters join or stack too.
 157. Labels, paragraphs and speech bubbles in 14 languages, at 10 to 20 points, keep their size to within 12%. Comics drawn at 0.8 to 2 times their size keep every translation whole, apart from the others and inside its bubble, in at least 9 points.
+158. Every action has its own shortcut, which can be changed, removed and saved. Of two actions with the same one, the later doesn't get it.
+159. After an update, a new action never takes a shortcut that the user already chose for something else.
+160. The last area is the same place again, on every display it touched. When one of them went or changed, nothing is captured. A whole display again still leaves the Dock out.
+161. The app speaks the first of the Mac's languages that it knows, and English when it knows none.
+162. Values go where the text wants them, also in another order, and a value with `{1}` in it changes nothing.
+163. Korean particles follow the sound before them: 한국어를, 파일을, 서울로. What stands in brackets at the end doesn't count: 영어(영국)를. After a Latin word both are written, as is usual: Safari을(를).
+164. Every text in the source code has a Korean one with the same values, and no Korean one is left over. Texts whose values change places are listed in the test by name, so a swap by mistake fails.
+165. No text of the interface is written without `tr`, in the app, Core and the engines. Files that hold only logs, reports or words for a model are left out by name.
+166. Names of languages, sizes and errors are Korean too. What goes to an engine or into a problem report stays the same.
+167. Every window, the menu and the toolbar in Korean, as pictures (Mac). `scripts/check-dmg.sh` starts the finished app as on a Mac in Korean, French and English, and asks which language it speaks.
+168. Prices ("less than $0.01") and what VoiceOver reads of a block ("Original: …") are Korean too.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

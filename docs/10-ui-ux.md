@@ -37,9 +37,10 @@ The icon is a speech bubble with a letter. It is filled while a live area is on,
 | Entry | Shown |
 |---|---|
 | Translate Area `⌃⌥T`, Translate Display `⌃⌥F`, Translate Window `⌃⌥W` | Always |
+| Translate Last Area Again `⌃⌥R` | Always, below *Translate Area*. Grey until an area was chosen |
 | Pick a Window…, Allow Screen Recording… | Without the permission |
-| Live Area… | When none is on |
-| Pause or Resume Live Area, Stop Live Area | While one is on |
+| Live Area… `⌃⌥L` | When none is on |
+| Pause or Resume Live Area `⌃⌥L`, Stop Live Area `⌃⌥⇧L` | While one is on |
 | Translate into (language) | Always. A submenu with Apple's targets, and *More with Local AI* |
 | Send Text to Claude | While the cloud engine is set up. A tick shows whether it is used. Without the tick, the engine chosen before is used again |
 | History… | While the history is on or has entries |
@@ -142,7 +143,7 @@ A window of 560 × 510 points with seven steps: welcome, target language, permis
 | Engines | *Translate with*: Automatic, Local AI for everything, or Claude once it is set up. The local AI models with size, state and speed. The cloud engine |
 | Glossary | Search, table, *Add…*, *Edit…*, *Remove*, *Import…*, *Export* |
 | Overlay | *Show translations*: on the original or in a side panel. The rules for single apps |
-| Shortcuts | Area, display, window. Click, then press the new keys. *Delete* removes one |
+| Shortcuts | Area, last area, display, window, start or pause the live area, stop it. Setup shows only area, display and window. Click, then press the new keys. *Delete* removes one |
 | Privacy | What stays on this Mac, or what leaves it; *Forget Now*; the history: on or off, days, show, delete |
 | About | Version, licence, source code, third-party licences, *Report a problem* |
 
@@ -178,7 +179,8 @@ The sheet shows everything that *Copy* puts on the clipboard. Its link opens a f
 
 | Keys | Where | What |
 |---|---|---|
-| `⌃⌥T`, `⌃⌥F`, `⌃⌥W` | Everywhere. Can be changed or removed | Translate an area, the display, the front window |
+| `⌃⌥T`, `⌃⌥R`, `⌃⌥F`, `⌃⌥W` | Everywhere. Can be changed or removed | Translate an area, the last area again, the display, the front window |
+| `⌃⌥L`, `⌃⌥⇧L` | Everywhere. Can be changed or removed | Start, pause or resume the live area; stop it |
 | `Space`, arrows, `⇧`, `⌥`, `Return`, `Tab`, `Esc` | Selector | See [Selector](#selector). `Tab` and arrows go through the windows |
 | Hold `⌥` | Overlay | Show the original |
 | `⌘C`, `⇧⌘C` | Overlay, side panel | Copy the translation, the original |
@@ -189,7 +191,7 @@ The sheet shows everything that *Copy* puts on the clipboard. Its link opens a f
 | `⌘W` | Overlay | Close |
 | `Delete` | History, glossary | Delete the chosen entries |
 
-A live area has no keys, because a panel that lets clicks through gets none. Its commands are in the badge and in the menu.
+A live area has no keys of its own, because a panel that lets clicks through gets none. Its commands are in the badge, in the menu and on the two global shortcuts.
 
 ## Look: colours, sizes, motion
 
@@ -221,7 +223,7 @@ A live area has no keys, because a panel that lets clicks through gets none. Its
 - Say who gets what: "The site sees your internet address and which file you get, never your text."
 - Honest limits belong into the interface: "but this can’t find everything", "most of the time".
 - Curly quotes and apostrophes. Title case for buttons and menu entries, sentence case for everything else.
-- The interface is in English only, also the names of languages.
+- English, and Korean when the Mac or its setting for Overgloss is in Korean, also for the names of languages. In Korean: 하세요 and 합니다, no 당신, short nouns on buttons, and the names macOS uses (손쉬운 사용, 키체인 접근).
 
 ## Accessibility
 

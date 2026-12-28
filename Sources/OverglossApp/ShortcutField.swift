@@ -37,7 +37,7 @@ struct ShortcutField: NSViewRepresentable {
             setButtonType(.momentaryPushIn)
             target = self
             action = #selector(start)
-            toolTip = "Click, then press the new shortcut. Delete removes it, Esc keeps the old one."
+            toolTip = tr("Click, then press the new shortcut. Delete removes it, Esc keeps the old one.")
         }
 
         @available(*, unavailable)
@@ -50,7 +50,7 @@ struct ShortcutField: NSViewRepresentable {
         }
 
         func refresh() {
-            title = isRecording ? "Press keys…" : shortcut?.displayText ?? "None"
+            title = isRecording ? tr("Press keys…") : shortcut?.displayText ?? tr("None")
             setAccessibilityLabel(name)
             setAccessibilityValue(title)
         }
@@ -117,23 +117,39 @@ struct ShortcutField: NSViewRepresentable {
     }
 }
 
+extension ShortcutAction {
+    /// What setup shows. The others are in Settings.
+    static let first: [ShortcutAction] = [.area, .display, .window]
+
+    var title: String {
+        switch self {
+        case .area: tr("Translate an area")
+        case .lastArea: tr("Translate the last area again")
+        case .display: tr("Translate the display")
+        case .window: tr("Translate the front window")
+        case .live: tr("Start or pause a live area")
+        case .stopLive: tr("Stop the live area")
+        }
+    }
+}
+
 /// The recorder with its name and any problem below it.
 struct ShortcutRow: View {
     let model: AppModel
-    let slot: AppModel.ShortcutSlot
+    let action: ShortcutAction
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(slot.title) {
-                ShortcutField(title: slot.title, shortcut: model.shortcut(slot)) {
+            LabeledContent(action.title) {
+                ShortcutField(title: action.title, shortcut: model.settings[action]) {
                     model.pauseShortcuts()
                 } ended: { shortcut, changed in
-                    if changed { model.setShortcut(shortcut, for: slot) }
+                    if changed { model.settings[action] = shortcut }
                     model.registerShortcuts()
                 }
                 .fixedSize()
             }
-            if let problem = model.shortcutProblems[slot] {
+            if let problem = model.shortcutProblems[action] {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
             }
         }

@@ -12,6 +12,7 @@ enum SelfTest {
         let log = DiagnosticsLog()
         print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         print("sandboxed: \(ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil)")
+        print("interface: \(InterfaceLanguage.current.rawValue)")
         print("screen recording: \(ScreenPermission.isGranted)")
         var passed = true
         for (sample, target) in [(SampleText.all[0], LanguageTag.english), (SampleText.all[1], .korean)] {

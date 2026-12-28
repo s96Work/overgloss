@@ -20,8 +20,8 @@ names+='|contentsOf(URL)?[[:space:]]*:|import +(Network|WebKit|CFNetwork|Darwin)
 harmless='s/\.(append|insert)\(contentsOf://g'
 # The only addresses the app opens in the browser or in System Settings. All are fixed, and the user clicks to open them.
 allowed='^(Sources/OverglossMac/ScreenCaptureService\.swift:[0-9]+: *if let url = URL\(string: address\) \{ NSWorkspace\.shared\.open\(url\) \}'
-allowed+='|Sources/OverglossApp/SettingsView\.swift:[0-9]+: *LabeledContent\("Source code"\) \{ Link\("github\.com/s96Work/overgloss", destination: source\) \}'
-allowed+='|Sources/OverglossApp/ProblemReportView\.swift:[0-9]+: *Link\("New Issue on GitHub", destination: page\)'
+allowed+='|Sources/OverglossApp/SettingsView\.swift:[0-9]+: *LabeledContent\(tr\("Source code"\)\) \{ Link\("github\.com/s96Work/overgloss", destination: source\) \}'
+allowed+='|Sources/OverglossApp/ProblemReportView\.swift:[0-9]+: *Link\(tr\("New Issue on GitHub"\), destination: page\)'
 allowed+='|Sources/OverglossApp/CloudViews\.swift:[0-9]+: *Link\(title, destination: page\))$'
 if found="$(grep -rnI '' Sources | grep -v '^Sources/Egress/' | sed -E "$harmless" | grep -E "$names" | grep -vE "$allowed")"; then
   echo "Network code outside Sources/Egress:" >&2

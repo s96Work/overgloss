@@ -52,7 +52,8 @@ The [setup guide](docs/11-setup.md) has every step: checking the download, the p
 | Translate the window in front | `⌃⌥W` |
 | See the original | Hold `⌥` |
 | Search in a list of originals and translations | `⌘F` |
-| Follow subtitles or a chat while they change | *Live Area…* in the menu, then drag |
+| Translate the same place again, such as the next page of a comic | `⌃⌥R` |
+| Follow subtitles or a chat while they change | `⌃⌥L`, then drag. `⌃⌥L` again pauses it, `⌃⌥⇧L` stops it |
 | Copy the translation, or the original | `⌘C`, `⇧⌘C` |
 | Read the translation aloud, or the original | `⌘R`, `⇧⌘R`, or the speaker button |
 | Close | `Esc`, scroll, or click elsewhere. A live area has its own buttons for pause and stop |
@@ -84,7 +85,7 @@ The setup guide opens the first time. It explains the Screen Recording permissio
 - Numbers in Beta languages can be read wrong. Check them.
 - A live area can miss short subtitles, and there is one at a time.
 - Protected films are black for every app, so they can't be translated.
-- The app itself speaks English only.
+- The app itself speaks English and Korean only.
 - Not tried yet: a Retina display, two displays, battery use, VoiceOver with a person. The [list for your Mac](docs/12-check-on-your-mac.md) has all of it.
 
 ## Work on it

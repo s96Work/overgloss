@@ -18,7 +18,7 @@ struct ModelRow: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     // The name means something only to those who compare models.
-                    Text("\(isFull ? model.name : "AI model"), \(ByteText.short(model.bytes))")
+                    Text(isFull ? "\(model.name), \(ByteText.short(model.bytes))" : tr("AI model, \(ByteText.short(model.bytes))"))
                     Text(detail).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -26,17 +26,17 @@ struct ModelRow: View {
             }
             if case .downloading(let received, let total) = state {
                 ProgressView(value: Double(received), total: Double(max(total, received, 1)))
-                    .accessibilityLabel("Download of \(model.name)")
+                    .accessibilityLabel(tr("Download of \(model.name)"))
             }
             if let problem {
-                Label(problem.message(for: "The AI model"), systemImage: "exclamationmark.triangle.fill")
+                Label(problem.message(for: tr("The AI model")), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .confirmationDialog("Remove \(model.name)?", isPresented: $isAskingToRemove) {
-            Button("Remove", role: .destructive) { Task { await ai.remove(model) } }
+        .confirmationDialog(tr("Remove \(model.name)?"), isPresented: $isAskingToRemove) {
+            Button(tr("Remove"), role: .destructive) { Task { await ai.remove(model) } }
         } message: {
-            Text("This frees \(ByteText.short(model.bytes)). You can download it again.")
+            Text(tr("This frees \(ByteText.short(model.bytes)). You can download it again."))
         }
     }
 
@@ -53,12 +53,12 @@ struct ModelRow: View {
             guard state == .notDownloaded else { return state.text }
             return isFull ? model.summary : "\(model.name). \(model.summary)"
         }
-        var parts = [isFull && ai.inUse == model ? "In use" : "Ready"]
+        var parts = [isFull && ai.inUse == model ? tr("In use") : tr("Ready")]
         if let speed = ai.speeds[model.id] {
-            parts.append(speed < ModelAdvisor.comfortableSpeed ? "slow on this Mac" : "fast on this Mac")
-            if isFull { parts.append("\(Int(speed.rounded())) tokens a second") }
+            parts.append(speed < ModelAdvisor.comfortableSpeed ? tr("slow on this Mac") : tr("fast on this Mac"))
+            if isFull { parts.append(tr("\(Int(speed.rounded())) tokens a second")) }
         } else if ai.isMeasuring {
-            parts.append("trying it out…")
+            parts.append(tr("trying it out…"))
         }
         return parts.joined(separator: ", ")
     }
@@ -66,20 +66,20 @@ struct ModelRow: View {
     @ViewBuilder private var buttons: some View {
         switch state {
         case .notDownloaded:
-            Button("Download") { ai.download(model) }.accessibilityLabel("Download \(model.name)")
+            Button(tr("Download")) { ai.download(model) }.accessibilityLabel(tr("Download \(model.name)"))
         case .downloading:
-            Button("Pause") { ai.pause(model) }
+            Button(tr("Pause")) { ai.pause(model) }
         case .checking:
             ProgressView().controlSize(.small)
         case .paused:
-            Button("Resume") { ai.download(model) }
-            Button("Delete", role: .destructive) { Task { await ai.remove(model) } }
+            Button(tr("Resume")) { ai.download(model) }
+            Button(tr("Delete"), role: .destructive) { Task { await ai.remove(model) } }
         case .failed:
-            Button("Try Again") { ai.download(model) }
+            Button(tr("Try Again")) { ai.download(model) }
         case .ready:
             if isFull {
-                if ai.inUse != model { Button("Use This") { choose(model) } }
-                Button("Remove…") { isAskingToRemove = true }.accessibilityLabel("Remove \(model.name)")
+                if ai.inUse != model { Button(tr("Use This")) { choose(model) } }
+                Button(tr("Remove…")) { isAskingToRemove = true }.accessibilityLabel(tr("Remove \(model.name)"))
             } else {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
             }
@@ -95,16 +95,16 @@ struct EngineSettings: View {
         @Bindable var model = model
         Form {
             Section {
-                Picker("Translate with", selection: $model.settings.engine) {
-                    Text("Automatic").tag(EnginePreference.automatic)
-                    Text("Local AI for everything").tag(EnginePreference.preferAI)
-                    if model.settings.cloud.isOn { Text("Claude, in the cloud").tag(EnginePreference.cloud) }
+                Picker(tr("Translate with"), selection: $model.settings.engine) {
+                    Text(tr("Automatic")).tag(EnginePreference.automatic)
+                    Text(tr("Local AI for everything")).tag(EnginePreference.preferAI)
+                    if model.settings.cloud.isOn { Text(tr("Claude, in the cloud")).tag(EnginePreference.cloud) }
                 }
             } footer: {
                 Text(
                     model.settings.usesCloud
-                        ? "The text of every area you translate is sent to Anthropic, except from the apps below. A failure is never repaired by another engine without asking you."
-                        : "Automatic uses Apple Translation, and the local AI for Chinese and for languages Apple doesn’t have. Both work on this Mac and send nothing anywhere."
+                        ? tr("The text of every area you translate is sent to Anthropic, except from the apps below. A failure is never repaired by another engine without asking you.")
+                        : tr("Automatic uses Apple Translation, and the local AI for Chinese and for languages Apple doesn’t have. Both work on this Mac and send nothing anywhere.")
                 )
                 .foregroundStyle(.secondary)
             }
@@ -114,16 +114,16 @@ struct EngineSettings: View {
                     ModelRow(ai: model.ai, model: entry, isFull: true) { model.settings.aiModel = $0.id }
                 }
             } header: {
-                Text("Local AI models")
+                Text(tr("Local AI models"))
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     if let suggestion = model.ai.suggestion {
                         Text(
                             suggestion == ModelCatalog.small
-                                ? "Start with \(suggestion.name). The app then knows how fast this Mac is."
-                                : "This Mac is fast enough for \(suggestion.name), which translates better.")
+                                ? tr("Start with \(suggestion.name). The app then knows how fast this Mac is.")
+                                : tr("This Mac is fast enough for \(suggestion.name), which translates better."))
                     }
-                    Text("Models come from huggingface.co. The site sees your internet address and which file you get, never your text.")
+                    Text(tr("Models come from huggingface.co. The site sees your internet address and which file you get, never your text."))
                 }
                 .foregroundStyle(.secondary)
             }
@@ -142,14 +142,14 @@ struct ModelDownloadView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("The AI model").font(.headline)
-            Text("It translates the languages Apple doesn’t have, on this Mac. It is downloaded once, from huggingface.co, and then works without a connection.")
+            Text(tr("The AI model")).font(.headline)
+            Text(tr("It translates the languages Apple doesn’t have, on this Mac. It is downloaded once, from huggingface.co, and then works without a connection."))
                 .fixedSize(horizontal: false, vertical: true)
             ModelRow(ai: ai, model: model)
             HStack {
-                Text("You can close this window. The download goes on.").font(.callout).foregroundStyle(.secondary)
+                Text(tr("You can close this window. The download goes on.")).font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Button("Close") { finished(false) }.keyboardShortcut(.cancelAction)
+                Button(tr("Close")) { finished(false) }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(24)

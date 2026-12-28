@@ -135,7 +135,7 @@ final class AreaSelector {
         views.forEach { $0.isPickingWindow = isOn }
         guard isOn else { return announce(AreaSelectionView.instructions) }
         hovered(over: NSEvent.mouseLocation)
-        announce("Choose a window. Arrow keys go through them, Return translates.")
+        announce(tr("Choose a window. Arrow keys go through them, Return translates."))
     }
 
     private func handleWindowKey(_ event: NSEvent) -> Bool {
@@ -152,7 +152,7 @@ final class AreaSelector {
     func stepWindow(forward: Bool) {
         window = WindowPicker.next(after: window?.id, forward: forward, in: windows)
         guard let window, let index = windows.firstIndex(of: window) else { return }
-        announce("\(window.app.map(AppNames.name) ?? "Window"), \(index + 1) of \(windows.count)")
+        announce(tr("\(window.app.map(AppNames.name) ?? tr("Window")), \(index + 1) of \(windows.count)"))
     }
 
     /// Moves the area, or its bottom right corner with Shift.
@@ -180,7 +180,7 @@ final class AreaSelector {
 
     private func announceSelection() {
         guard let selection else { return }
-        announce("Area \(Int(selection.width)) by \(Int(selection.height))")
+        announce(tr("Area \(Int(selection.width)) by \(Int(selection.height))"))
     }
 }
 
@@ -188,7 +188,7 @@ final class AreaSelector {
 @MainActor
 final class AreaSelectionView: NSView {
     static let instructions =
-        "Drag over the text, or press Space to choose a window. Arrow keys place an area, Shift and arrow keys resize it, Return translates it or the whole display, Escape cancels."
+        tr("Drag over the text, or press Space to choose a window. Arrow keys place an area, Shift and arrow keys resize it, Return translates it or the whole display, Escape cancels.")
 
     let display: DisplayGeometry
     private weak var selector: AreaSelector?
@@ -226,7 +226,7 @@ final class AreaSelectionView: NSView {
         addHint()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Choose what to translate")
+        setAccessibilityLabel(tr("Choose what to translate"))
         setAccessibilityHelp(Self.instructions)
     }
 
@@ -293,10 +293,10 @@ private struct SelectionHint: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(isPickingWindow ? "Click a window" : "Drag over the text")
-            Label(isPickingWindow ? "Drag instead" : "Window", systemImage: "space")
-            if !isPickingWindow { Label("Whole display", systemImage: "return") }
-            Label("Cancel", systemImage: "escape")
+            Text(isPickingWindow ? tr("Click a window") : tr("Drag over the text"))
+            Label(isPickingWindow ? tr("Drag instead") : tr("Window"), systemImage: "space")
+            if !isPickingWindow { Label(tr("Whole display"), systemImage: "return") }
+            Label(tr("Cancel"), systemImage: "escape")
         }
         .font(.callout)
         // The view around it may still have the other mode's width.

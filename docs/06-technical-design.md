@@ -594,6 +594,8 @@ Hold-`⌥` can't work here: a click-through panel gets no keys, and watching key
 
 One enum, `OverglossError`, covers permission, capture, protected content, no text, unknown language, unsupported pair, missing download, engine failure and bad response. Missing AI model and low memory came with phase 2a; download problems have their own `DownloadProblem`. Everything about the cloud is a `CloudProblem`. Each has a user message, a suggested action and a log code. Underlying errors are logged by type only, since their descriptions can contain user text.
 
+**The language of the interface.** `main.swift` sets `InterfaceLanguage` once, from what macOS chose. `tr("Translate into \(name)")` looks up `Translate into {1}` in the Korean table and fills in the value; English is the key itself. Korean has two forms of some particles, depending on the sound before them, so the table writes `{1}(을/를)` and `Korean.particle` picks one: from the last Hangul letter before any brackets at the end, or from how a digit or a single letter is spoken. Names of languages, lists and numbers come from macOS in the same language.
+
 **Report a problem.** `ProblemReport` is made of the version, macOS, the chip, the memory, and the events of the diagnostics log since the app was opened. An event is a Swift type with counts, times and codes, and has no field for text. The sheet shows the report as it will be copied. The link beside it is a constant (`ProblemReportView.page`); `scripts/check-network.sh` allows exactly that line. Crash reports aren't read: the sandbox doesn't let us, and the [setup guide](11-setup.md#troubleshooting) says where they are.
 
 ## Third-party code

@@ -56,6 +56,18 @@ final class LiveController {
 
     // MARK: - Starting and stopping
 
+    /// The shortcut: starts one, then pauses it and goes on.
+    func toggle() {
+        if isRunning { togglePause() } else { start() }
+    }
+
+    /// The shortcut and the menu. Without a live area there is nothing to say, but an open selector goes.
+    func stopByUser() {
+        let wasRunning = isRunning
+        stop()
+        if wasRunning { announce(tr("Live area stopped.")) }
+    }
+
     /// Lets the user drag over an area, or choose a window or a display, and follows it from then on.
     func start() {
         stop()
@@ -125,7 +137,7 @@ final class LiveController {
         observe()
         if model.usesAI { Task { await model.ai.engine.prepare() } }
         run()
-        announce("Live area on. The menu bar item pauses and stops it.")
+        announce(tr("Live area on. The menu bar item pauses and stops it."))
         changed()
     }
 
@@ -174,7 +186,7 @@ final class LiveController {
         } else {
             pause(.user)
         }
-        announce(isPaused ? "Live area paused." : "Live area on.")
+        announce(isPaused ? tr("Live area paused.") : tr("Live area on."))
     }
 
     func pause(_ reason: Pause) {
@@ -262,7 +274,7 @@ final class LiveController {
             return placeBadge()
         }
         stop()
-        announce("Live area stopped, because the display changed.")
+        announce(tr("Live area stopped, because the display changed."))
     }
 
     // MARK: - Showing

@@ -105,7 +105,7 @@ extension Shortcut {
 @MainActor
 enum KeyNames {
     private static let special: [Int: String] = [
-        kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: "Space", kVK_Delete: "⌫", kVK_Escape: "⎋", kVK_ForwardDelete: "⌦",
+        kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫", kVK_Escape: "⎋", kVK_ForwardDelete: "⌦",
         kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓", kVK_Home: "↖", kVK_End: "↘",
         kVK_PageUp: "⇞", kVK_PageDown: "⇟", kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5",
         kVK_F6: "F6", kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
@@ -113,12 +113,13 @@ enum KeyNames {
     ]
 
     static func name(for keyCode: UInt32) -> String {
-        special[Int(keyCode)] ?? character(for: keyCode)?.uppercased() ?? "Key \(keyCode)"
+        keyCode == UInt32(kVK_Space) ? tr("Space")
+            : special[Int(keyCode)] ?? character(for: keyCode)?.uppercased() ?? tr("Key \(Int(keyCode))")
     }
 
     /// Uses the Latin layout, so that a shortcut reads "T" while typing Korean too.
     static func character(for keyCode: UInt32) -> String? {
-        guard special[Int(keyCode)] == nil,
+        guard special[Int(keyCode)] == nil, keyCode != UInt32(kVK_Space),
             let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
             let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
         else { return nil }

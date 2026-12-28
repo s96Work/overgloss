@@ -14,9 +14,9 @@ public struct CloudKey: Sendable, Equatable, CustomStringConvertible, CustomDebu
 
         public var userMessage: String {
             switch self {
-            case .empty: "Paste your key here first."
-            case .notAClaudeKey: "This isn’t a Claude API key. It starts with sk-ant-."
-            case .adminKey: "This is an admin key. Create an ordinary API key instead."
+            case .empty: tr("Paste your key here first.")
+            case .notAClaudeKey: tr("This isn’t a Claude API key. It starts with sk-ant-.")
+            case .adminKey: tr("This is an admin key. Create an ordinary API key instead.")
             }
         }
     }

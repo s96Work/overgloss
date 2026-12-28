@@ -286,7 +286,7 @@ final class OverlayController {
         case .togglePeek:
             isPeekLocked.toggle()
             updatePeek()
-            announce(isPeekLocked ? "Showing the original" : "Showing the translation")
+            announce(isPeekLocked ? tr("Showing the original") : tr("Showing the translation"))
         case .download(let pair): actions.download(pair)
         case .downloadModel: actions.downloadModel()
         case .useSmallerModel: actions.useSmallerModel()
@@ -357,7 +357,7 @@ final class OverlayController {
         guard !text.isEmpty else { return NSSound.beep() }
         LocalPasteboard.copy(text)
         toolbar.confirmCopy()
-        announce("Copied")
+        announce(tr("Copied"))
     }
 
     // MARK: - Closing by itself

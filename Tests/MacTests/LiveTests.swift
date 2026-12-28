@@ -159,8 +159,15 @@ extension WindowTests.ScreenTests {
 
         let model = try await makeModel(Self.engine(Self.answers))
         let controller = TranslationController(model: model, windows: AppWindows(model: model))
-        model.shortcutActions = (
-            { controller.translateArea() }, { controller.translateDisplay() }, { controller.translateWindow() })
+        model.perform = { action in
+            switch action {
+            case .area: controller.translateArea()
+            case .lastArea: controller.translateLastArea()
+            case .display: controller.translateDisplay()
+            case .window: controller.translateWindow()
+            case .live, .stopLive: Issue.record("nobody pressed that")
+            }
+        }
         model.registerShortcuts()
         defer {
             model.pauseShortcuts()
@@ -172,7 +179,9 @@ extension WindowTests.ScreenTests {
         #expect(model.shortcutProblems.isEmpty)
         let shortcut: CGEventFlags = [.maskControl, .maskAlternate]
 
-        press(0x11, shortcut)
+        // Nothing to repeat yet, so the user chooses.
+        #expect(controller.lastArea == nil)
+        press(0x0F, shortcut)
         let isSelecting = await wait(20) { self.overlayPanels.contains { $0.contentView is AreaSelectionView } }
         try #require(isSelecting, "the shortcut did nothing")
         // AppKit calls a panel visible before the window server shows it. Until then a click still goes to
@@ -244,6 +253,17 @@ extension WindowTests.ScreenTests {
         print("LIVE tooltip windows, front first: \(ownWindows().map { "\($0.level) \($0.frame.rounded)" })")
         try photograph(around, "live-tooltip")
 
+        press(8, .maskCommand)
+        await pump(0.4)
+        #expect(NSPasteboard.general.string(forType: .string)?.contains("Enter your password again") == true)
+        press(53)
+        #expect(await wait(3) { self.overlayPanels.isEmpty })
+
+        // 160: the same place again, with one shortcut and no selector.
+        NSPasteboard.general.clearContents()
+        press(0x0F, shortcut)
+        #expect(await wait(20) { !self.overlayPanels.isEmpty && toolbar.canCopy && !toolbar.isWorking })
+        #expect(!overlayPanels.contains { $0.contentView is AreaSelectionView })
         press(8, .maskCommand)
         await pump(0.4)
         #expect(NSPasteboard.general.string(forType: .string)?.contains("Enter your password again") == true)

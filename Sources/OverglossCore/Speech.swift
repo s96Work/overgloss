@@ -93,9 +93,9 @@ public struct SpeechPlan: Sendable {
         public var userMessage: String {
             switch self {
             case .noVoice(let language):
-                "This Mac has no voice for \(language.displayName()). To look for one, open System Settings, Accessibility, Read & Speak, and click ⓘ next to “System voice”."
-            case .unknownLanguage: "Overgloss can’t tell which language this is, so it can’t read it aloud."
-            case .nothing: "There’s nothing to read aloud."
+                tr("This Mac has no voice for \(language.displayName()). To look for one, open System Settings, Accessibility, Read & Speak, and click ⓘ next to “System voice”.")
+            case .unknownLanguage: tr("Overgloss can’t tell which language this is, so it can’t read it aloud.")
+            case .nothing: tr("There’s nothing to read aloud.")
             }
         }
     }

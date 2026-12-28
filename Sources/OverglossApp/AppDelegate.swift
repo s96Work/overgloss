@@ -16,18 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu = StatusMenu(
             model: model, live: live,
             actions: StatusMenu.Actions(
-                translateArea: { [weak self] in self?.translation.translateArea() },
-                translateDisplay: { [weak self] in self?.translation.translateDisplay() },
-                translateWindow: { [weak self] in self?.translation.translateWindow() },
+                perform: { [weak self] in self?.perform($0) },
+                hasLastArea: { [weak self] in self?.translation.lastArea != nil },
                 pickContent: { [weak self] in self?.translation.pickContent() },
                 openSettings: { [weak self] in self?.windows.showSettings() },
                 openSetup: { [weak self] in self?.windows.showSetup() },
                 reportProblem: { [weak self] in self?.windows.showSettings(.about, isReporting: true) }))
-        model.shortcutActions = (
-            area: { [weak self] in self?.translation.translateArea() },
-            display: { [weak self] in self?.translation.translateDisplay() },
-            window: { [weak self] in self?.translation.translateWindow() }
-        )
+        model.perform = { [weak self] in self?.perform($0) }
         model.showHistory = { [weak self] in self?.windows.showHistory() }
         model.registerShortcuts()
         Task {
@@ -35,6 +30,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if model.settings.usesCloud { await model.cloud.readKeyEarly() }
         }
         if model.settings.setupStep != .done { windows.showSetup() }
+    }
+
+    /// A shortcut or its menu entry.
+    private func perform(_ action: ShortcutAction) {
+        switch action {
+        case .area: translation.translateArea()
+        case .lastArea: translation.translateLastArea()
+        case .display: translation.translateDisplay()
+        case .window: translation.translateWindow()
+        case .live: live.toggle()
+        case .stopLive: live.stopByUser()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -63,21 +70,21 @@ enum MainMenu {
             main.addItem(holder)
         }
         let settings = NSMenuItem(
-            title: "Settings…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
+            title: tr("Settings…"), action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
         settings.target = target
         add("Overgloss", [
             settings,
-            NSMenuItem(title: "Quit Overgloss", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
+            NSMenuItem(title: tr("Quit Overgloss"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
         ])
-        add("Edit", [
-            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
-            NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
-            NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
-            NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+        add(tr("Edit"), [
+            NSMenuItem(title: tr("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+            NSMenuItem(title: tr("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+            NSMenuItem(title: tr("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+            NSMenuItem(title: tr("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
         ])
-        add("Window", [
-            NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
-            NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
+        add(tr("Window"), [
+            NSMenuItem(title: tr("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+            NSMenuItem(title: tr("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
         ])
         return main
     }

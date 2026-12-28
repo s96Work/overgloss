@@ -28,6 +28,7 @@ Overgloss 0.9.0 was built and tested on GitHub's hosted Macs. 0.9.1 was also use
 | 11 | Hold `⌥`, use the side panel (`⌘F`), copy (`⌘C`), and close with `Esc`, a click and scrolling | As in the [UI guide](10-ui-ux.md#keyboard) | Keys that do nothing, or that another app takes |
 | 12 | Type Korean or Japanese with an input method into the search field of the side panel | `Esc` and `↓` belong to the input method while a word is being composed | What happened instead |
 | 13 | Read a translation aloud with `⌘R`, in Korean and in English. Also after downloading a better voice in System Settings | You hear it, and `Esc` stops it | A language without a voice |
+| 36 | Set Overgloss to Korean in System Settings, *General*, *Language & Region*, *Applications*, and open it again. A Korean speaker goes through setup, menu and settings | Everything is Korean, natural, and nothing is cut off | Each text that sounds wrong, and what it should be |
 
 ## Part 3: the local AI
 
@@ -47,7 +48,7 @@ Overgloss 0.9.0 was built and tested on GitHub's hosted Macs. 0.9.1 was also use
 | 20 | A video in full screen with subtitles: `⌃⌥T`, then *Live Area…* | The overlay is over the video, and subtitles are translated as they change | The browser or player, and how late they come |
 | 21 | A protected film (a streaming service) | It is black for us, so nothing is translated | What the app shows |
 | 22 | A live area for an hour on battery | Nobody knows yet: this is a measurement | The battery level before and after, whether the fan runs, and *Overgloss* in Activity Monitor, *Energy* |
-| 23 | With a live area on: close the lid, lock the screen, switch users, and end the capture in the menu bar | It pauses and goes on by itself. Ended in the menu bar, it stops | Which of them doesn't |
+| 23 | With a live area on: `⌃⌥L` twice, close the lid, lock the screen, switch users, and end the capture in the menu bar | It pauses and goes on, after the lid, the lock and the switch by itself. Ended in the menu bar, it stops | Which of them doesn't |
 
 ## Part 5: accessibility
 

@@ -173,11 +173,11 @@ final class BlockView: FlippedView {
             // In one go: help texts come late, and many people switch them off.
             setAccessibilityValue(BlockSpeech.text(translation: block.fullText, original: original))
             setAccessibilityCustomActions([
-                NSAccessibilityCustomAction(name: "Copy translation") { [weak self] in
+                NSAccessibilityCustomAction(name: tr("Copy translation")) { [weak self] in
                     self?.copyTranslation(nil)
                     return true
                 },
-                NSAccessibilityCustomAction(name: "Copy original") { [weak self] in
+                NSAccessibilityCustomAction(name: tr("Copy original")) { [weak self] in
                     self?.copyOriginal(nil)
                     return true
                 },
@@ -214,10 +214,10 @@ final class BlockView: FlippedView {
         // While reading, either of the two stops it.
         let reading: [(String, Selector)] =
             isReading()
-            ? [("Stop Reading", #selector(readTranslation(_:)))]
-            : [("Read Translation Aloud", #selector(readTranslation(_:))), ("Read Original Aloud", #selector(readOriginal(_:)))]
+            ? [(tr("Stop Reading"), #selector(readTranslation(_:)))]
+            : [(tr("Read Translation Aloud"), #selector(readTranslation(_:))), (tr("Read Original Aloud"), #selector(readOriginal(_:)))]
         for (title, action) in [
-            ("Copy Translation", #selector(copyTranslation(_:))), ("Copy Original", #selector(copyOriginal(_:))),
+            (tr("Copy Translation"), #selector(copyTranslation(_:))), (tr("Copy Original"), #selector(copyOriginal(_:))),
         ] + reading {
             if action == reading[0].1 { menu.addItem(.separator()) }
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
