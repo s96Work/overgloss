@@ -23,25 +23,25 @@ struct GlossarySettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Your own translations for names and terms. Apple Translation uses an entry only when it is the whole text, such as a button. The local AI also uses it inside sentences, most of the time.")
+            Text(tr("Your own translations for names and terms. Apple Translation uses an entry only when it is the whole text, such as a button. The local AI also uses it inside sentences, most of the time."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !model.settings.glossary.entries.isEmpty {
-                TextField("Search", text: $query, prompt: Text("Search"))
+                TextField(tr("Search"), text: $query, prompt: Text(tr("Search")))
                     .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Search the glossary")
+                    .accessibilityLabel(tr("Search the glossary"))
             }
             list
             HStack {
-                Button("Add…") { edited = GlossaryEntry(term: "", target: model.settings.target) }
+                Button(tr("Add…")) { edited = GlossaryEntry(term: "", target: model.settings.target) }
                     .keyboardShortcut("n")
-                Button("Edit…") { edited = chosen.first }.disabled(chosen.count != 1)
-                Button("Remove") { remove(selection) }.disabled(chosen.isEmpty)
+                Button(tr("Edit…")) { edited = chosen.first }.disabled(chosen.count != 1)
+                Button(tr("Remove")) { remove(selection) }.disabled(chosen.isEmpty)
                 Spacer()
-                Button("Import…") { isImporting = true }
-                Menu("Export") {
-                    Button("As CSV…") { export(.csv) }
-                    Button("As TSV…") { export(.tsv) }
+                Button(tr("Import…")) { isImporting = true }
+                Menu(tr("Export")) {
+                    Button(tr("As CSV…")) { export(.csv) }
+                    Button(tr("As TSV…")) { export(.tsv) }
                 }
                 .fixedSize()
                 .disabled(model.settings.glossary.entries.isEmpty)
@@ -57,9 +57,9 @@ struct GlossarySettings: View {
         }
         .fileExporter(
             isPresented: Binding { exported != nil } set: { if !$0 { exported = nil } }, document: exported,
-            contentType: exported?.kind == .tsv ? .tabSeparatedText : .commaSeparatedText, defaultFilename: "Overgloss Glossary"
+            contentType: exported?.kind == .tsv ? .tabSeparatedText : .commaSeparatedText, defaultFilename: tr("Overgloss Glossary")
         ) { result in
-            if case .failure = result { say("The file couldn’t be saved. Choose another folder and try again.") }
+            if case .failure = result { say(tr("The file couldn’t be saved. Choose another folder and try again.")) }
         }
     }
 
@@ -67,7 +67,7 @@ struct GlossarySettings: View {
 
     @ViewBuilder private var list: some View {
         if entries.isEmpty {
-            Text(query.isEmpty ? "No entries yet. Add one, or import a CSV or TSV file with a term, its translation and a language code in each row." : "No matches.")
+            Text(query.isEmpty ? tr("No entries yet. Add one, or import a CSV or TSV file with a term, its translation and a language code in each row.") : tr("No matches."))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380, maxHeight: .infinity)
@@ -77,14 +77,14 @@ struct GlossarySettings: View {
                 .listStyle(.bordered)
                 .alternatingRowBackgrounds()
                 .contextMenu(forSelectionType: UUID.self) { ids in
-                    if ids.count == 1, let entry = entries.first(where: { ids.contains($0.id) }) { Button("Edit…") { edited = entry } }
-                    if !ids.isEmpty { Button("Remove", role: .destructive) { remove(ids) } }
+                    if ids.count == 1, let entry = entries.first(where: { ids.contains($0.id) }) { Button(tr("Edit…")) { edited = entry } }
+                    if !ids.isEmpty { Button(tr("Remove"), role: .destructive) { remove(ids) } }
                 } primaryAction: { ids in
                     // A double click, or Return.
                     edited = entries.first { ids.contains($0.id) }
                 }
                 .onDeleteCommand { remove(selection) }
-                .accessibilityLabel("Glossary entries")
+                .accessibilityLabel(tr("Glossary entries"))
         }
     }
 
@@ -101,7 +101,7 @@ struct GlossarySettings: View {
             glossary.entries[index] = entry.tidy
             glossary.entries.removeAll { $0.id != entry.id && $0.tidy.term == entry.tidy.term && $0.target == entry.target }
         } else if glossary.merge([entry]).refused > 0 {
-            return say("The glossary is full. It holds \(Glossary.maxEntries) entries. Remove some first.")
+            return say(tr("The glossary is full. It holds \(Glossary.maxEntries) entries. Remove some first."))
         }
         model.settings.glossary = glossary
         message = nil
@@ -115,7 +115,7 @@ struct GlossarySettings: View {
         let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         guard size <= GlossaryFile.maxBytes else { return say(GlossaryFile.Problem.tooLarge.userMessage) }
         guard let data = FileManager.default.contents(atPath: file.path) else {
-            return say("The file couldn’t be opened. Copy it to another folder and try again.")
+            return say(tr("The file couldn’t be opened. Copy it to another folder and try again."))
         }
         do {
             let content = try GlossaryFile.read(data)
@@ -126,9 +126,9 @@ struct GlossarySettings: View {
     }
 
     static func summary(_ change: Glossary.Change, skipped: Int) -> String {
-        var parts = ["\(change.added) added", "\(change.replaced) replaced"]
-        if skipped > 0 { parts.append("\(skipped) skipped, because the term, its translation or a known language code is missing") }
-        if change.refused > 0 { parts.append("\(change.refused) left out, because the glossary holds \(Glossary.maxEntries)") }
+        var parts = [tr("\(change.added) added"), tr("\(change.replaced) replaced")]
+        if skipped > 0 { parts.append(tr("\(skipped) skipped, because the term, its translation or a known language code is missing")) }
+        if change.refused > 0 { parts.append(tr("\(change.refused) left out, because the glossary holds \(Glossary.maxEntries)")) }
         return parts.joined(separator: ", ") + "."
     }
 
@@ -145,11 +145,11 @@ private struct GlossaryRow: View {
         HStack(spacing: 12) {
             Text(entry.term).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Group {
-                if entry.isKept { Text("Keep as it is").foregroundStyle(.secondary) } else { Text(entry.translation) }
+                if entry.isKept { Text(tr("Keep as it is")).foregroundStyle(.secondary) } else { Text(entry.translation) }
             }
             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            if entry.isForWholeTextOnly { Text("Whole text only").font(.caption).foregroundStyle(.secondary) }
-            Text(entry.target?.displayName() ?? "Every language").foregroundStyle(.secondary).lineLimit(1)
+            if entry.isForWholeTextOnly { Text(tr("Whole text only")).font(.caption).foregroundStyle(.secondary) }
+            Text(entry.target?.displayName() ?? tr("Every language")).foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: 130, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
@@ -183,19 +183,19 @@ struct GlossaryEditor: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField("Term", text: $entry.term)
-                    Toggle("Keep as it is", isOn: $entry.isKept)
-                    if !entry.isKept { TextField("Translation", text: $entry.translation) }
-                    Toggle("Also use inside sentences", isOn: Binding { !entry.isForWholeTextOnly } set: { entry.isForWholeTextOnly = !$0 })
-                    Picker("When translating into", selection: $entry.target) {
-                        Text("Every language").tag(LanguageTag?.none)
+                    TextField(tr("Term"), text: $entry.term)
+                    Toggle(tr("Keep as it is"), isOn: $entry.isKept)
+                    if !entry.isKept { TextField(tr("Translation"), text: $entry.translation) }
+                    Toggle(tr("Also use inside sentences"), isOn: Binding { !entry.isForWholeTextOnly } set: { entry.isForWholeTextOnly = !$0 })
+                    Picker(tr("When translating into"), selection: $entry.target) {
+                        Text(tr("Every language")).tag(LanguageTag?.none)
                         Divider()
                         ForEach(choices, id: \.self) { Text($0.displayName()).tag(LanguageTag?.some($0)) }
                     }
                 } footer: {
                     Text(isTooLong
-                        ? "That is too long. Use up to \(GlossaryEntry.maxLength) letters."
-                        : "Found as a whole word. A term in small letters is also found with capitals. Turn “inside sentences” off for words with several meanings, such as “run”: the AI would use your word for all of them.")
+                        ? tr("That is too long. Use up to \(GlossaryEntry.maxLength) letters.")
+                        : tr("Found as a whole word. A term in small letters is also found with capitals. Turn “inside sentences” off for words with several meanings, such as “run”: the AI would use your word for all of them."))
                         .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(isTooLong ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                 }
@@ -203,8 +203,8 @@ struct GlossaryEditor: View {
             .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(isNew ? "Add" : "Save") {
+                Button(tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(isNew ? tr("Add") : tr("Save")) {
                     save(entry)
                     dismiss()
                 }

@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 @Observable
 final class ToolbarModel {
-    private(set) var title = "Reading…"
+    private(set) var title = tr("Reading…")
     private(set) var detail = ""
     /// Who got text of this capture. Nil when everything stayed on the Mac.
     private(set) var cloudProvider: String?
@@ -35,7 +35,7 @@ final class ToolbarModel {
     init(speech: ReadAloudModel = ReadAloudModel()) { self.speech = speech }
 
     func reset() {
-        title = "Reading…"
+        title = tr("Reading…")
         detail = ""
         cloudProvider = nil
         stayedHere = nil
@@ -72,26 +72,26 @@ final class ToolbarModel {
         stayedHere = snapshot.cloudSkip.map { Self.reason($0) }
         if let cloudProvider {
             let names = engines.isEmpty ? [EngineID.claude.displayName] : engines
-            detail = "\(names.joined(separator: ", ")) · Sent to \(cloudProvider)"
+            detail = tr("\(names.joined(separator: ", ")) · Sent to \(cloudProvider)")
         } else {
-            detail = engines.isEmpty ? "" : "\(engines.joined(separator: ", ")) · On-device"
+            detail = engines.isEmpty ? "" : tr("\(engines.joined(separator: ", ")) · On-device")
         }
         switch snapshot.phase {
-        case .capturing, .recognising: title = "Reading…"
+        case .capturing, .recognising: title = tr("Reading…")
         case .translating, .showing, .complete, .partial:
             let names = snapshot.sources.prefix(2).map { $0.displayName() }
             title =
                 names.isEmpty
-                ? "Translating…" : "\(names.joined(separator: ", ")) to \(snapshot.target.displayName())"
+                ? tr("Translating…") : tr("\(names.joined(separator: ", ")) to \(snapshot.target.displayName())")
         case .empty, .failed: title = ""
         }
     }
 
     private static func reason(_ skip: CloudSkip) -> String {
         switch skip {
-        case .app(let app): "\(AppNames.name(of: app)) is in this area, so nothing was sent to the cloud. This was done on your Mac."
-        case .notification: "A notification or a widget is in this area, so nothing was sent to the cloud. This was done on your Mac."
-        case .unknownWindows: "Overgloss couldn’t tell which apps are in this area, so nothing was sent to the cloud. This was done on your Mac."
+        case .app(let app): tr("\(AppNames.name(of: app)) is in this area, so nothing was sent to the cloud. This was done on your Mac.")
+        case .notification: tr("A notification or a widget is in this area, so nothing was sent to the cloud. This was done on your Mac.")
+        case .unknownWindows: tr("Overgloss couldn’t tell which apps are in this area, so nothing was sent to the cloud. This was done on your Mac.")
         }
     }
 
@@ -105,8 +105,8 @@ final class ToolbarModel {
 
     /// Read out when a job ends.
     var spokenResult: String {
-        var blocks = translatedCount == 1 ? "1 block translated." : "\(translatedCount) blocks translated."
-        if let cloudProvider { blocks += " Sent to \(cloudProvider)." }
+        var blocks = translatedCount == 1 ? tr("1 block translated.") : tr("\(translatedCount) blocks translated.")
+        if let cloudProvider { blocks += " " + tr("Sent to \(cloudProvider).") }
         guard let problem else { return "\(title). \(blocks)" }
         return translatedCount == 0 ? problem.userMessage : "\(blocks) \(problem.userMessage)"
     }
@@ -156,18 +156,18 @@ struct ToolbarView: View {
         .floating(RoundedRectangle(cornerRadius: 12))
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Translation")
+        .accessibilityLabel(tr("Translation"))
     }
 
     @ViewBuilder private var buttons: some View {
         if model.canCopy {
             Button { perform(.togglePeek) } label: { Image(systemName: model.isPeeking ? "eye.fill" : "eye") }
-                .help("Show the original (hold ⌥)")
-                .accessibilityLabel(model.isPeeking ? "Show the translation" : "Show the original")
+                .help(tr("Show the original (hold ⌥)"))
+                .accessibilityLabel(model.isPeeking ? tr("Show the translation") : tr("Show the original"))
             Button { perform(.toggleSidePanel) } label: { Image(systemName: "sidebar.right") }
                 .foregroundStyle(model.hasSidePanel ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .help(model.hasSidePanel ? "Hide the side panel" : "Show a list to read and search (⌘F)")
-                .accessibilityLabel(model.hasSidePanel ? "Hide the side panel" : "Show the side panel")
+                .help(model.hasSidePanel ? tr("Hide the side panel") : tr("Show a list to read and search (⌘F)"))
+                .accessibilityLabel(model.hasSidePanel ? tr("Hide the side panel") : tr("Show the side panel"))
             ReadAloudMenu(speech: model.speech) { perform(.read(original: $0)) }
             copyMenu
         }
@@ -177,8 +177,8 @@ struct ToolbarView: View {
         }
         Button { perform(.close) } label: { Image(systemName: "xmark") }
             .keyboardShortcut(.cancelAction)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
+            .help(tr("Close (Esc)"))
+            .accessibilityLabel(tr("Close"))
     }
 
     @ViewBuilder private var status: some View {
@@ -193,12 +193,12 @@ struct ToolbarView: View {
     @ViewBuilder private var place: some View {
         if let provider = model.cloudProvider {
             CloudBadge(text: model.detail)
-                .help("The text of this area was sent to \(provider), with your own key. The picture stayed on this Mac.")
+                .help(tr("The text of this area was sent to \(provider), with your own key. The picture stayed on this Mac."))
         } else {
             Label(model.detail, systemImage: "lock.fill")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .help("Translated on this Mac. Nothing was sent anywhere.")
+                .help(tr("Translated on this Mac. Nothing was sent anywhere."))
         }
     }
 
@@ -222,9 +222,9 @@ struct ToolbarView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if problem == .permissionMissing {
-                Button("Pick a Window…") { perform(.pickContent) }
+                Button(tr("Pick a Window…")) { perform(.pickContent) }
                     .buttonStyle(.bordered)
-                    .help("Choose one window in Apple’s own picker instead")
+                    .help(tr("Choose one window in Apple’s own picker instead"))
             }
             if let action = problem.suggestedAction { button(for: action) }
             // Offered after every failure in the cloud, never done without asking.
@@ -232,7 +232,7 @@ struct ToolbarView: View {
                 Button(OverglossError.Action.translateOnThisMac.title) { perform(.translateOnThisMac) }.buttonStyle(.bordered)
             }
             if let engine = model.readyNow {
-                Button("Use Local AI Now") { perform(.useNow(engine)) }.buttonStyle(.bordered)
+                Button(tr("Use Local AI Now")) { perform(.useNow(engine)) }.buttonStyle(.bordered)
             }
         }
     }
@@ -277,26 +277,26 @@ struct ToolbarView: View {
 
     private var copyMenu: some View {
         Menu {
-            Button("Copy Translation") { perform(.copyTranslation) }.keyboardShortcut("c")
-            Button("Copy Original") { perform(.copyOriginal) }.keyboardShortcut("c", modifiers: [.command, .shift])
+            Button(tr("Copy Translation")) { perform(.copyTranslation) }.keyboardShortcut("c")
+            Button(tr("Copy Original")) { perform(.copyOriginal) }.keyboardShortcut("c", modifiers: [.command, .shift])
         } label: {
-            Label("Copy", systemImage: model.justCopied ? "checkmark" : "doc.on.doc").labelStyle(.iconOnly)
+            Label(tr("Copy"), systemImage: model.justCopied ? "checkmark" : "doc.on.doc").labelStyle(.iconOnly)
         } primaryAction: {
             perform(.copyTranslation)
         }
         .fixedSize()
-        .help("Copy the translation (⌘C)")
-        .accessibilityLabel("Copy")
+        .help(tr("Copy the translation (⌘C)"))
+        .accessibilityLabel(tr("Copy"))
     }
 
     private var languageMenu: some View {
         Menu {
-            Menu("Translate into") { targetItems }
-            Menu("Translate from") {
+            Menu(tr("Translate into")) { targetItems }
+            Menu(tr("Translate from")) {
                 Button {
                     perform(.correctSource(SourceCorrection(allTo: nil)))
                 } label: {
-                    checked("Detect Automatically", !model.isSourceChosen)
+                    checked(tr("Detect Automatically"), !model.isSourceChosen)
                 }
                 Divider()
                 ForEach(model.sourceChoices, id: \.self) { language in
@@ -308,20 +308,20 @@ struct ToolbarView: View {
                 }
             }
             if let source = model.source {
-                Menu("\(source.displayName()) is wrong") {
+                Menu(tr("\(source.displayName()) is wrong")) {
                     ForEach(model.sourceChoices.filter { !$0.isSameLanguage(as: source) }, id: \.self) { language in
-                        Button("It is \(language.displayName())") {
+                        Button(tr("It is \(language.displayName())")) {
                             perform(.correctSource(SourceCorrection(from: source, to: language)))
                         }
                     }
                 }
             }
         } label: {
-            Label("Languages", systemImage: "globe").labelStyle(.iconOnly)
+            Label(tr("Languages"), systemImage: "globe").labelStyle(.iconOnly)
         }
         .fixedSize()
-        .help("Change the languages")
-        .accessibilityLabel("Languages")
+        .help(tr("Change the languages"))
+        .accessibilityLabel(tr("Languages"))
     }
 
     private var targetItems: some View {

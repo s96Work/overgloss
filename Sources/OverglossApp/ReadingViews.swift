@@ -4,7 +4,7 @@ import SwiftUI
 
 extension ReadingLevel {
     /// Next to a language's name. Nothing for the ones that work well.
-    var badge: String? { self == .beta ? "Beta" : nil }
+    var badge: String? { self == .beta ? tr("Beta") : nil }
 }
 
 /// A language in the list of those to read.
@@ -30,9 +30,9 @@ struct ReadingLabel: View {
 struct ReadingLevelNote: View {
     private var text: String {
         var parts: [String] = []
-        if ReadingCatalog.offered.contains(where: { $0.level == .beta }) { parts.append("Beta: it works, but expect some wrong letters and numbers.") }
+        if ReadingCatalog.offered.contains(where: { $0.level == .beta }) { parts.append(tr("Beta: it works, but expect some wrong letters and numbers.")) }
         let missing = ReadingCatalog.measured.filter { $0.level == .notYet }.map { $0.language.displayName() }
-        if !missing.isEmpty { parts.append("Not yet: \(missing.formatted(.list(type: .and))).") }
+        if !missing.isEmpty { parts.append(tr("Not yet: \(missing.formatted(.list(type: .and).locale(InterfaceLanguage.current.locale))).")) }
         return parts.joined(separator: " ")
     }
 
@@ -53,7 +53,7 @@ struct ReadingRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Read \(name), \(ByteText.short(reading.bytes(of: entry)))")
+                    Text(tr("Read \(name), \(ByteText.short(reading.bytes(of: entry)))"))
                     Text(state.text).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -61,10 +61,10 @@ struct ReadingRow: View {
             }
             if case .downloading(let received, let total) = state {
                 ProgressView(value: Double(received), total: Double(max(total, received, 1)))
-                    .accessibilityLabel("Download for reading \(name)")
+                    .accessibilityLabel(tr("Download for reading \(name)"))
             }
             if let problem {
-                Label(problem.message(for: "Reading \(name)"), systemImage: "exclamationmark.triangle.fill")
+                Label(problem.message(for: tr("Reading \(name)")), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -81,19 +81,19 @@ struct ReadingRow: View {
     @ViewBuilder private var buttons: some View {
         switch state {
         case .notDownloaded:
-            Button("Download") { reading.download(entry) }.accessibilityLabel("Download the data for reading \(name)")
+            Button(tr("Download")) { reading.download(entry) }.accessibilityLabel(tr("Download the data for reading \(name)"))
         case .downloading:
-            Button("Pause") { reading.pause(entry) }.accessibilityLabel("Pause the download for reading \(name)")
+            Button(tr("Pause")) { reading.pause(entry) }.accessibilityLabel(tr("Pause the download for reading \(name)"))
         case .checking:
-            ProgressView().controlSize(.small).accessibilityLabel("Checking the data for reading \(name)")
+            ProgressView().controlSize(.small).accessibilityLabel(tr("Checking the data for reading \(name)"))
         case .paused:
-            Button("Resume") { reading.download(entry) }.accessibilityLabel("Resume the download for reading \(name)")
-            Button("Delete", role: .destructive) { Task { await reading.remove(entry) } }
-                .accessibilityLabel("Delete the data for reading \(name)")
+            Button(tr("Resume")) { reading.download(entry) }.accessibilityLabel(tr("Resume the download for reading \(name)"))
+            Button(tr("Delete"), role: .destructive) { Task { await reading.remove(entry) } }
+                .accessibilityLabel(tr("Delete the data for reading \(name)"))
         case .failed:
-            Button("Try Again") { reading.download(entry) }.accessibilityLabel("Try the download for reading \(name) again")
+            Button(tr("Try Again")) { reading.download(entry) }.accessibilityLabel(tr("Try the download for reading \(name) again"))
         case .ready:
-            Button("Remove") { Task { await reading.remove(entry) } }.accessibilityLabel("Remove the data for reading \(name)")
+            Button(tr("Remove")) { Task { await reading.remove(entry) } }.accessibilityLabel(tr("Remove the data for reading \(name)"))
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
         }
     }
@@ -107,13 +107,13 @@ struct ReadingDownloadView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Read \(entry.language.displayName())").font(.headline)
-            Text("The data is downloaded once, from raw.githubusercontent.com. Reading then works without a connection.")
+            Text(tr("Read \(entry.language.displayName())")).font(.headline)
+            Text(tr("The data is downloaded once, from raw.githubusercontent.com. Reading then works without a connection."))
                 .fixedSize(horizontal: false, vertical: true)
             ReadingRow(reading: reading, entry: entry)
             HStack {
                 Spacer()
-                Button("Close") { finished(false) }.keyboardShortcut(.cancelAction)
+                Button(tr("Close")) { finished(false) }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(24)

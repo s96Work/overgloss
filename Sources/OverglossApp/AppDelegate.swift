@@ -70,21 +70,21 @@ enum MainMenu {
             main.addItem(holder)
         }
         let settings = NSMenuItem(
-            title: "Settings…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
+            title: tr("Settings…"), action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
         settings.target = target
         add("Overgloss", [
             settings,
-            NSMenuItem(title: "Quit Overgloss", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
+            NSMenuItem(title: tr("Quit Overgloss"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
         ])
-        add("Edit", [
-            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
-            NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
-            NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
-            NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+        add(tr("Edit"), [
+            NSMenuItem(title: tr("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+            NSMenuItem(title: tr("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+            NSMenuItem(title: tr("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+            NSMenuItem(title: tr("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
         ])
-        add("Window", [
-            NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
-            NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
+        add(tr("Window"), [
+            NSMenuItem(title: tr("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+            NSMenuItem(title: tr("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
         ])
         return main
     }

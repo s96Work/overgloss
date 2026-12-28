@@ -222,7 +222,7 @@ A live area has no keys, because a panel that lets clicks through gets none. Its
 - Say who gets what: "The site sees your internet address and which file you get, never your text."
 - Honest limits belong into the interface: "but this can’t find everything", "most of the time".
 - Curly quotes and apostrophes. Title case for buttons and menu entries, sentence case for everything else.
-- The interface is in English only, also the names of languages.
+- English, and Korean when the Mac or its setting for Overgloss is in Korean, also for the names of languages. In Korean: 하세요 and 합니다, no 당신, short nouns on buttons, and the names macOS uses (손쉬운 사용, 키체인 접근).
 
 ## Accessibility
 

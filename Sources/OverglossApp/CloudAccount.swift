@@ -111,7 +111,7 @@ final class CloudAccount {
             try await holder.remove()
             problem = nil
         } catch {
-            problem = "The key couldn’t be removed from your keychain. Open Keychain Access and delete “Overgloss: Claude API key”."
+            problem = tr("The key couldn’t be removed from your keychain. Open Keychain Access and delete “Overgloss: Claude API key”.")
         }
         check = .idle
     }

@@ -380,7 +380,7 @@ What users of similar apps ask for most, from a look at the market in December 2
 
 1. Translate the last area again, with one shortcut (F22).
 2. Shortcuts to start, pause and stop the live area (F23).
-3. The interface in Korean.
+3. The interface in Korean (F24). The first draft of the texts is by an AI, and says so in the release notes until a person has read them.
 
 **Done when** all three work on the hosted Mac, and a Korean speaker has read every Korean text.
 

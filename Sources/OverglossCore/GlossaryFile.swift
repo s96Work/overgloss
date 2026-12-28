@@ -15,9 +15,9 @@ public enum GlossaryFile {
 
         public var userMessage: String {
             switch self {
-            case .notText: "Overgloss can’t read this file. In your spreadsheet app, save the list as “CSV UTF-8” or as Unicode text, then import that."
-            case .tooLarge: "This file is too large for a glossary."
-            case .noEntries: "No entries found. Put the term in the first column and its translation in the second."
+            case .notText: tr("Overgloss can’t read this file. In your spreadsheet app, save the list as “CSV UTF-8” or as Unicode text, then import that.")
+            case .tooLarge: tr("This file is too large for a glossary.")
+            case .noEntries: tr("No entries found. Put the term in the first column and its translation in the second.")
             }
         }
     }

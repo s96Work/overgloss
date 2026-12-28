@@ -36,6 +36,8 @@ cp "$products/OverglossHelper" "$helper/Contents/MacOS/OverglossHelper"
 cp Resources/Helper-Info.plist "$helper/Contents/Info.plist"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns LICENSE "$app/Contents/Resources/"
+# They tell macOS which languages the app speaks. Its texts are in the code.
+cp -R Resources/en.lproj Resources/ko.lproj "$app/Contents/Resources/"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 {
   printf 'llama.cpp and ggml, https://github.com/ggml-org/llama.cpp\n\n'

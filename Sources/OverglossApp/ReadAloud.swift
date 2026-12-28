@@ -52,20 +52,20 @@ struct ReadAloudMenu: View {
     var body: some View {
         if speech.isReading {
             Button { speech.stop() } label: { Image(systemName: "stop.fill") }
-                .help("Stop reading (Esc)")
-                .accessibilityLabel("Stop reading")
+                .help(tr("Stop reading (Esc)"))
+                .accessibilityLabel(tr("Stop reading"))
         } else {
             Menu {
-                Button("Read Translation Aloud") { read(false) }.keyboardShortcut("r")
-                Button("Read Original Aloud") { read(true) }.keyboardShortcut("r", modifiers: [.command, .shift])
+                Button(tr("Read Translation Aloud")) { read(false) }.keyboardShortcut("r")
+                Button(tr("Read Original Aloud")) { read(true) }.keyboardShortcut("r", modifiers: [.command, .shift])
             } label: {
-                Label("Read aloud", systemImage: "speaker.wave.2").labelStyle(.iconOnly)
+                Label(tr("Read aloud"), systemImage: "speaker.wave.2").labelStyle(.iconOnly)
             } primaryAction: {
                 read(false)
             }
             .fixedSize()
-            .help("Read the translation aloud (⌘R)")
-            .accessibilityLabel("Read aloud")
+            .help(tr("Read the translation aloud (⌘R)"))
+            .accessibilityLabel(tr("Read aloud"))
         }
     }
 }

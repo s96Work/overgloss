@@ -14,7 +14,7 @@ public struct ChatFormat: Sendable, Equatable {
 public struct AIModel: Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
-    public let summary: String
+    public var summary: String { describe() }
     /// At one exact revision.
     public let address: URL
     public let bytes: Int64
@@ -24,6 +24,8 @@ public struct AIModel: Sendable, Equatable, Identifiable {
     public let minimumMemory: Int
     let format: ChatFormat
     let sampling: Sampling
+    /// In the language of the app, whenever it is asked for.
+    let describe: @Sendable () -> String
 
     public var fileName: String { address.lastPathComponent }
     public static func == (left: AIModel, right: AIModel) -> Bool { left.id == right.id }
@@ -31,29 +33,29 @@ public struct AIModel: Sendable, Equatable, Identifiable {
 
 public enum ModelCatalog {
     public static let small = AIModel(
-        id: "hy-mt3-1.8b-q8@0296962", name: "Hy-MT3 1.8B", summary: "Small and fast, less accurate",
+        id: "hy-mt3-1.8b-q8@0296962", name: "Hy-MT3 1.8B",
         address: address("Hy-MT3-1.8B-GGUF", "02969629feae5b30a9c084179517a5de188f8862", "Hy-MT3-1.8B-Q8_0.gguf"),
         bytes: 1_908_528_448, sha256: "03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8",
         licence: "Apache 2.0", minimumMemory: 8,
         format: ChatFormat(before: "<｜hy_begin▁of▁sentence｜><｜hy_User｜>", after: "<｜hy_Assistant｜>"),
-        sampling: common)
+        sampling: common, describe: { tr("Small and fast, less accurate") })
 
     public static let medium = AIModel(
-        id: "hy-mt3-7b-q4@4447cb3", name: "Hy-MT3 7B", summary: "Much more accurate, slower",
+        id: "hy-mt3-7b-q4@4447cb3", name: "Hy-MT3 7B",
         address: address("Hy-MT3-7B-GGUF", "4447cb3fa166b0a9b7219fe942a7fa979ac46423", "Hy-MT3-7B-Q4_K_M.gguf"),
         bytes: 5_145_531_232, sha256: "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
         licence: "Apache 2.0", minimumMemory: 16,
-        format: ChatFormat(before: "<|startoftext|>", after: "<|extra_0|>"), sampling: common)
+        format: ChatFormat(before: "<|startoftext|>", after: "<|extra_0|>"), sampling: common, describe: { tr("Much more accurate, slower") })
 
     public static let large = AIModel(
-        id: "hy-mt3-30b-q4@f42e858", name: "Hy-MT3 30B", summary: "The largest, for Macs with a lot of memory",
+        id: "hy-mt3-30b-q4@f42e858", name: "Hy-MT3 30B",
         address: address("Hy-MT3-30B-A3B-GGUF", "f42e8581c94e4d1b2259d6171fa199a7fae56edd", "Hy-MT3-30B-A3B-Q4_K_M.gguf"),
         bytes: 19_502_694_048, sha256: "6e301af0e6d374ff16953dd61665c53e2993ef0b439e2d5ee28f1b6f6570bfea",
         licence: "Apache 2.0", minimumMemory: 32,
         format: ChatFormat(
             before: "<｜hy_begin▁of▁sentence｜><｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>",
             after: "<｜hy_Assistant｜><think></think>"),
-        sampling: Sampling(temperature: 0.7, topP: 1, topK: 0, repeatPenalty: 1, seed: 1))
+        sampling: Sampling(temperature: 0.7, topP: 1, topK: 0, repeatPenalty: 1, seed: 1), describe: { tr("The largest, for Macs with a lot of memory") })
 
     /// Smallest first.
     public static let all = [small, medium, large]

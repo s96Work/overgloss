@@ -11,7 +11,7 @@ struct LanguagePair: Hashable, Identifiable {
     let source: LanguageTag
     let target: LanguageTag
     var id: Self { self }
-    var title: String { "\(source.displayName()) to \(target.displayName())" }
+    var title: String { tr("\(source.displayName()) to \(target.displayName())") }
 }
 
 /// What the whole app shares: settings, permission, languages and the services behind them.
@@ -254,13 +254,13 @@ final class AppModel {
         let duplicates = settings.duplicateShortcuts
         for action in ShortcutAction.allCases {
             guard !duplicates.contains(action) else {
-                shortcutProblems[action] = "Another action uses the same shortcut."
+                shortcutProblems[action] = tr("Another action uses the same shortcut.")
                 continue
             }
             do {
                 try HotKeyCenter.shared.set(settings[action], slot: action.rawValue) { [weak self] in self?.perform(action) }
             } catch {
-                shortcutProblems[action] = "Another app already uses this shortcut. Choose a different one."
+                shortcutProblems[action] = tr("Another app already uses this shortcut. Choose a different one.")
             }
         }
     }

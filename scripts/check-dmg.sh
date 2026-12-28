@@ -65,6 +65,12 @@ for text in llama.cpp Hy-MT3 "Apache License" Tesseract Leptonica; do
   grep -qF "$text" "$app/Contents/Resources/ThirdParty.txt" || wrong "ThirdParty.txt says nothing about $text"
 done
 
+# macOS hands the app the user's language. This is what it does for a Mac in Korean, in French and in English.
+for want in "ko-KR ko" "fr-FR en" "en-GB en"; do
+  got="$("$app/Contents/MacOS/Overgloss" --self-test -AppleLanguages "(${want% *})" | sed -n 's/^interface: //p')" || true
+  if [ "$got" = "${want#* }" ]; then fine "on a Mac in ${want% *} the app speaks $got"; else wrong "on a Mac in ${want% *} the app speaks ${got:-nothing}"; fi
+done
+
 if "$app/Contents/MacOS/Overgloss" --self-test; then fine "the copy from the image passes its self-test"; else wrong "the self-test"; fi
 
 [ $failed = 0 ] && echo "The disk image is good."

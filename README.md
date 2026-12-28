@@ -85,7 +85,7 @@ The setup guide opens the first time. It explains the Screen Recording permissio
 - Numbers in Beta languages can be read wrong. Check them.
 - A live area can miss short subtitles, and there is one at a time.
 - Protected films are black for every app, so they can't be translated.
-- The app itself speaks English only.
+- The app itself speaks English and Korean only.
 - Not tried yet: a Retina display, two displays, battery use, VoiceOver with a person. The [list for your Mac](docs/12-check-on-your-mac.md) has all of it.
 
 ## Work on it

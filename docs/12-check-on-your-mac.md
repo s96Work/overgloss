@@ -28,6 +28,7 @@ Overgloss 0.9.0 was built and tested on GitHub's hosted Macs. 0.9.1 was also use
 | 11 | Hold `⌥`, use the side panel (`⌘F`), copy (`⌘C`), and close with `Esc`, a click and scrolling | As in the [UI guide](10-ui-ux.md#keyboard) | Keys that do nothing, or that another app takes |
 | 12 | Type Korean or Japanese with an input method into the search field of the side panel | `Esc` and `↓` belong to the input method while a word is being composed | What happened instead |
 | 13 | Read a translation aloud with `⌘R`, in Korean and in English. Also after downloading a better voice in System Settings | You hear it, and `Esc` stops it | A language without a voice |
+| 36 | Set Overgloss to Korean in System Settings, *General*, *Language & Region*, *Applications*, and open it again. A Korean speaker goes through setup, menu and settings | Everything is Korean, natural, and nothing is cut off | Each text that sounds wrong, and what it should be |
 
 ## Part 3: the local AI
 

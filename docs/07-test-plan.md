@@ -236,6 +236,13 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 158. Every action has its own shortcut, which can be changed, removed and saved. Of two actions with the same one, the later doesn't get it.
 159. After an update, a new action never takes a shortcut that the user already chose for something else.
 160. The last area is the same place again, on every display it touched. When one of them went or changed, nothing is captured.
+161. The app speaks the first of the Mac's languages that it knows, and English when it knows none.
+162. Values go where the text wants them, also in another order, and a value with `{1}` in it changes nothing.
+163. Korean particles follow the sound before them: 한국어를, 파일을, 서울로. After a Latin word both are written, as is usual: Safari을(를).
+164. Every text in the source code has a Korean one with the same values, and no Korean one is left over.
+165. No text of the interface is written without `tr`.
+166. Names of languages, sizes and errors are Korean too. What goes to an engine or into a problem report stays the same.
+167. Every window, the menu and the toolbar in Korean, as pictures (Mac). `scripts/check-dmg.sh` starts the finished app as on a Mac in Korean, French and English, and asks which language it speaks.
 
 ```swift
 @Test func applePackMissingIsOfferedEvenWhenLocalAIIsReady() async {

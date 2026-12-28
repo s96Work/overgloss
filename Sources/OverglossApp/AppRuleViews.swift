@@ -9,7 +9,7 @@ enum AppNames {
     static func name(of app: String) -> String {
         guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else {
             // On the list from the start, so it needs a name also where it isn't installed.
-            return app == "com.apple.MobileSMS" ? "Messages" : app
+            return app == "com.apple.MobileSMS" ? tr("Messages") : app
         }
         let name = FileManager.default.displayName(atPath: place.path)
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
@@ -23,8 +23,8 @@ enum AppNames {
 extension DisplayStyle {
     var title: String {
         switch self {
-        case .inPlace: "On top of the text"
-        case .sidePanel: "In a side panel"
+        case .inPlace: tr("On top of the text")
+        case .sidePanel: tr("In a side panel")
         }
     }
 }
@@ -32,8 +32,8 @@ extension DisplayStyle {
 extension AppRule {
     /// For example "Never translated", or "Always Japanese, in a side panel".
     var summary: String {
-        if isNeverTranslated { return "Never translated" }
-        let parts = [source.map { "Always \($0.displayName())" }, style?.title, isKeptOutOfHistory ? "Not in the history" : nil]
+        if isNeverTranslated { return tr("Never translated") }
+        let parts = [source.map { tr("Always \($0.displayName())") }, style?.title, isKeptOutOfHistory ? tr("Not in the history") : nil]
             .compactMap(\.self)
         return parts.enumerated().map { index, part in
             index == 0 ? part : "\(part.prefix(1).lowercased())\(part.dropFirst())"
@@ -75,9 +75,9 @@ struct AppRuleMenu: View {
     var body: some View {
         if model.app != nil {
             Menu {
-                Section("Always for \(model.name)") {
-                    Menu("Source Language") {
-                        item("Detect Automatically", model.rule?.source == nil) { $0.source = nil }
+                Section(tr("Always for \(model.name)")) {
+                    Menu(tr("Source Language")) {
+                        item(tr("Detect Automatically"), model.rule?.source == nil) { $0.source = nil }
                         Divider()
                         ForEach(languages, id: \.self) { language in
                             item(language.displayName(), model.rule?.source?.isSameLanguage(as: language) == true) {
@@ -85,34 +85,34 @@ struct AppRuleMenu: View {
                             }
                         }
                     }
-                    Menu("Show Translations") {
-                        item("As in Settings", model.rule?.style == nil) { $0.style = nil }
+                    Menu(tr("Show Translations")) {
+                        item(tr("As in Settings"), model.rule?.style == nil) { $0.style = nil }
                         Divider()
                         ForEach(DisplayStyle.allCases, id: \.self) { style in
                             item(style.title, model.rule?.style == style) { $0.style = style }
                         }
                     }
                     if model.isHistoryOn || model.rule?.isKeptOutOfHistory == true {
-                        item("Keep Out of History", model.rule?.isKeptOutOfHistory == true) { $0.isKeptOutOfHistory.toggle() }
+                        item(tr("Keep Out of History"), model.rule?.isKeptOutOfHistory == true) { $0.isKeptOutOfHistory.toggle() }
                     }
                     if model.isCloudOn, let app = model.app {
                         if CloudGuard.isPasswordManager(app) {
-                            Text("Never Sent to the Cloud")
+                            Text(tr("Never Sent to the Cloud"))
                         } else {
                             Button { model.setNeverSent(app, !model.isNeverSent) } label: {
-                                if model.isNeverSent { Label("Never Send to the Cloud", systemImage: "checkmark") } else { Text("Never Send to the Cloud") }
+                                if model.isNeverSent { Label(tr("Never Send to the Cloud"), systemImage: "checkmark") } else { Text(tr("Never Send to the Cloud")) }
                             }
                         }
                     }
                     Divider()
-                    Button("Never Translate This App") { model.set { $0.isNeverTranslated = true } }
+                    Button(tr("Never Translate This App")) { model.set { $0.isNeverTranslated = true } }
                 }
             } label: {
-                Label("Always for this app", systemImage: "macwindow").labelStyle(.iconOnly)
+                Label(tr("Always for this app"), systemImage: "macwindow").labelStyle(.iconOnly)
             }
             .fixedSize()
-            .help("Always for \(model.name)")
-            .accessibilityLabel("Always for \(model.name)")
+            .help(tr("Always for \(model.name)"))
+            .accessibilityLabel(tr("Always for \(model.name)"))
         }
     }
 
@@ -131,21 +131,21 @@ struct OverlaySettings: View {
         @Bindable var model = model
         Form {
             Section {
-                Picker("Show translations", selection: $model.settings.displayStyle) {
+                Picker(tr("Show translations"), selection: $model.settings.displayStyle) {
                     ForEach(DisplayStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
             } footer: {
-                Text("Hold Option to see the original. The side panel also opens when a translation has no room on the screen.")
+                Text(tr("Hold Option to see the original. The side panel also opens when a translation has no room on the screen."))
                     .foregroundStyle(.secondary)
             }
             Section {
                 if model.settings.appRules.isEmpty {
-                    Text("None yet. Translate something in an app, then use the window button in the toolbar.")
+                    Text(tr("None yet. Translate something in an app, then use the window button in the toolbar."))
                         .foregroundStyle(.secondary)
                 }
                 ForEach(model.settings.appRules) { rule in row(rule) }
             } header: {
-                Text("Always for one app")
+                Text(tr("Always for one app"))
             }
         }
         .formStyle(.grouped)
@@ -169,8 +169,8 @@ struct OverlaySettings: View {
             }
             .accessibilityElement(children: .combine)
             Spacer()
-            Button("Remove") { model.settings.appRules.removeAll { $0.app == rule.app } }
-                .accessibilityLabel("Remove the rule for \(name)")
+            Button(tr("Remove")) { model.settings.appRules.removeAll { $0.app == rule.app } }
+                .accessibilityLabel(tr("Remove the rule for \(name)"))
         }
     }
 }

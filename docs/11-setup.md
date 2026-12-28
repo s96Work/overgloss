@@ -106,6 +106,8 @@ The setup guide opens by itself. *Setup Guide…* in the menu opens it again.
 
 macOS asks from time to time whether Overgloss may keep the permission. That is normal.
 
+**The app's own language** is English, or Korean if that comes first on your Mac. To choose it for Overgloss alone: **System Settings**, **General**, **Language & Region**, **Applications** [T].
+
 **Without the permission** you can still finish the guide and try the sample. *Pick a Window…* in the menu then uses Apple's own window picker [T].
 
 ## Languages

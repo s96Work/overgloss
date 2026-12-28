@@ -105,12 +105,12 @@ final class LiveModel {
         let problem = stopped ?? (isPaused ? nil : snapshot?.problem)
         if let snapshot, let source = snapshot.sources.first { languages = (source, snapshot.target) }
         let title =
-            if stopped != nil { "Live area stopped" } else if isPaused { "Live area paused" } else if let languages {
-                "Live: \(languages.source.displayName()) to \(languages.target.displayName())"
-            } else if problem != nil { "Live area" } else if let blocks = snapshot?.blocks, !blocks.isEmpty {
-                blocks.contains { $0.status == .waiting } ? "Live: translating…" : "Live: nothing to translate"
+            if stopped != nil { tr("Live area stopped") } else if isPaused { tr("Live area paused") } else if let languages {
+                tr("Live: \(languages.source.displayName()) to \(languages.target.displayName())")
+            } else if problem != nil { tr("Live area") } else if let blocks = snapshot?.blocks, !blocks.isEmpty {
+                blocks.contains { $0.status == .waiting } ? tr("Live: translating…") : tr("Live: nothing to translate")
             } else {
-                "Live: waiting for text"
+                tr("Live: waiting for text")
             }
         // Setting the same value again would still draw the badge again.
         if title != self.title { self.title = title }
@@ -134,11 +134,11 @@ struct LiveBadge: View {
                 Text(model.title).fontWeight(.medium)
                 Spacer(minLength: 4)
                 Button { perform(.pause) } label: { Image(systemName: model.isPaused ? "play.fill" : "pause.fill") }
-                    .help(model.isPaused ? "Resume" : "Pause")
-                    .accessibilityLabel(model.isPaused ? "Resume live area" : "Pause live area")
+                    .help(model.isPaused ? tr("Resume") : tr("Pause"))
+                    .accessibilityLabel(model.isPaused ? tr("Resume live area") : tr("Pause live area"))
                 Button { perform(.stop) } label: { Image(systemName: "xmark") }
-                    .help("Stop")
-                    .accessibilityLabel("Stop live area")
+                    .help(tr("Stop"))
+                    .accessibilityLabel(tr("Stop live area"))
             }
             if let problem = model.problem {
                 HStack(spacing: 8) {
@@ -158,7 +158,7 @@ struct LiveBadge: View {
         .floating(RoundedRectangle(cornerRadius: 10), isPlain: true)
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Live area")
+        .accessibilityLabel(tr("Live area"))
     }
 
     /// The other actions need a menu, which the menu bar has, or are about the cloud, which live mode never uses.

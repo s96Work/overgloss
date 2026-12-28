@@ -37,7 +37,7 @@ struct ShortcutField: NSViewRepresentable {
             setButtonType(.momentaryPushIn)
             target = self
             action = #selector(start)
-            toolTip = "Click, then press the new shortcut. Delete removes it, Esc keeps the old one."
+            toolTip = tr("Click, then press the new shortcut. Delete removes it, Esc keeps the old one.")
         }
 
         @available(*, unavailable)
@@ -50,7 +50,7 @@ struct ShortcutField: NSViewRepresentable {
         }
 
         func refresh() {
-            title = isRecording ? "Press keys…" : shortcut?.displayText ?? "None"
+            title = isRecording ? tr("Press keys…") : shortcut?.displayText ?? tr("None")
             setAccessibilityLabel(name)
             setAccessibilityValue(title)
         }
@@ -123,12 +123,12 @@ extension ShortcutAction {
 
     var title: String {
         switch self {
-        case .area: "Translate an area"
-        case .lastArea: "Translate the last area again"
-        case .display: "Translate the display"
-        case .window: "Translate the front window"
-        case .live: "Start or pause a live area"
-        case .stopLive: "Stop the live area"
+        case .area: tr("Translate an area")
+        case .lastArea: tr("Translate the last area again")
+        case .display: tr("Translate the display")
+        case .window: tr("Translate the front window")
+        case .live: tr("Start or pause a live area")
+        case .stopLive: tr("Stop the live area")
         }
     }
 }

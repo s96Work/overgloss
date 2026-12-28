@@ -42,6 +42,7 @@ All of them are built, and in 0.9.0. The priorities are the ones from planning. 
 | F21 | Read aloud, with the voices on the Mac | Could | 6 |
 | F22 | Translate the last area again, without dragging | Should | 7 |
 | F23 | Shortcuts to start, pause and stop the live area | Should | 7 |
+| F24 | The interface in Korean | Should | 7 |
 
 ### Not doing
 

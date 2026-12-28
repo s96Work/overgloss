@@ -23,7 +23,7 @@ final class AppWindows {
         } else if model.settings.setupStep == .done {
             model.settings.setupStep = .welcome
         }
-        let window = setup ?? make("Welcome to Overgloss", SetupView(model: model) { [weak self] in
+        let window = setup ?? make(tr("Welcome to Overgloss"), SetupView(model: model) { [weak self] in
             self?.setup?.close()
         })
         setup = window
@@ -36,7 +36,7 @@ final class AppWindows {
             settings?.close()
             settings = nil
         }
-        let window = settings ?? make("Overgloss Settings", SettingsView(model: model, page: page ?? .general, isReporting: isReporting) { [weak self] in
+        let window = settings ?? make(tr("Overgloss Settings"), SettingsView(model: model, page: page ?? .general, isReporting: isReporting) { [weak self] in
             self?.settings?.close()
             self?.showSetup(at: .welcome)
         })
@@ -46,7 +46,7 @@ final class AppWindows {
 
     func showHistory() {
         let isNew = history == nil
-        let window = history ?? make("History", HistoryView(model: model) { [weak self] in self?.showSettings(.privacy) })
+        let window = history ?? make(tr("History"), HistoryView(model: model) { [weak self] in self?.showSettings(.privacy) })
         if isNew {
             window.styleMask.insert(.resizable)
             window.setContentSize(NSSize(width: 720, height: 460))
@@ -65,13 +65,13 @@ final class AppWindows {
     /// Asks the system to download a pair. `finished` gets false when the user closed the window
     /// or said no.
     func showDownload(_ pair: LanguagePair, finished: @escaping (Bool) -> Void) {
-        showDownload("Download Languages", finished) { DownloadWindowView(pair: pair, finished: $0) }
+        showDownload(tr("Download Languages"), finished) { DownloadWindowView(pair: pair, finished: $0) }
     }
 
     /// The same for the local AI. Its download goes on when the window is closed.
     func showModelDownload(finished: @escaping (Bool) -> Void) {
         let ai = model.ai
-        showDownload("Download the AI Model", finished) {
+        showDownload(tr("Download the AI Model"), finished) {
             ModelDownloadView(ai: ai, model: ai.suggestion ?? ModelCatalog.small, finished: $0)
         }
     }
@@ -79,7 +79,7 @@ final class AppWindows {
     /// The same for the data that reads a language.
     func showReadingDownload(_ entry: ReadingLanguage, finished: @escaping (Bool) -> Void) {
         let reading = model.reading
-        showDownload("Download \(entry.language.displayName())", finished) {
+        showDownload(tr("Download \(entry.language.displayName())"), finished) {
             ReadingDownloadView(reading: reading, entry: entry, finished: $0)
         }
     }

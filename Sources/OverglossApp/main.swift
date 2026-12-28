@@ -1,4 +1,8 @@
 import AppKit
+import OverglossCore
+
+// What macOS chose from the languages of the app: the user's first one, or the one they gave Overgloss in System Settings.
+InterfaceLanguage.use(InterfaceLanguage(preferred: Bundle.main.preferredLocalizations))
 
 if CommandLine.arguments.contains("--self-test") {
     // Reads our own sample picture and exits. Used by the build script and by `make test-mac`.

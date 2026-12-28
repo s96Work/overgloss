@@ -21,14 +21,14 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $page) {
-            Tab("General", systemImage: "gearshape", value: Page.general) { GeneralSettings(model: model, openSetup: openSetup) }
-            Tab("Languages", systemImage: "globe", value: Page.languages) { LanguageSettings(model: model) }
-            Tab("Engines", systemImage: "cpu", value: Page.engines) { EngineSettings(model: model) }
-            Tab("Glossary", systemImage: "character.book.closed", value: Page.glossary) { GlossarySettings(model: model) }
-            Tab("Overlay", systemImage: "text.below.photo", value: Page.overlay) { OverlaySettings(model: model) }
-            Tab("Shortcuts", systemImage: "keyboard", value: Page.shortcuts) { ShortcutSettings(model: model) }
-            Tab("Privacy", systemImage: "lock", value: Page.privacy) { PrivacySettings(model: model) }
-            Tab("About", systemImage: "info.circle", value: Page.about) { AboutSettings(model: model, isReporting: isReporting) }
+            Tab(tr("General"), systemImage: "gearshape", value: Page.general) { GeneralSettings(model: model, openSetup: openSetup) }
+            Tab(tr("Languages"), systemImage: "globe", value: Page.languages) { LanguageSettings(model: model) }
+            Tab(tr("Engines"), systemImage: "cpu", value: Page.engines) { EngineSettings(model: model) }
+            Tab(tr("Glossary"), systemImage: "character.book.closed", value: Page.glossary) { GlossarySettings(model: model) }
+            Tab(tr("Overlay"), systemImage: "text.below.photo", value: Page.overlay) { OverlaySettings(model: model) }
+            Tab(tr("Shortcuts"), systemImage: "keyboard", value: Page.shortcuts) { ShortcutSettings(model: model) }
+            Tab(tr("Privacy"), systemImage: "lock", value: Page.privacy) { PrivacySettings(model: model) }
+            Tab(tr("About"), systemImage: "info.circle", value: Page.about) { AboutSettings(model: model, isReporting: isReporting) }
         }
         .padding(.top, 14)
         .frame(width: 640, height: 480)
@@ -44,26 +44,26 @@ private struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Start at login", isOn: $startsAtLogin)
+                Toggle(tr("Start at login"), isOn: $startsAtLogin)
                     .onChange(of: startsAtLogin) { _, isOn in setLogin(isOn) }
                 if loginProblem {
-                    LabeledContent("macOS didn’t allow this.") {
-                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                    LabeledContent(tr("macOS didn’t allow this.")) {
+                        Button(tr("Open Login Items")) { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
             }
             Section {
-                LabeledContent("Screen Recording") {
+                LabeledContent(tr("Screen Recording")) {
                     if model.isPermitted {
-                        Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label(tr("Allowed"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Button("Open System Settings") {
+                        Button(tr("Open System Settings")) {
                             ScreenPermission.request()
                             ScreenPermission.openSettings()
                         }
                     }
                 }
-                LabeledContent("Setup guide") { Button("Open…", action: openSetup) }
+                LabeledContent(tr("Setup guide")) { Button(tr("Open…"), action: openSetup) }
             }
         }
         .formStyle(.grouped)
@@ -88,8 +88,8 @@ private struct LanguageSettings: View {
     var body: some View {
         Form {
             Section { TargetPicker(model: model) }
-            Section("Languages I read") { ReadsList(model: model) }
-            Section("On this Mac") { NeededDownloads(model: model) }
+            Section(tr("Languages I read")) { ReadsList(model: model) }
+            Section(tr("On this Mac")) { NeededDownloads(model: model) }
         }
         .formStyle(.grouped)
     }
@@ -103,7 +103,7 @@ private struct ShortcutSettings: View {
             Section {
                 ForEach(ShortcutAction.allCases, id: \.self) { ShortcutRow(model: model, action: $0) }
             } footer: {
-                Text("Click a shortcut, then press the new keys. Use Control, Option or Command. Delete removes it.")
+                Text(tr("Click a shortcut, then press the new keys. Use Control, Option or Command. Delete removes it."))
                     .foregroundStyle(.secondary)
             }
         }
@@ -117,20 +117,20 @@ private struct PrivacySettings: View {
 
     var body: some View {
         Form {
-            Section(model.settings.usesCloud ? "What leaves this Mac" : "What stays on this Mac") {
+            Section(model.settings.usesCloud ? tr("What leaves this Mac") : tr("What stays on this Mac")) {
                 if model.settings.usesCloud {
-                    Text("You turned on Claude. The text of every area you translate goes to Anthropic, never the picture. A live area always stays here. So do areas with a password manager, a notification, a widget or an app on your list. You can change this under Engines.")
-                    Text("Reading the text always happens on this Mac.")
+                    Text(tr("You turned on Claude. The text of every area you translate goes to Anthropic, never the picture. A live area always stays here. So do areas with a password manager, a notification, a widget or an app on your list. You can change this under Engines."))
+                    Text(tr("Reading the text always happens on this Mac."))
                 } else {
-                    Text("Everything on your screen, unless you turn on the optional cloud engine under Engines. Text is read by Apple Vision or Tesseract, and translated by Apple Translation or the local AI, all on the device.")
+                    Text(tr("Everything on your screen, unless you turn on the optional cloud engine under Engines. Text is read by Apple Vision or Tesseract, and translated by Apple Translation or the local AI, all on the device."))
                 }
-                Text("Otherwise Overgloss goes online only to download what you asked for: an AI model from huggingface.co, or a reading language from raw.githubusercontent.com. The site sees your internet address and which file you get. macOS downloads Apple’s languages by itself when you ask for them.")
-                Text("Pictures and text are kept in memory only, until you close the translation or stop the live area. The one exception is the history below, if you turn it on. Finished translations are remembered until you quit, so the same text is not translated twice.")
-                Text("Apple may collect the app’s name and the language pair, but never the text.")
+                Text(tr("Otherwise Overgloss goes online only to download what you asked for: an AI model from huggingface.co, or a reading language from raw.githubusercontent.com. The site sees your internet address and which file you get. macOS downloads Apple’s languages by itself when you ask for them."))
+                Text(tr("Pictures and text are kept in memory only, until you close the translation or stop the live area. The one exception is the history below, if you turn it on. Finished translations are remembered until you quit, so the same text is not translated twice."))
+                Text(tr("Apple may collect the app’s name and the language pair, but never the text."))
             }
             Section {
-                LabeledContent("Translations in memory") {
-                    Button(isCleared ? "Forgotten" : "Forget Now") {
+                LabeledContent(tr("Translations in memory")) {
+                    Button(isCleared ? tr("Forgotten") : tr("Forget Now")) {
                         model.clearEverything()
                         isCleared = true
                     }.disabled(isCleared)
@@ -163,16 +163,16 @@ private struct AboutSettings: View {
         Form {
             Section {
                 LabeledContent("Overgloss", value: version)
-                LabeledContent("Licence", value: "MIT")
+                LabeledContent(tr("Licence"), value: "MIT")
                 if let source = URL(string: "https://github.com/s96Work/overgloss") {
-                    LabeledContent("Source code") { Link("github.com/s96Work/overgloss", destination: source) }
+                    LabeledContent(tr("Source code")) { Link("github.com/s96Work/overgloss", destination: source) }
                 }
-                LabeledContent("Third-party licences") { Button("Show…") { isShowingLicences = true } }
+                LabeledContent(tr("Third-party licences")) { Button(tr("Show…")) { isShowingLicences = true } }
             }
             Section {
-                LabeledContent("Report a problem") { Button("Show Report…") { isReporting = true } }
+                LabeledContent(tr("Report a problem")) { Button(tr("Show Report…")) { isReporting = true } }
             } footer: {
-                Text("Shows versions, times, counts and error codes to copy. Never text from your screen, and nothing is sent.")
+                Text(tr("Shows versions, times, counts and error codes to copy. Never text from your screen, and nothing is sent."))
                     .foregroundStyle(.secondary)
             }
         }
@@ -181,14 +181,14 @@ private struct AboutSettings: View {
             ProblemReportView(text: MacInfo.report(version: version, events: model.log.lines).text)
         }
         .sheet(isPresented: $isShowingLicences) {
-            TextSheet(title: "Third-Party Licences", text: licences)
+            TextSheet(title: tr("Third-Party Licences"), text: licences)
         }
     }
 
     private var licences: String {
         let file = Bundle.main.path(forResource: "ThirdParty", ofType: "txt")
         let data = file.flatMap { FileManager.default.contents(atPath: $0) }
-        return data.map { String(decoding: $0, as: UTF8.self) } ?? "Not included in this build."
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? tr("Not included in this build.")
     }
 }
 
@@ -207,8 +207,8 @@ private struct TextSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Copy") {
+                Button(tr("Close")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("Copy")) {
                     LocalPasteboard.copy(text)
                     dismiss()
                 }.keyboardShortcut(.defaultAction)

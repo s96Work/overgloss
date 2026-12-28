@@ -394,6 +394,14 @@ flowchart LR
 - For the local AI, add the code and the name the model knows to `HyLanguages.swift`.
 - Check that its letters have room: `OverlayText.extraRoom` and the test "what is drawn stays inside what was measured".
 
+**A language for the interface**
+
+1. Copy `Korean.swift` in `OverglossCore`, translate the right side of each line, and add the language to `InterfaceLanguage`. `{1}` and `{2}` are values, such as a name; they may change places.
+2. Add its code to `CFBundleLocalizations` in `Resources/Info.plist`, and a folder such as `Resources/ko.lproj`, which `scripts/build-app.sh` copies.
+3. Tests 161 to 167 say what is missing. Test 167 makes pictures of every window; look at them for text that is cut off.
+
+New text in the code is written as `tr("Text with \(value)")`. Without it, or without a Korean line, test 164 or 165 fails.
+
 **A language to read**
 
 - Vision's languages are asked from macOS too.
@@ -563,6 +571,9 @@ From the [spikes](spikes/README.md), run on GitHub's hosted Mac, macOS 26.7.
 | D75 | The last area is a place on the screen, kept only until the app quits | It works like a live area: whatever is there now is translated, also where a window was clicked. Only the place is remembered, never the picture or the text. When one of its displays went or changed, nobody knows what is there, so the selector opens instead of translating the wrong place |
 | D76 | One shortcut starts, pauses and resumes the live area, and a second one stops it | Pausing is what people need most often, for example to see the original. One shortcut for everything would need a long press or a double press, which nobody finds |
 | D77 | After an update, a new action gets its default shortcut only if the user didn't choose those keys for something else | What the user set up must go on working. The new action then has no shortcut until it gets one in Settings |
+| D78 | The texts of the interface are translated by our own table in Core (`tr`, `Korean`), not by macOS's `.strings` files | A Linux test can then check in minutes that every text in the code has a Korean one with the same values, and that none is left over. macOS's lookup would also not work in our tests, where the main bundle isn't the app. The price: a translator edits a Swift file |
+| D79 | The app follows macOS: its first language, or the one chosen for Overgloss in System Settings. There is no switch of our own | People look for it there, and every Mac app does it this way |
+| D80 | Problem reports, logs and the name of the key in the keychain stay English | Whoever reads a report must understand it, and a renamed keychain item would be lost |
 
 ### Changes made for the release
 

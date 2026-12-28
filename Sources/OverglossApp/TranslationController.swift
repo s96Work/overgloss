@@ -316,7 +316,7 @@ final class TranslationController {
         if new?.isNeverTranslated == true {
             overlay.close()
             stop()
-            announce("\(AppNames.name(of: app)) will not be translated. You can change this in Settings.")
+            announce(tr("\(AppNames.name(of: app)) will not be translated. You can change this in Settings."))
         } else if new?.source != old?.source {
             translateAgain(correction: nil)
         } else if new?.style != old?.style {

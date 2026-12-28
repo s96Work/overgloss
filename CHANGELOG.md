@@ -6,6 +6,7 @@ What changed for people who use Overgloss. Newest first. The numbers follow [sem
 
 Not released yet.
 
+- New: the app speaks Korean, on a Mac in Korean or when you choose it for Overgloss in System Settings.
 - New: *Translate Last Area Again* (`⌃⌥R`) translates the same place once more, without dragging. Good for the next page of a comic or the next line of a game.
 - New: shortcuts for the live area. `⌃⌥L` starts it, and then pauses and resumes it. `⌃⌥⇧L` stops it.
 - All shortcuts can be changed in Settings, *Shortcuts*. If you already use one of the new ones for something else, yours stays.

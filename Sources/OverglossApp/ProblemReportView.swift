@@ -14,24 +14,24 @@ struct ProblemReportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Report a Problem").font(.headline)
-            Text("Copy this report and paste it into a new issue on GitHub. Add what you did, what happened, and what you expected. Issues are public, so leave out private text and pictures of it.")
+            Text(tr("Report a Problem")).font(.headline)
+            Text(tr("Copy this report and paste it into a new issue on GitHub. Add what you did, what happened, and what you expected. Issues are public, so leave out private text and pictures of it."))
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 Text(text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(8)
             }
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-            .accessibilityLabel("The report")
-            Text("Versions, times, counts and error codes. No text from your screen. Overgloss sends nothing by itself.")
+            .accessibilityLabel(tr("The report"))
+            Text(tr("Versions, times, counts and error codes. No text from your screen. Overgloss sends nothing by itself."))
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 if let page = URL(string: Self.page) {
-                    Link("New Issue on GitHub", destination: page)
+                    Link(tr("New Issue on GitHub"), destination: page)
                 }
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(isCopied ? "Copied" : "Copy") { isCopied = LocalPasteboard.copy(text) }
+                Button(tr("Close")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(isCopied ? tr("Copied") : tr("Copy")) { isCopied = LocalPasteboard.copy(text) }
                     .keyboardShortcut(.defaultAction)
             }
         }

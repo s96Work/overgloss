@@ -25,12 +25,12 @@ public enum DownloadProblem: Error, Sendable, Equatable {
     public func message(for name: String) -> String {
         switch self {
         case .notEnoughSpace(let needed, let free):
-            "\(name) needs \(ByteText.short(needed)) of free space. You have \(ByteText.short(free))."
-        case .interrupted: "The download was interrupted. Check your connection, then resume."
-        case .damaged: "The downloaded file was damaged and has been deleted. Try again."
-        case .serverRefused: "The download server didn’t send the file. Try again later."
-        case .disk: "The file couldn’t be saved on this Mac."
-        case .inUse: "Another copy of Overgloss is downloading this file."
+            tr("\(name) needs \(ByteText.short(needed)) of free space. You have \(ByteText.short(free)).")
+        case .interrupted: tr("The download was interrupted. Check your connection, then resume.")
+        case .damaged: tr("The downloaded file was damaged and has been deleted. Try again.")
+        case .serverRefused: tr("The download server didn’t send the file. Try again later.")
+        case .disk: tr("The file couldn’t be saved on this Mac.")
+        case .inUse: tr("Another copy of Overgloss is downloading this file.")
         }
     }
 }
@@ -54,13 +54,13 @@ public enum DownloadState: Sendable, Equatable {
     /// One line under the model's name.
     public var text: String {
         switch self {
-        case .notDownloaded: "Not downloaded"
+        case .notDownloaded: tr("Not downloaded")
         case .downloading(let received, let total):
-            "\(Self.percent(received, of: total))%, \(ByteText.short(received)) of \(ByteText.short(total))"
-        case .checking: "Checking the file…"
-        case .paused(let received, let total, _): "Download paused at \(Self.percent(received, of: total))%"
-        case .failed: "Download failed"
-        case .ready: "Ready"
+            tr("\(Self.percent(received, of: total))%, \(ByteText.short(received)) of \(ByteText.short(total))")
+        case .checking: tr("Checking the file…")
+        case .paused(let received, let total, _): tr("Download paused at \(Self.percent(received, of: total))%")
+        case .failed: tr("Download failed")
+        case .ready: tr("Ready")
         }
     }
 

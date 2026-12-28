@@ -53,51 +53,51 @@ public enum OverglossError: Error, Sendable, Equatable {
 
         public var title: String {
             switch self {
-            case .openPermissionSettings: "Open Settings"
-            case .tryAgain: "Try Again"
-            case .changeTarget: "Change Target"
-            case .chooseSource: "Choose Language"
-            case .download, .downloadModel, .downloadReadingData: "Download…"
-            case .openAppRules: "Change"
-            case .useSmallerModel: "Use the Smaller Model"
-            case .addLanguage: "Add a Language"
-            case .translateOnThisMac: "Translate on This Mac"
-            case .openCloudSettings: "Open Settings"
-            case .useCheaperCloudModel: "Use Haiku 5.5"
+            case .openPermissionSettings: tr("Open Settings")
+            case .tryAgain: tr("Try Again")
+            case .changeTarget: tr("Change Target")
+            case .chooseSource: tr("Choose Language")
+            case .download, .downloadModel, .downloadReadingData: tr("Download…")
+            case .openAppRules: tr("Change")
+            case .useSmallerModel: tr("Use the Smaller Model")
+            case .addLanguage: tr("Add a Language")
+            case .translateOnThisMac: tr("Translate on This Mac")
+            case .openCloudSettings: tr("Open Settings")
+            case .useCheaperCloudModel: tr("Use Haiku 5.5")
             }
         }
     }
 
     public var userMessage: String {
         switch self {
-        case .permissionMissing: "Overgloss needs Screen Recording to read this area."
-        case .noWindow: "There’s no open window to translate."
-        case .captureFailed: "The screen couldn’t be captured."
-        case .protectedContent: "This content is protected and can’t be captured."
-        case .noText: "No text found here."
-        case .nothingToTranslate: "There’s nothing to translate here."
-        case .readingFailed: "Overgloss couldn’t read this area."
-        case .alreadyInTarget(let language): "This is already in \(language.displayName())."
-        case .unknownSource: "Overgloss couldn’t tell which language this is."
+        case .permissionMissing: tr("Overgloss needs Screen Recording to read this area.")
+        case .noWindow: tr("There’s no open window to translate.")
+        case .captureFailed: tr("The screen couldn’t be captured.")
+        case .protectedContent: tr("This content is protected and can’t be captured.")
+        case .noText: tr("No text found here.")
+        case .nothingToTranslate: tr("There’s nothing to translate here.")
+        case .readingFailed: tr("Overgloss couldn’t read this area.")
+        case .alreadyInTarget(let language): tr("This is already in \(language.displayName()).")
+        case .unknownSource: tr("Overgloss couldn’t tell which language this is.")
         case .unsupportedPair(let from, let to):
             if let from {
-                "\(from.displayName()) can’t be translated into \(to.displayName()) yet."
+                tr("\(from.displayName()) can’t be translated into \(to.displayName()) yet.")
             } else {
-                "This text can’t be translated into \(to.displayName()) yet."
+                tr("This text can’t be translated into \(to.displayName()) yet.")
             }
         case .pairNotDownloaded(let from, let to):
-            "\(from.displayName()) to \(to.displayName()) isn’t downloaded yet."
-        case .appExcluded: "You chose never to translate this app."
+            tr("\(from.displayName()) to \(to.displayName()) isn’t downloaded yet.")
+        case .appExcluded: tr("You chose never to translate this app.")
         case .aiModelMissing(let from, let to, let bytes):
-            "\(from.map { "\($0.displayName()) to \(to.displayName())" } ?? to.displayName()) needs the AI model (\(ByteText.short(bytes)))."
+            tr("\(from.map { tr("\($0.displayName()) to \(to.displayName())") } ?? to.displayName()) needs the AI model (\(ByteText.short(bytes))).")
         case .lowMemory(let canUseSmallerModel):
-            canUseSmallerModel ? "Not enough free memory for this AI model." : "Not enough free memory. Close some apps and try again."
+            canUseSmallerModel ? tr("Not enough free memory for this AI model.") : tr("Not enough free memory. Close some apps and try again.")
         case .readingDataMissing(let language, let bytes):
-            "To read \(language.displayName()), Overgloss needs a small download (\(ByteText.short(bytes)))."
-        case .unreadText: "This text is in a language Overgloss isn’t set up to read."
-        case .engineFailed: "The translation failed."
-        case .badResponse: "The translation came back damaged, so the original is shown."
-        case .cancelled: "Cancelled."
+            tr("To read \(language.displayName()), Overgloss needs a small download (\(ByteText.short(bytes))).")
+        case .unreadText: tr("This text is in a language Overgloss isn’t set up to read.")
+        case .engineFailed: tr("The translation failed.")
+        case .badResponse: tr("The translation came back damaged, so the original is shown.")
+        case .cancelled: tr("Cancelled.")
         case .cloud(let problem): problem.userMessage
         }
     }

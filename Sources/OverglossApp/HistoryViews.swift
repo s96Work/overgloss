@@ -3,7 +3,7 @@ import OverglossMac
 import SwiftUI
 
 extension HistoryPolicy {
-    static func title(_ days: Int) -> String { days == 1 ? "1 day" : "\(days) days" }
+    static func title(_ days: Int) -> String { days == 1 ? tr("1 day") : tr("\(days) days") }
 }
 
 /// The part of the privacy settings about the history.
@@ -15,37 +15,37 @@ struct HistorySettings: View {
     var body: some View {
         @Bindable var model = model
         Section {
-            Toggle("Keep a history of translations", isOn: Binding { model.settings.history.isOn } set: { isOn in
+            Toggle(tr("Keep a history of translations"), isOn: Binding { model.settings.history.isOn } set: { isOn in
                 model.settings.history.isOn = isOn
                 asksAboutOld = !isOn && model.history.hasEntries
             })
             // On the switch, not on the section: that would ask once for each row.
-            .confirmationDialog("Delete the saved history too?", isPresented: $asksAboutOld) {
-                Button("Delete All", role: .destructive) { model.history.deleteAll() }
-                Button("Keep Until It Expires", role: .cancel) {}
+            .confirmationDialog(tr("Delete the saved history too?"), isPresented: $asksAboutOld) {
+                Button(tr("Delete All"), role: .destructive) { model.history.deleteAll() }
+                Button(tr("Keep Until It Expires"), role: .cancel) {}
             } message: {
-                Text("Nothing new is saved from now on. What is there is deleted after \(HistoryPolicy.title(model.settings.history.days)), or now.")
+                Text(tr("Nothing new is saved from now on. What is there is deleted after \(HistoryPolicy.title(model.settings.history.days)), or now."))
             }
-            Picker("Delete entries after", selection: $model.settings.history.days) {
+            Picker(tr("Delete entries after"), selection: $model.settings.history.days) {
                 ForEach(HistoryPolicy.choices, id: \.self) { Text(HistoryPolicy.title($0)).tag($0) }
             }
             .disabled(!model.settings.history.isOn && !model.history.hasEntries)
             if model.settings.history.isOn || model.history.hasEntries {
                 HStack {
-                    Button("Show History…") { model.showHistory() }
+                    Button(tr("Show History…")) { model.showHistory() }
                     Spacer()
-                    Button("Delete All…", role: .destructive) { asksAboutAll = true }
+                    Button(tr("Delete All…"), role: .destructive) { asksAboutAll = true }
                         .disabled(!model.history.hasEntries)
                         .confirmDeletingHistory($asksAboutAll, model.history)
                 }
             }
             if model.history.hasProblem {
-                Text("The history couldn’t be changed. Check that the disk isn’t full, then try again.").foregroundStyle(.red)
+                Text(tr("The history couldn’t be changed. Check that the disk isn’t full, then try again.")).foregroundStyle(.red)
             }
         } header: {
-            Text("History")
+            Text(tr("History"))
         } footer: {
-            Text("Off unless you turn it on. It saves the text and translation of everything you translate, in a file that only your user account can open. The file isn’t encrypted. Overgloss can’t recognise passwords or private messages, so they are saved too. Pictures and live areas are never saved. To leave out an app, use the window button in the toolbar.")
+            Text(tr("Off unless you turn it on. It saves the text and translation of everything you translate, in a file that only your user account can open. The file isn’t encrypted. Overgloss can’t recognise passwords or private messages, so they are saved too. Pictures and live areas are never saved. To leave out an app, use the window button in the toolbar."))
                 .foregroundStyle(.secondary)
         }
     }
@@ -53,11 +53,11 @@ struct HistorySettings: View {
 
 extension View {
     fileprivate func confirmDeletingHistory(_ isPresented: Binding<Bool>, _ history: HistoryModel) -> some View {
-        confirmationDialog("Delete the whole history?", isPresented: isPresented) {
-            Button("Delete All", role: .destructive) { history.deleteAll() }
-            Button("Cancel", role: .cancel) {}
+        confirmationDialog(tr("Delete the whole history?"), isPresented: isPresented) {
+            Button(tr("Delete All"), role: .destructive) { history.deleteAll() }
+            Button(tr("Cancel"), role: .cancel) {}
         } message: {
-            Text("You can’t undo this.")
+            Text(tr("You can’t undo this."))
         }
     }
 }
@@ -74,11 +74,11 @@ struct HistoryView: View {
         @Bindable var history = model.history
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                TextField("Search", text: $history.query, prompt: Text("Search"))
+                TextField(tr("Search"), text: $history.query, prompt: Text(tr("Search")))
                     .textFieldStyle(.roundedBorder)
                     .focused($focus, equals: .search)
-                    .accessibilityLabel("Search the history")
-                Button("Delete All…") { asksAboutAll = true }.disabled(history.entries.isEmpty)
+                    .accessibilityLabel(tr("Search the history"))
+                Button(tr("Delete All…")) { asksAboutAll = true }.disabled(history.entries.isEmpty)
             }
             .padding(12)
             Divider()
@@ -93,13 +93,13 @@ struct HistoryView: View {
             }
             if history.hasProblem {
                 Divider()
-                Text("The history couldn’t be changed. Check that the disk isn’t full, then try again.").foregroundStyle(.red).padding(8)
+                Text(tr("The history couldn’t be changed. Check that the disk isn’t full, then try again.")).foregroundStyle(.red).padding(8)
             }
         }
         .frame(minWidth: 560, idealWidth: 720, minHeight: 320, idealHeight: 460)
         .confirmDeletingHistory($asksAboutAll, model.history)
         .background {
-            Button("Search") { focus = .search }.keyboardShortcut("f").hidden()
+            Button(tr("Search")) { focus = .search }.keyboardShortcut("f").hidden()
         }
     }
 
@@ -108,21 +108,21 @@ struct HistoryView: View {
         return List(history.visible, selection: $history.selection) { entry in
             HistoryRow(entry: entry)
                 .contextMenu {
-                    Button("Copy Translation") { LocalPasteboard.copy(entry.translatedText) }
-                    Button("Copy Original") { LocalPasteboard.copy(entry.originalText) }
+                    Button(tr("Copy Translation")) { LocalPasteboard.copy(entry.translatedText) }
+                    Button(tr("Copy Original")) { LocalPasteboard.copy(entry.originalText) }
                     Divider()
-                    Button("Delete", role: .destructive) { history.delete([entry.id]) }
+                    Button(tr("Delete"), role: .destructive) { history.delete([entry.id]) }
                 }
         }
         .focused($focus, equals: .rows)
         .onDeleteCommand { history.delete(Set(history.chosen.map(\.id))) }
-        .accessibilityLabel("Saved translations")
+        .accessibilityLabel(tr("Saved translations"))
     }
 
     @ViewBuilder private var detail: some View {
         let chosen = model.history.chosen
         if chosen.isEmpty {
-            Text("Choose an entry to read it.").foregroundStyle(.secondary)
+            Text(tr("Choose an entry to read it.")).foregroundStyle(.secondary)
         } else {
             VStack(spacing: 0) {
                 ScrollView {
@@ -147,10 +147,10 @@ struct HistoryView: View {
                 }
                 Divider()
                 HStack {
-                    Button("Delete", role: .destructive) { model.history.delete(Set(chosen.map(\.id))) }
+                    Button(tr("Delete"), role: .destructive) { model.history.delete(Set(chosen.map(\.id))) }
                     Spacer()
-                    Button("Copy Original") { copy(chosen.map(\.originalText)) }.keyboardShortcut("c", modifiers: [.command, .shift])
-                    Button("Copy Translation") { copy(chosen.map(\.translatedText)) }
+                    Button(tr("Copy Original")) { copy(chosen.map(\.originalText)) }.keyboardShortcut("c", modifiers: [.command, .shift])
+                    Button(tr("Copy Translation")) { copy(chosen.map(\.translatedText)) }
                         // In the search field, ⌘C belongs to the marked text.
                         .keyboardShortcut(focus == .search ? nil : KeyboardShortcut("c"))
                 }
@@ -161,18 +161,18 @@ struct HistoryView: View {
 
     private func copy(_ texts: [String]) {
         LocalPasteboard.copy(texts.joined(separator: "\n"))
-        announce("Copied")
+        announce(tr("Copied"))
     }
 
     private var empty: some View {
         VStack(spacing: 10) {
             if !model.history.query.isEmpty {
-                Text("No matches.")
+                Text(tr("No matches."))
             } else if model.settings.history.isOn {
-                Text("Nothing here yet. What you translate from now on appears here.")
+                Text(tr("Nothing here yet. What you translate from now on appears here."))
             } else {
-                Text("The history is off. Nothing you translate is saved.")
-                Button("Open Settings…", action: openSettings)
+                Text(tr("The history is off. Nothing you translate is saved."))
+                Button(tr("Open Settings…"), action: openSettings)
             }
         }
         .foregroundStyle(.secondary)
@@ -187,7 +187,7 @@ private struct HistoryRow: View {
 
     private var languages: String {
         let target = entry.target.displayName()
-        return entry.source.map { "\($0.displayName()) to \(target)" } ?? target
+        return entry.source.map { tr("\($0.displayName()) to \(target)") } ?? target
     }
 
     var body: some View {
