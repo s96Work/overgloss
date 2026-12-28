@@ -99,7 +99,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     /// Something that has a global shortcut, and shows it.
     private func entry(_ title: String, _ action: ShortcutAction) -> NSMenuItem {
-        let item = entry(title, #selector(perform(_:)))
+        let item = entry(title, #selector(performShortcut(_:)))
         item.representedObject = action
         if let shortcut = model.settings[action], !model.settings.duplicateShortcuts.contains(action) {
             item.keyEquivalent = shortcut.menuKey
@@ -142,7 +142,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func perform(_ sender: NSMenuItem) {
+    // Not `perform`: every NSObject has one, and `#selector` couldn't tell them apart.
+    @objc private func performShortcut(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? ShortcutAction else { return }
         actions.perform(action)
     }

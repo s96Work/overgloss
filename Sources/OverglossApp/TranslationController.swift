@@ -85,7 +85,10 @@ final class TranslationController {
             case .display(let id):
                 await run(shots.filter { $0.placement.display.id == id }, isWholeDisplay: true)
             case .area(let area):
-                await run(Self.parts(SelectionPlanner.regions(for: area, on: displays), of: shots), isWholeDisplay: false)
+                let parts = SelectionPlanner.regions(for: area, on: displays).compactMap { region in
+                    shots.first { $0.placement.display.id == region.display.id }?.cropped(to: region.pixels)
+                }
+                await run(parts, isWholeDisplay: false)
             case .window(let window):
                 if let part = Self.part(of: window, in: shots, windows: open) {
                     await run([part], isWholeDisplay: false)
@@ -104,8 +107,8 @@ final class TranslationController {
             guard let self else { return }
             let shots = try await model.capture.snapshot(.allDisplays)
             guard !Task.isCancelled else { return }
-            guard let regions = last.regions(on: shots.map(\.placement.display)) else { return translateArea() }
-            await run(Self.parts(regions, of: shots), isWholeDisplay: last.isWholeDisplay)
+            guard let parts = last.parts(of: shots) else { return translateArea() }
+            await run(parts, isWholeDisplay: last.isWholeDisplay)
         }
     }
 
@@ -118,12 +121,6 @@ final class TranslationController {
             case .display(let id): displays.first { $0.id == id }?.frame
             }
         lastArea = place.flatMap { LastArea($0, on: displays) } ?? lastArea
-    }
-
-    private static func parts(_ regions: [DisplayRegion], of shots: [CapturedImage]) -> [CapturedImage] {
-        regions.compactMap { region in
-            shots.first { $0.placement.display.id == region.display.id }?.cropped(to: region.pixels)
-        }
     }
 
     /// The window the user is working in.

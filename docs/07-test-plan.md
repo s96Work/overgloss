@@ -235,7 +235,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 157. Labels, paragraphs and speech bubbles in 14 languages, at 10 to 20 points, keep their size to within 12%. Comics drawn at 0.8 to 2 times their size keep every translation whole, apart from the others and inside its bubble, in at least 9 points.
 158. Every action has its own shortcut, which can be changed, removed and saved. Of two actions with the same one, the later doesn't get it.
 159. After an update, a new action never takes a shortcut that the user already chose for something else.
-160. The last area is the same place again, on every display it touched. When one of them went or changed, nothing is captured.
+160. The last area is the same place again, on every display it touched. When one of them went or changed, nothing is captured. A whole display again still leaves the Dock out.
 161. The app speaks the first of the Mac's languages that it knows, and English when it knows none.
 162. Values go where the text wants them, also in another order, and a value with `{1}` in it changes nothing.
 163. Korean particles follow the sound before them: 한국어를, 파일을, 서울로. After a Latin word both are written, as is usual: Safari을(를).

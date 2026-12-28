@@ -1,5 +1,6 @@
 import Foundation
 import OverglossCore
+import OverglossTestSupport
 import Testing
 
 @Suite("Shortcuts of every action, and the last area again")
@@ -51,6 +52,30 @@ struct QuickControlTests {
         #expect(chosen[.live] == chosen[.window])
     }
 
+    @Test("159: whatever was chosen, removed, swapped or used twice before the update stays, and nothing new collides with it")
+    func everyOldChoice() throws {
+        let defaults = AppSettings(), old: [ShortcutAction] = [.area, .display, .window]
+        let new = ShortcutAction.allCases.filter { !old.contains($0) }
+        let keys = ["areaShortcut", "displayShortcut", "windowShortcut"]
+        let choices: [Shortcut?] = [nil, Shortcut(keyCode: 100, modifiers: [.command])] + ShortcutAction.allCases.map { defaults[$0] }
+        func json(_ shortcut: Shortcut?) -> String {
+            shortcut.map { "{\"keyCode\":\($0.keyCode),\"modifiers\":\($0.modifiers.rawValue)}" } ?? "null"
+        }
+        for area in choices {
+            for display in choices {
+                for window in choices {
+                    let chosen = [area, display, window]
+                    let settings = try decode("{" + zip(keys, chosen).map { "\"\($0)\":\(json($1))" }.joined(separator: ",") + "}")
+                    #expect(old.map { settings[$0] } == chosen)
+                    #expect(new.allSatisfy { settings[$0] == (chosen.contains(defaults[$0]) ? nil : defaults[$0]) })
+                    #expect(settings.duplicateShortcuts.isSubset(of: old), "it was twice there before")
+                    // The next start changes nothing more.
+                    #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)) == settings)
+                }
+            }
+        }
+    }
+
     private let left = DisplayGeometry(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 800), scale: 2)
     private let right = DisplayGeometry(id: 2, frame: CGRect(x: 1000, y: 0, width: 500, height: 800), scale: 1)
 
@@ -92,5 +117,27 @@ struct QuickControlTests {
         #expect(try #require(LastArea(left.frame, on: [left, right])).isWholeDisplay)
         #expect(try !#require(LastArea(left.frame.insetBy(dx: 5, dy: 0), on: [left, right])).isWholeDisplay)
         #expect(try !#require(LastArea(left.frame.union(right.frame), on: [left, right])).isWholeDisplay)
+    }
+
+    private func shot(_ display: DisplayGeometry) -> CapturedImage {
+        CapturedImage(
+            source: FakePixels(width: display.pixelSize.width, height: display.pixelSize.height), placement: ImagePlacement(display: display),
+            dock: CGRect(x: 0, y: display.pixelSize.height - 100, width: display.pixelSize.width, height: 100))
+    }
+
+    @Test("160: a whole display again still leaves the Dock out, and an area is cut out of the new pictures")
+    func pictures() throws {
+        let shots = [shot(right), shot(left)]
+        let whole = try #require(LastArea(left.frame, on: [left, right])?.parts(of: shots))
+        #expect(whole.map(\.placement) == [ImagePlacement(display: left)])
+        #expect(whole.first?.dock == shots[1].dock)
+        let last = try #require(LastArea(CGRect(x: 900, y: 100, width: 200, height: 50), on: [left, right]))
+        let parts = try #require(last.parts(of: shots))
+        #expect(parts.map(\.placement) == [
+            ImagePlacement(display: right, origin: CGPoint(x: 0, y: 650)), ImagePlacement(display: left, origin: CGPoint(x: 1800, y: 1300)),
+        ])
+        #expect(parts.map(\.size) == [CGSize(width: 100, height: 50), CGSize(width: 200, height: 100)])
+        #expect(parts.allSatisfy { $0.dock == nil })
+        #expect(last.parts(of: [shot(left)]) == nil)
     }
 }

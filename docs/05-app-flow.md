@@ -194,8 +194,8 @@ flowchart TD
 stateDiagram-v2
     [*] --> Idle
     Idle --> Capturing: any shortcut
-    Capturing --> Selecting: area shortcut
-    Capturing --> Recognising: display or last-area shortcut
+    Capturing --> Selecting: area shortcut, or no last area
+    Capturing --> Recognising: display, window or last-area shortcut
     Selecting --> Idle: Esc
     Selecting --> Recognising: area chosen
     Recognising --> Translating: text found
@@ -213,7 +213,7 @@ stateDiagram-v2
     Failed --> Capturing: retry
 ```
 
-A new shortcut press in any state cancels the current job and starts again.
+A new press of a shortcut that translates, in any state, cancels the current job and starts again. Starting a live area cancels it too. Pausing or stopping one doesn't.
 
 ## When something goes wrong
 

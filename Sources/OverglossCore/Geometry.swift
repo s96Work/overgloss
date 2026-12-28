@@ -133,6 +133,15 @@ public struct LastArea: Sendable, Equatable {
         guard displays.allSatisfy(current.contains) else { return nil }
         return SelectionPlanner.regions(for: area, on: current.filter(displays.contains))
     }
+
+    /// The same place cut out of new pictures of the displays. A whole display isn't cut: only its own picture knows
+    /// where the Dock is, which nobody asked for.
+    public func parts(of shots: [CapturedImage]) -> [CapturedImage]? {
+        regions(on: shots.map(\.placement.display))?.compactMap { region in
+            let shot = shots.first { $0.placement.display == region.display }
+            return isWholeDisplay ? shot : shot?.cropped(to: region.pixels)
+        }
+    }
 }
 
 extension CGRect {
