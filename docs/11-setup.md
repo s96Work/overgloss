@@ -1,6 +1,6 @@
 # 11. Setup guide
 
-From the download to a complete removal, for version 0.9.0. Steps marked [T] were written from Apple's documentation or from the code, and nobody has tried them on a real Mac yet. If one is wrong, please [tell us](../.github/ISSUE_TEMPLATE/problem.md).
+From the download to a complete removal, for version 0.10.0. Steps marked [T] were written from Apple's documentation or from the code, and nobody has tried them on a real Mac yet. If one is wrong, please [tell us](../.github/ISSUE_TEMPLATE/problem.md).
 
 - [What you need](#what-you-need)
 - [Which way to install](#which-way-to-install)
@@ -40,18 +40,18 @@ The reason is the signature. We have no paid Apple developer account, so the dis
 
 ## Way A: download it
 
-1. Download `Overgloss-0.9.0.dmg` and `Overgloss-0.9.0.dmg.sha256` from [Releases](https://github.com/s96Work/overgloss/releases).
+1. Download `Overgloss-0.10.0.dmg` and `Overgloss-0.10.0.dmg.sha256` from [Releases](https://github.com/s96Work/overgloss/releases).
 2. Check the file, if you like:
 
    ```bash
    cd ~/Downloads
-   shasum -a 256 -c Overgloss-0.9.0.dmg.sha256
+   shasum -a 256 -c Overgloss-0.10.0.dmg.sha256
    ```
 
-   It should print `Overgloss-0.9.0.dmg: OK`. This shows that the download is complete. To check where it comes from, use GitHub's own tool, [gh](https://cli.github.com). It wants you to sign in to GitHub first (`gh auth login`):
+   It should print `Overgloss-0.10.0.dmg: OK`. This shows that the download is complete. To check where it comes from, use GitHub's own tool, [gh](https://cli.github.com). It wants you to sign in to GitHub first (`gh auth login`):
 
    ```bash
-   gh attestation verify Overgloss-0.9.0.dmg -R s96Work/overgloss
+   gh attestation verify Overgloss-0.10.0.dmg -R s96Work/overgloss
    ```
 
    It succeeds only if a workflow of our repository made exactly this file on GitHub, and it names that workflow. It should be `.github/workflows/release.yml@refs/tags/v0.9.0`.
@@ -67,7 +67,7 @@ Do this only for an app you trust and whose file you have checked.
 2. Get the code of the release:
 
    ```bash
-   git clone --branch v0.9.0 https://github.com/s96Work/overgloss.git
+   git clone --branch v0.10.0 https://github.com/s96Work/overgloss.git
    cd overgloss
    ```
 
