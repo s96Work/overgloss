@@ -32,7 +32,7 @@ enum Korean {
         // The standard menus
         "Edit": "편집",
         "Copy": "복사",
-        "Cut": "잘라내기",
+        "Cut": "오려두기",
         "Paste": "붙여넣기",
         "Select All": "전체 선택",
         "Window": "윈도우",
@@ -92,6 +92,7 @@ enum Korean {
             "이 영역에 알림이나 위젯이 있어서 클라우드로 아무것도 보내지 않고 이 Mac에서 번역했습니다.",
         "Overgloss couldn’t tell which apps are in this area, so nothing was sent to the cloud. This was done on your Mac.":
             "이 영역에 어떤 앱이 있는지 알 수 없어서 클라우드로 아무것도 보내지 않고 이 Mac에서 번역했습니다.",
+        "Original: {1}": "원문: {1}",
         "1 block translated.": "텍스트 1개를 번역했습니다.",
         "{1} blocks translated.": "텍스트 {1}개를 번역했습니다.",
         "Sent to {1}.": "{1}(으로/로) 전송되었습니다.",
@@ -178,8 +179,8 @@ enum Korean {
         "Translate anything on your screen": "화면의 모든 텍스트를 번역하세요",
         "Press a shortcut, pick an area, and the translation appears on top of the original text.": "단축키를 누르고 영역을 선택하면 원문 위에 번역이 나타납니다.",
         "Everything is read and translated on this Mac.": "모든 텍스트를 이 Mac에서 읽고 번역합니다.",
-        "Overgloss goes online only for something you ask for, such as an AI model.": "Overgloss는 AI 모델처럼 사용자가 요청한 것을 받을 때만 인터넷에 연결합니다.",
-        "Pictures and text are forgotten when you close a translation.": "번역을 닫으면 이미지와 텍스트를 바로 지웁니다.",
+        "Overgloss goes online only for something you ask for, such as an AI model.": "Overgloss는 AI 모델 다운로드처럼 사용자가 요청한 작업에만 인터넷에 연결합니다.",
+        "Pictures and text are forgotten when you close a translation.": "번역을 닫으면 이미지와 텍스트를 지웁니다.",
         "Which language do you want to read?": "어떤 언어로 읽고 싶으세요?",
         "Overgloss translates into this language. You can change it at any time from the menu bar.": "Overgloss가 이 언어로 번역합니다. 메뉴 막대에서 언제든지 바꿀 수 있습니다.",
         "This Mac can’t translate into {1} yet. Choose another language for now.": "이 Mac은 아직 {1}(으로/로) 번역할 수 없습니다. 우선 다른 언어를 선택하세요.",
@@ -245,7 +246,7 @@ enum Korean {
         "macOS is downloading these languages. The translation appears when they are ready.": "macOS가 언어를 다운로드하는 중입니다. 준비되면 번역이 나타납니다.",
         "macOS asks before it downloads these languages. After that, translating works without a connection.":
             "macOS가 언어를 다운로드하기 전에 먼저 확인합니다. 그다음부터는 인터넷 연결 없이 번역할 수 있습니다.",
-        "{1} needs {2} of free space. You have {3}.": "{1}에 {2}의 저장 공간이 더 필요합니다. 현재 남은 공간은 {3}입니다.",
+        "{1} needs {2} of free space. You have {3}.": "{1}에는 {2}의 여유 공간이 필요합니다. 현재 남은 공간은 {3}입니다.",
         "The download was interrupted. Check your connection, then resume.": "다운로드가 중단되었습니다. 인터넷 연결을 확인한 다음 재개하세요.",
         "The downloaded file was damaged and has been deleted. Try again.": "다운로드한 파일이 손상되어 삭제했습니다. 다시 시도하세요.",
         "The download server didn’t send the file. Try again later.": "다운로드 서버가 파일을 보내지 않았습니다. 나중에 다시 시도하세요.",
@@ -328,7 +329,7 @@ enum Korean {
             "그 밖에는 사용자가 요청한 것을 다운로드할 때만 인터넷에 연결합니다. AI 모델은 huggingface.co에서, 읽기용 언어 데이터는 raw.githubusercontent.com에서 받습니다. 이 사이트는 사용자의 인터넷 주소와 받는 파일을 알 수 있습니다. Apple의 언어는 사용자가 요청하면 macOS가 직접 다운로드합니다.",
         "Pictures and text are kept in memory only, until you close the translation or stop the live area. The one exception is the history below, if you turn it on. Finished translations are remembered until you quit, so the same text is not translated twice.":
             "이미지와 텍스트는 번역을 닫거나 실시간 영역을 중단할 때까지 메모리에만 있습니다. 유일한 예외는 아래의 번역 기록을 켠 경우입니다. 같은 텍스트를 두 번 번역하지 않도록, 끝난 번역은 앱을 종료할 때까지 기억합니다.",
-        "Apple may collect the app’s name and the language pair, but never the text.": "Apple은 앱 이름과 번역 언어를 수집할 수 있지만, 텍스트는 수집하지 않습니다.",
+        "Apple may collect the app’s name and the language pair, but never the text.": "Apple은 앱 이름과 원문 언어 및 번역할 언어를 수집할 수 있지만, 텍스트는 수집하지 않습니다.",
         "Translations in memory": "메모리에 있는 번역",
         "Forget Now": "지금 지우기",
         "Forgotten": "지웠음",
@@ -342,7 +343,7 @@ enum Korean {
         "Delete All": "모두 삭제",
         "Delete All…": "모두 삭제…",
         "Keep Until It Expires": "만료될 때까지 유지",
-        "Nothing new is saved from now on. What is there is deleted after {1}, or now.": "이제부터 새 번역은 저장되지 않습니다. 저장된 기록은 {1} 후에 삭제하거나 지금 삭제할 수 있습니다.",
+        "Nothing new is saved from now on. What is there is deleted after {1}, or now.": "이제부터 새 번역은 저장되지 않습니다. 저장된 기록은 {1} 후에 삭제되며, 지금 삭제할 수도 있습니다.",
         "Delete entries after": "다음 기간 후 기록 삭제",
         "Show History…": "번역 기록 보기…",
         "The history couldn’t be changed. Check that the disk isn’t full, then try again.": "번역 기록을 변경할 수 없습니다. 디스크에 남은 공간이 있는지 확인하고 다시 시도하세요.",
@@ -411,7 +412,7 @@ enum Korean {
         "Small and fast, less accurate": "작고 빠르지만 정확도는 낮음",
         "Much more accurate, slower": "훨씬 정확하지만 더 느림",
         "The largest, for Macs with a lot of memory": "가장 큰 모델, 메모리가 많은 Mac용",
-        "This frees {1}. You can download it again.": "저장 공간 {1}(이/가) 확보됩니다. 언제든지 다시 다운로드할 수 있습니다.",
+        "This frees {1}. You can download it again.": "{1}의 저장 공간이 확보됩니다. 언제든지 다시 다운로드할 수 있습니다.",
         "In use": "사용 중",
         "slow on this Mac": "이 Mac에서 느림",
         "fast on this Mac": "이 Mac에서 빠름",
@@ -443,10 +444,10 @@ enum Korean {
         "How long it is kept": "보관 기간",
         "What it costs": "비용",
         "Anthropic charges your own account: {1} for 2,000 characters with {2}. This is an estimate.":
-            "Anthropic이 사용자의 계정에 청구합니다. {2} 기준으로 2,000자에 약 {1}입니다. 이 금액은 추정치입니다.",
+            "Anthropic이 사용자의 계정에 청구합니다. {2} 기준으로 2,000자에 {1}입니다. 이 금액은 추정치입니다.",
         "What stays here": "전송되지 않는 내용",
         "Live areas, and areas with Messages, a password manager or a notification in them. Email addresses, phone and card numbers and common kinds of keys are replaced before sending, but this can’t find everything.":
-            "실시간 영역과 메시지, 암호 관리 앱 또는 알림이 포함된 영역입니다. 이메일 주소, 전화번호, 카드 번호와 흔한 형식의 키는 보내기 전에 다른 문자로 바꾸지만, 모두 찾아내지는 못합니다.",
+            "실시간 영역, 그리고 메시지 앱, 암호 관리 앱 또는 알림이 포함된 영역입니다. 이메일 주소, 전화번호, 카드 번호와 흔한 형식의 키는 보내기 전에 다른 문자로 바꾸지만, 모두 찾아내지는 못합니다.",
         "Model": "모델",
         "Claude Opus 5.6, the best": "Claude Opus 5.6, 가장 뛰어남",
         "Claude Haiku 5.5, fast and cheap": "Claude Haiku 5.5, 빠르고 저렴함",
@@ -480,7 +481,7 @@ enum Korean {
         "Use Claude Opus 5.6?": "Claude Opus 5.6을 사용하시겠습니까?",
         "Use Opus 5.6": "Opus 5.6 사용",
         "With this model, Anthropic keeps the text you send for up to 30 days. This can’t be turned off. It also costs about 40 times as much as Haiku 5.5.":
-            "이 모델을 사용하면 Anthropic이 보낸 텍스트를 최대 30일 동안 보관하며, 이 기능은 끌 수 없습니다. 비용도 Haiku 5.5의 약 40배입니다.",
+            "이 모델을 사용하면 사용자가 보낸 텍스트를 Anthropic이 최대 30일 동안 보관하며, 이 기능은 끌 수 없습니다. 비용도 Haiku 5.5의 약 40배입니다.",
         "Always": "항상",
         "Password managers": "암호 관리 앱",
         "1Password, Apple Passwords, Bitwarden and others": "1Password, Apple 암호, Bitwarden 등",
@@ -493,6 +494,8 @@ enum Korean {
         "Count on Anthropic keeping the text for up to 30 days, unless your organisation has a special agreement.":
             "조직이 특별 계약을 맺지 않았다면 Anthropic이 텍스트를 최대 30일 동안 보관한다고 생각하세요.",
         "Nothing yet": "아직 없음",
+        "less than $0.01": "$0.01 미만",
+        "about {1}": "약 {1}",
         "1 request, {1} characters, {2}": "요청 1회, {1}자, {2}",
         "{1} requests, {2} characters, {3}": "요청 {1}회, {2}자, {3}",
         "Allow sending text from {1}": "{1}의 텍스트 전송 허용",
@@ -577,7 +580,8 @@ enum Korean {
         let end: Substring.Index
 
         func after(_ value: String) -> String {
-            // Quotes and brackets are not spoken.
+            // Quotes are not spoken, nor is what stands in brackets at the end: 영어(영국)를.
+            let value = Self.spoken(value)
             guard let last = value.last(where: { $0.isLetter || $0.isNumber }), let scalar = last.unicodeScalars.first else { return both }
             switch scalar.value {
             case 0xAC00...0xD7A3:
@@ -588,10 +592,21 @@ enum Korean {
                 // 영 일 이 삼 사 오 육 칠 팔 구
                 if closed == "으로", "178".contains(last) { return open }
                 return "013678".contains(last) ? closed : open
-            case 0x41...0x5A where isSpelledOut(value, last): return "LMNR".contains(last) ? (last == "L" && closed == "으로" ? open : closed) : open
+            case 0x41...0x5A where isSpelledOut(value, last):
+                // 엘 엠 엔 알. The first and the last end like 말.
+                if closed == "으로", "LR".contains(last) { return open }
+                return "LMNR".contains(last) ? closed : open
             // How an English name sounds is anybody's guess, so both, as Korean software usually writes it.
             default: return both
             }
+        }
+
+        private static func spoken(_ value: String) -> String {
+            // The names of files and apps can come with their letters taken apart.
+            let whole = value.precomposedStringWithCanonicalMapping
+            guard whole.last == ")", let open = whole.lastIndex(of: "("), whole[..<open].contains(where: { $0.isLetter || $0.isNumber })
+            else { return whole }
+            return String(whole[..<open])
         }
 
         private var both: String { closed == "으로" ? "(으)로" : "\(closed)(\(open))" }

@@ -28,10 +28,12 @@ struct InterfaceTests {
     }
 
     @Test("163: Korean particles follow the word before them", arguments: [
-        ("한국어", "를", "로", "가", "는", "와"), ("영어(영국)", "을", "으로", "이", "은", "과"), ("말", "을", "로", "이", "은", "과"),
+        ("한국어", "를", "로", "가", "는", "와"), ("영어(영국)", "를", "로", "가", "는", "와"), ("말", "을", "로", "이", "은", "과"),
         ("일본", "을", "으로", "이", "은", "과"), ("3", "을", "으로", "이", "은", "과"), ("5", "를", "로", "가", "는", "와"),
         ("1", "을", "로", "이", "은", "과"), ("1.8B", "를", "로", "가", "는", "와"), ("Slack", "을(를)", "(으)로", "이(가)", "은(는)", "과(와)"),
-        ("“파일”", "을", "로", "이", "은", "과"), ("", "을(를)", "(으)로", "이(가)", "은(는)", "과(와)"),
+        ("“파일”", "을", "로", "이", "은", "과"), ("(일본)", "을", "으로", "이", "은", "과"), ("R", "을", "로", "이", "은", "과"),
+        ("메모".decomposedStringWithCanonicalMapping, "를", "로", "가", "는", "와"), ("ノート", "을(를)", "(으)로", "이(가)", "은(는)", "과(와)"),
+        ("", "을(를)", "(으)로", "이(가)", "은(는)", "과(와)"),
     ])
     func particles(word: String, object: String, toward: String, subject: String, topic: String, with: String) {
         #expect(Phrase.fill("{1}(을/를)", [word]) == word + object)
@@ -82,6 +84,16 @@ struct InterfaceTests {
         #expect(LanguageTag.english.displayName() == "English")
     }
 
+    @Test("168: prices, and what VoiceOver reads of a block, are in the language of the app too")
+    func inKoreanToo() {
+        InterfaceLanguage.$scoped.withValue(.korean) {
+            #expect(CloudUsage.text(dollars: 0) == "$0.00")
+            #expect(CloudUsage.text(dollars: 0.0006) == "$0.01 미만")
+            #expect(CloudUsage.text(dollars: 12.345) == "약 $12.35")
+            #expect(BlockSpeech.text(translation: "저장", original: "Save") == "저장. 원문: Save")
+        }
+    }
+
     @Test("166: what goes to an engine or into a problem report doesn't depend on the app's language")
     func fixed() {
         InterfaceLanguage.$scoped.withValue(.korean) {
@@ -128,9 +140,17 @@ enum SourceTexts {
             "text: ", "name: ", "checked(", "item(", "noteRow(", "add(", "TextSheet(title: ", "return ", ".append(", "? ", ": ", "say(", "make(",
         ]
         // Names, which are the same in every language, and what only macOS or the code reads.
-        let names: Set<String> = ["Overgloss", "MIT", "Claude", "Overgloss/Models", "Overgloss/Reading", "Overgloss/{1}"]
+        let names: Set<String> = [
+            "Overgloss", "MIT", "Claude", "Overgloss/Models", "Overgloss/Reading", "Overgloss/{1}", "Claude Opus 5.6", "Claude Haiku 5.5",
+            "Hy-MT3", "Hy-MT3 1.8B", "Hy-MT3 7B", "Hy-MT3 30B", "Apache 2.0", "{1} GB", "{1} MB", "{1} KB", "Chinese (Traditional)", "Chinese (Simplified)", "Bengali", "Hant", "Hans",
+        ]
+        // The self-tests, our sample, logs and problem reports, and what a model reads.
+        let notForPeople = [
+            "SelfTest", "SampleImage", "Diagnostics", "ProblemReport.swift", "MacInfo", "HyLanguages", "PromptBuilder", "ClaudeRequest", "AnswerCheck", "Korean.swift",
+        ]
         var found: Set<String> = []
-        for file in try files(["OverglossApp"]) where !file.name.contains("SelfTest") && !file.name.contains("SampleImage") {
+        for file in try files(["OverglossApp", "OverglossCore", "OverglossMac", "EngineLlama", "EngineCloud", "EngineApple", "OCRTesseract"])
+        where !notForPeople.contains(where: file.name.contains) {
             let code = Array(file.text)
             for start in takesText {
                 for (line, index) in calls(of: start, in: code) where code.indices.contains(index) && code[index] == "\"" {

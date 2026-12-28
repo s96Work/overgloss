@@ -397,9 +397,9 @@ flowchart LR
 
 **A language for the interface**
 
-1. Copy `Korean.swift` in `OverglossCore`, translate the right side of each line, and add the language to `InterfaceLanguage`. `{1}` and `{2}` are values, such as a name; they may change places.
-2. Add its code to `CFBundleLocalizations` in `Resources/Info.plist`, and a folder such as `Resources/ko.lproj`, which `scripts/build-app.sh` copies.
-3. Tests 161 to 167 say what is missing. Test 167 makes pictures of every window; look at them for text that is cut off.
+1. Copy the table in `Korean.swift` in `OverglossCore`, translate the right side of each line, and add the language and its table to `InterfaceLanguage`. `{1}` and `{2}` are values, such as a name; they may change places.
+2. Add its code to `CFBundleLocalizations` in `Resources/Info.plist`, add a folder such as `Resources/ko.lproj`, and name that folder in `scripts/build-app.sh` and the language in `scripts/check-dmg.sh`.
+3. Let tests 164 and 167 go through the new table too: today they know only the Korean one. Test 164 says what is missing, but not whether two values changed places. Test 167 makes pictures of every window; look at them for text that is cut off.
 
 New text in the code is written as `tr("Text with \(value)")`. Without it, or without a Korean line, test 164 or 165 fails.
 
