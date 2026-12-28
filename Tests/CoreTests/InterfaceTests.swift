@@ -59,8 +59,16 @@ struct InterfaceTests {
             let filled = Phrase.fill(korean, Array(repeating: "한국어", count: 9))
             #expect(!filled.contains("/를") && !filled.contains("/가)") && !filled.contains("/는)") && !filled.contains("/로)"), "a particle in “\(korean)” stands apart from its value")
         }
+        // Swapped values look right in the table and are wrong in the app, so each text that needs it is named here.
+        let reordered = table.filter { Self.order($0.value) != Self.order($0.key) }.keys.sorted()
+        #expect(reordered == [
+            "Anthropic charges your own account: {1} for 2,000 characters with {2}. This is an estimate.", "Step {1} of {2}",
+            "{1} left out, because the glossary holds {2}", "{1}%, {2} of {3}", "{1}, {2} of {3}",
+        ].sorted())
         for key in table.keys.sorted() where used[key] == nil { Issue.record("nobody uses “\(key)”") }
     }
+
+    private static func order(_ text: String) -> [Substring] { text.matches(of: #/\{\d+\}/#).map(\.output) }
 
     private static func numbers(_ text: String) -> Set<Substring> {
         Set(text.matches(of: #/\{\d+\}/#).map(\.output))

@@ -42,7 +42,7 @@ enum Korean {
         // Choosing an area
         "Drag over the text": "텍스트 위로 드래그하세요",
         "Click a window": "윈도우를 클릭하세요",
-        "Drag instead": "드래그로 선택",
+        "Drag instead": "대신 드래그",
         "Whole display": "전체 디스플레이",
         "Cancel": "취소",
         "Choose what to translate": "번역할 부분 선택",
@@ -79,7 +79,7 @@ enum Korean {
         "Copy original": "원문 복사",
         "Copy the translation (⌘C)": "번역문 복사(⌘C)",
         "Copied": "복사됨",
-        "Translate into": "번역할 언어",
+        "Translate into": "번역 결과 언어",
         "Translate from": "원문 언어",
         "Detect Automatically": "자동 감지",
         "{1} is wrong": "{1}(이/가) 아님",
@@ -211,7 +211,7 @@ enum Korean {
         "The AI model comes from huggingface.co. The site sees your internet address and which file you get, never your text.":
             "AI 모델은 huggingface.co에서 받습니다. 이 사이트는 사용자의 인터넷 주소와 받는 파일을 알 수 있지만, 텍스트는 볼 수 없습니다.",
         "You can continue while a download runs.": "다운로드하는 동안에도 계속 진행할 수 있습니다.",
-        "Tick a language you read to see what it needs.": "읽을 언어를 선택하면 필요한 항목이 표시됩니다.",
+        "Tick a language you read to see what it needs.": "자주 보는 언어를 선택하면 필요한 항목이 표시됩니다.",
         "Your shortcuts": "단축키",
         "They work in every app. Click one to change it. Settings has more.": "모든 앱에서 작동합니다. 클릭하면 바꿀 수 있습니다. 설정에 더 많은 단축키가 있습니다.",
         "Try it": "사용해 보기",
@@ -291,7 +291,7 @@ enum Korean {
         "Allowed": "허용됨",
         "Setup guide": "설정 가이드",
         "Open…": "열기…",
-        "Languages I read": "읽을 언어",
+        "Languages I read": "자주 보는 언어",
         "On this Mac": "이 Mac에 있는 항목",
         "Show translations": "번역 표시",
         "Hold Option to see the original. The side panel also opens when a translation has no room on the screen.":
@@ -329,7 +329,7 @@ enum Korean {
             "그 밖에는 사용자가 요청한 것을 다운로드할 때만 인터넷에 연결합니다. AI 모델은 huggingface.co에서, 읽기용 언어 데이터는 raw.githubusercontent.com에서 받습니다. 이 사이트는 사용자의 인터넷 주소와 받는 파일을 알 수 있습니다. Apple의 언어는 사용자가 요청하면 macOS가 직접 다운로드합니다.",
         "Pictures and text are kept in memory only, until you close the translation or stop the live area. The one exception is the history below, if you turn it on. Finished translations are remembered until you quit, so the same text is not translated twice.":
             "이미지와 텍스트는 번역을 닫거나 실시간 영역을 중단할 때까지 메모리에만 있습니다. 유일한 예외는 아래의 번역 기록을 켠 경우입니다. 같은 텍스트를 두 번 번역하지 않도록, 끝난 번역은 앱을 종료할 때까지 기억합니다.",
-        "Apple may collect the app’s name and the language pair, but never the text.": "Apple은 앱 이름과 원문 언어 및 번역할 언어를 수집할 수 있지만, 텍스트는 수집하지 않습니다.",
+        "Apple may collect the app’s name and the language pair, but never the text.": "Apple은 앱 이름과 번역에 쓰인 두 언어(원문과 번역문)를 수집할 수 있지만, 텍스트는 수집하지 않습니다.",
         "Translations in memory": "메모리에 있는 번역",
         "Forget Now": "지금 지우기",
         "Forgotten": "지웠음",
@@ -360,7 +360,7 @@ enum Korean {
 
         // Glossary
         "Your own translations for names and terms. Apple Translation uses an entry only when it is the whole text, such as a button. The local AI also uses it inside sentences, most of the time.":
-            "이름과 용어를 원하는 대로 번역할 수 있습니다. Apple 번역은 버튼처럼 텍스트 전체가 항목과 같을 때만 사용합니다. 로컬 AI는 대부분 문장 안에서도 사용합니다.",
+            "이름과 용어를 원하는 대로 번역할 수 있습니다. Apple 번역은 버튼처럼 텍스트 전체가 항목과 같을 때만 사용합니다. 로컬 AI는 문장 안에서도 대체로 사용합니다.",
         "Search the glossary": "용어집 검색",
         "Add…": "추가…",
         "Edit…": "편집…",
@@ -380,11 +380,11 @@ enum Korean {
         "{1} skipped, because the term, its translation or a known language code is missing": "용어, 번역 또는 올바른 언어 코드가 없어 {1}개 건너뜀",
         "{1} left out, because the glossary holds {2}": "용어집에는 {2}개까지만 저장할 수 있어 {1}개 제외됨",
         "Keep as it is": "번역하지 않고 그대로 두기",
-        "Whole text only": "전체 텍스트만",
+        "Whole text only": "텍스트 전체가 같을 때만",
         "Every language": "모든 언어",
         "Term": "용어",
         "Also use inside sentences": "문장 안에서도 사용",
-        "When translating into": "번역할 언어",
+        "When translating into": "이 언어로 번역할 때",
         "That is too long. Use up to {1} letters.": "너무 깁니다. {1}자까지 입력할 수 있습니다.",
         "Found as a whole word. A term in small letters is also found with capitals. Turn “inside sentences” off for words with several meanings, such as “run”: the AI would use your word for all of them.":
             "단어 전체가 일치할 때 찾습니다. 소문자로 쓴 용어는 대문자로 쓰여 있어도 찾습니다. ‘run’처럼 뜻이 여러 개인 단어는 ‘문장 안에서도 사용’을 끄세요. 그러지 않으면 AI가 모든 뜻에 같은 번역을 사용합니다.",
@@ -461,7 +461,7 @@ enum Korean {
         "It is not used to train models unless you allow that at Anthropic. Text its safety checks flag can be kept longer.":
             "Anthropic에서 직접 허용하지 않는 한 모델 학습에 사용되지 않습니다. 안전 검사에서 표시된 텍스트는 더 오래 보관될 수 있습니다.",
         "With Claude Opus 5.6, Anthropic keeps the text for up to 30 days, and this can’t be turned off. {1}":
-            "Claude Opus 5.6을 사용하면 Anthropic이 텍스트를 최대 30일 동안 보관하며, 이 기능은 끌 수 없습니다. {1}",
+            "Claude Opus 5.6을 사용하면 Anthropic이 텍스트를 최대 30일 동안 보관하며, 보관하지 않도록 설정할 수 없습니다. {1}",
         "Count on up to 30 days. Only organisations with a special agreement can have Claude Haiku 5.5 without that. {1}":
             "최대 30일 동안 보관된다고 생각하세요. 특별 계약을 맺은 조직만 Claude Haiku 5.5를 보관 없이 사용할 수 있습니다. {1}",
         "The test sends one fixed sentence, nothing from your screen.": "확인할 때는 정해진 문장 하나만 보내며, 화면의 내용은 보내지 않습니다.",
@@ -481,7 +481,7 @@ enum Korean {
         "Use Claude Opus 5.6?": "Claude Opus 5.6을 사용하시겠습니까?",
         "Use Opus 5.6": "Opus 5.6 사용",
         "With this model, Anthropic keeps the text you send for up to 30 days. This can’t be turned off. It also costs about 40 times as much as Haiku 5.5.":
-            "이 모델을 사용하면 사용자가 보낸 텍스트를 Anthropic이 최대 30일 동안 보관하며, 이 기능은 끌 수 없습니다. 비용도 Haiku 5.5의 약 40배입니다.",
+            "이 모델을 사용하면 사용자가 보낸 텍스트를 Anthropic이 최대 30일 동안 보관하며, 보관하지 않도록 설정할 수 없습니다. 비용도 Haiku 5.5의 약 40배입니다.",
         "Always": "항상",
         "Password managers": "암호 관리 앱",
         "1Password, Apple Passwords, Bitwarden and others": "1Password, Apple 암호, Bitwarden 등",
@@ -507,7 +507,7 @@ enum Korean {
 
         // What can go wrong
         "Open Settings": "설정 열기",
-        "Change Target": "번역 언어 변경",
+        "Change Target": "번역 결과 언어 변경",
         "Choose Language": "언어 선택",
         "Change": "변경",
         "Use the Smaller Model": "더 작은 모델 사용",
@@ -557,9 +557,9 @@ enum Korean {
         "Too many requests to Claude. Try again in {1}.": "Claude에 요청이 너무 많습니다. {1} 후에 다시 시도하세요.",
         "{1} s": "{1}초",
         "{1} minutes": "{1}분",
-        "Too many requests to Claude. Try again in a minute.": "Claude에 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
-        "Claude is very busy right now. Try again in a minute.": "지금 Claude를 사용하는 사람이 많습니다. 잠시 후 다시 시도하세요.",
-        "Claude has a problem right now. Try again in a minute.": "지금 Claude에 문제가 있습니다. 잠시 후 다시 시도하세요.",
+        "Too many requests to Claude. Try again in a minute.": "Claude에 요청이 너무 많습니다. 1분 후 다시 시도하세요.",
+        "Claude is very busy right now. Try again in a minute.": "지금 Claude를 사용하는 사람이 많습니다. 1분 후 다시 시도하세요.",
+        "Claude has a problem right now. Try again in a minute.": "지금 Claude에 문제가 있습니다. 1분 후 다시 시도하세요.",
         "Claude took too long to answer.": "Claude의 응답이 너무 오래 걸렸습니다.",
         "Claude declined to translate this text.": "Claude가 이 텍스트의 번역을 거절했습니다.",
         "Claude’s answer was cut off. Choose a smaller area.": "Claude의 응답이 중간에 끊겼습니다. 더 작은 영역을 선택하세요.",

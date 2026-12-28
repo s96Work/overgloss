@@ -239,7 +239,7 @@ The Mac job is slow, so it runs on pushes to phase branches that change code, no
 161. The app speaks the first of the Mac's languages that it knows, and English when it knows none.
 162. Values go where the text wants them, also in another order, and a value with `{1}` in it changes nothing.
 163. Korean particles follow the sound before them: 한국어를, 파일을, 서울로. What stands in brackets at the end doesn't count: 영어(영국)를. After a Latin word both are written, as is usual: Safari을(를).
-164. Every text in the source code has a Korean one with the same values, and no Korean one is left over.
+164. Every text in the source code has a Korean one with the same values, and no Korean one is left over. Texts whose values change places are listed in the test by name, so a swap by mistake fails.
 165. No text of the interface is written without `tr`, in the app, Core and the engines. Files that hold only logs, reports or words for a model are left out by name.
 166. Names of languages, sizes and errors are Korean too. What goes to an engine or into a problem report stays the same.
 167. Every window, the menu and the toolbar in Korean, as pictures (Mac). `scripts/check-dmg.sh` starts the finished app as on a Mac in Korean, French and English, and asks which language it speaks.

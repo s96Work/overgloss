@@ -95,7 +95,8 @@ extension WindowTests.ScreenTests {
         TestApp.run()
         InterfaceLanguage.use(.korean)
         defer { InterfaceLanguage.use(.english) }
-        let model = try await makeModel(Self.engine([:])), windows = AppWindows(model: model)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("no-history-\(UUID().uuidString)")
+        let model = try await makeModel(Self.engine([:]), historyFolder: folder), windows = AppWindows(model: model)
         model.settings.target = .korean
         let live = LiveController(model: model, windows: windows, translation: TranslationController(model: model, windows: windows))
         let status = StatusMenu(
